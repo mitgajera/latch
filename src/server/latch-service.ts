@@ -15,7 +15,8 @@ import { resolveMarketForPosition } from "@/lib/latch/market";
 import { quoteLatch } from "@/lib/latch/quote";
 import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel, type Position } from "@/lib/latch/risk";
 import { planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
-import { AccountNotFoundError, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
+import { floorScaled } from "@/lib/latch/units";
+import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
 import { buildLatchInstructions } from "@/lib/phoenix/transactions";
@@ -29,6 +30,8 @@ import { serverConfig, type ServerConfig } from "./env";
 import { UserError, asUserError } from "./http";
 
 const MARKET_TTL_MS = 5_000;
+const HISTORY_TTL_MS = 60_000;
+const HISTORY_HOURS = 168;
 const WALLET_RESERVE_LAMPORTS = 400_000n;
 
 interface Session {
@@ -39,6 +42,7 @@ interface Session {
 
 let shared: { config: ServerConfig; ctx: LatchPhoenixContext } | null = null;
 let cachedMarket: { live: LiveMarket; at: number } | null = null;
+let cachedHistory: { points: [number, bigint][]; at: number } | null = null;
 
 async function session(): Promise<Session> {
   if (!shared) {
@@ -84,6 +88,18 @@ async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instruct
     transaction: getBase64EncodedWireTransaction(transaction),
     lastValidBlockHeight: value.lastValidBlockHeight,
   };
+}
+
+export async function priceHistory() {
+  const { ctx } = await session();
+  if (!cachedHistory || Date.now() - cachedHistory.at > HISTORY_TTL_MS) {
+    const candles = await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe: "1h", limit: HISTORY_HOURS });
+    const points = candles
+      .map((candle): [number, bigint] => [Number(candle.time), floorScaled(Number(candle.close), 6)])
+      .sort((a, b) => a[0] - b[0]);
+    cachedHistory = { points, at: Date.now() };
+  }
+  return { points: cachedHistory.points };
 }
 
 export async function marketSummary() {
@@ -168,6 +184,50 @@ export function unlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLot
   const quote = quoteUnlatch(position, live.markPriceMicroUsd, account.position.unsettledFundingMicroUsd, market);
   const plan = planWithdraw(quote, account.nativeSolLamports, live.indexPriceMicroUsd, market, bufferBps);
   return { quote, plan };
+}
+
+export function summarizeAccount(live: LiveMarket, account: LiveAccount | null, bufferBps: bigint) {
+  if (!account) return { status: "new" as const };
+  const shortBaseLots = shortOf(account);
+
+  if (shortBaseLots === 0n) {
+    if (account.debtMicroUsd > 0n) return { status: "settling" as const, debtMicroUsd: account.debtMicroUsd };
+    if (account.nativeSolLamports > 0n) return { status: "reserve" as const, reserveLamports: account.nativeSolLamports };
+    return { status: "empty" as const };
+  }
+
+  const shortLamports = shortBaseLots * live.base.baseLotLamports;
+  const entry = entryPriceMicroUsd(account.position, live.base.baseLotLamports);
+  const market = resolveMarketForPosition(live.base, live.tiers, live.curve, account.nativeSolLamports, shortLamports);
+  const position: Position = {
+    collateralLamports: account.nativeSolLamports,
+    shortLamports,
+    entryPriceMicroUsd: entry,
+    usdcBalanceMicroUsd: account.quoteBalanceMicroUsd + account.position.unsettledFundingMicroUsd,
+  };
+  const { quote, plan } = unlatchPlan(live, account, shortBaseLots, bufferBps);
+
+  return {
+    status: "latched" as const,
+    shortLamports,
+    collateralLamports: account.nativeSolLamports,
+    entryPriceMicroUsd: entry,
+    heldValueMicroUsd: (shortLamports * entry) / 1_000_000_000n,
+    unsettledFundingMicroUsd: account.position.unsettledFundingMicroUsd,
+    fundingPerDayMicroUsd: fundingPerDayMicroUsd(shortLamports, live.markPriceMicroUsd, live.hourlyFundingRate),
+    liquidationPriceMicroUsd: liquidationPriceMicroUsd(position, market),
+    safety: safetyLevel(riskMultipleBps(position, market, live.indexPriceMicroUsd)),
+    unlatch: { quote, plan },
+  };
+}
+
+export async function accountSummary(authority: Authority) {
+  const { config, ctx, live } = await session();
+  const [account, balance] = await Promise.all([
+    tryReadAccount(ctx, authority),
+    createSolanaRpc(config.rpcUrl).getBalance(authority).send(),
+  ]);
+  return { walletLamports: balance.value, ...summarizeAccount(live, account, config.reserveBufferBps) };
 }
 
 export async function unlatchTransaction(authority: Authority) {
