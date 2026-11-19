@@ -3,7 +3,7 @@
 import { FlatlineChart } from "./flatline-chart";
 import { useWallet } from "./wallet";
 import type { AccountSummary } from "@/lib/client/api";
-import { multiple, sol, usd } from "@/lib/client/format";
+import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 
@@ -31,6 +31,7 @@ export function LatchedView({
   const plan = summary.unlatch.plan;
   const safety = SAFETY[summary.safety];
   const pending = BigInt(summary.unsettledFundingMicroUsd);
+  const costing = BigInt(summary.fundingPerDayMicroUsd) < 0n;
 
   return (
     <div className="grid flex-1 grid-cols-[1fr_400px] gap-10 px-14 pt-11 pb-10">
@@ -43,33 +44,41 @@ export function LatchedView({
             ? "SOL is exactly where you latched it."
             : `Unlatched, it would be worth ${usd(marketNow)} right now, ${usd(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"}. Your value has not moved.`}
         </p>
-        <div className="mt-7 h-[500px]">
-          <FlatlineChart
-            market={market}
-            heldValue={held}
-            latchIndex={0}
-            heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
-            marketLabel={`If not latched ${usd(marketNow)}`}
-            height={500}
-          />
-        </div>
+        {market.length > 1 && (
+          <div className="mt-7 h-[500px]">
+            <FlatlineChart
+              market={market}
+              heldValue={held}
+              latchIndex={0}
+              heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
+              marketLabel={`If not latched ${usd(marketNow)}`}
+              height={500}
+            />
+          </div>
+        )}
       </div>
 
       <aside className="self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)]">
         <section className="px-6 py-[22px]">
-          <h3 className="text-[15px] font-medium text-muted">Earning</h3>
-          <div className="tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] text-sky-ink">
-            about {usd(summary.fundingPerDayMicroUsd)}
+          <h3 className="text-[15px] font-medium text-muted">{costing ? "Costing" : "Earning"}</h3>
+          <div
+            className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
+          >
+            about {usd(abs(summary.fundingPerDayMicroUsd))}
             <span className="text-xl"> a day</span>
           </div>
           <p className="tabular mt-1 text-sm text-muted">
-            {pending === 0n ? "Paid hourly while you stay latched." : `${usd(pending, { sign: true })} waiting to settle into your account.`}
+            {usd(pending) === "$0.00"
+              ? costing
+                ? "Right now holding the price costs a little each hour."
+                : "Paid hourly while you stay latched."
+              : `${usd(pending, { sign: true })} waiting to settle into your account.`}
           </p>
         </section>
         <section className="border-t border-line px-6 py-[22px]">
           <h3 className="text-[15px] font-medium text-muted">Safety</h3>
           <div className="mt-1 font-display text-4xl font-medium tracking-[-0.04em]">{safety.label}</div>
-          {summary.liquidationPriceMicroUsd && (
+          {hasPrice(summary.liquidationPriceMicroUsd) && (
             <p className="tabular mt-1 text-sm text-muted">
               Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
             </p>

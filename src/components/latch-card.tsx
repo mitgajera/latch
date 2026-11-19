@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { useWallet } from "./wallet";
 import { ApiError, api, type LatchPreview } from "@/lib/client/api";
-import { sol, solToLamports, usd } from "@/lib/client/format";
+import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const SHARES = [25n, 50n, 75n, 100n];
 const FEE_BUFFER_LAMPORTS = 400_000n;
+// Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
+const SHARE_MIN_LAMPORTS = 40_000_000n;
 
 type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
 
@@ -60,8 +62,8 @@ export function LatchCard({
 
   useEffect(() => {
     if (loading) return;
-    onPreview(preview, preview ? lamports : null);
-  }, [loading, preview, lamports, onPreview]);
+    onPreview(preview, preview ? BigInt(preview.quote.hedgedLamports) : null);
+  }, [loading, preview, onPreview]);
 
   const quote = preview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
@@ -96,7 +98,7 @@ export function LatchCard({
           />
           <span className="text-lg text-muted">SOL</span>
         </div>
-        {usable !== null && usable > 0n && (
+        {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
           <div className="mt-3 flex gap-1.5">
             {SHARES.map((share) => (
               <button
@@ -124,8 +126,8 @@ export function LatchCard({
 
       <dl className="tabular mt-4 text-sm">
         <div className="flex justify-between py-[11px] text-muted">
-          <dt>Earning now</dt>
-          <dd className="font-medium text-ink">{preview ? `about ${usd(preview.fundingPerDayMicroUsd)} a day` : "‒"}</dd>
+          <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
+          <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
         </div>
         <div className="flex justify-between border-t border-line py-[11px] text-muted">
           <dt>Fee</dt>
@@ -135,7 +137,7 @@ export function LatchCard({
           <dt>Safety</dt>
           <dd className="font-medium text-ink">
             {preview
-              ? preview.liquidationPriceMicroUsd
+              ? hasPrice(preview.liquidationPriceMicroUsd)
                 ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
                 : SAFETY_TEXT[preview.safety]
               : "‒"}

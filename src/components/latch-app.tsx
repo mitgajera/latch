@@ -8,6 +8,7 @@ import { Simulator } from "./simulator";
 import { TopBar } from "./top-bar";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
+import { sol, usd } from "@/lib/client/format";
 
 type Account = AccountSummary & { walletLamports: string };
 
@@ -18,9 +19,14 @@ const ACCOUNT_REFRESH_MS = 30_000;
 function useMarketData() {
   const [market, setMarket] = useState<MarketSummary | null>(null);
   const [prices, setPrices] = useState<number[]>([]);
+  const [marketDown, setMarketDown] = useState(false);
   useEffect(() => {
     let alive = true;
-    const loadMarket = () => api.market().then((m) => alive && setMarket(m)).catch(() => {});
+    const loadMarket = () =>
+      api
+        .market()
+        .then((m) => alive && (setMarket(m), setMarketDown(false)))
+        .catch(() => alive && setMarketDown(true));
     const loadHistory = () =>
       api.history().then((h) => alive && setPrices(h.points.map(([, p]) => Number(p) / 1e6))).catch(() => {});
     loadMarket();
@@ -31,7 +37,18 @@ function useMarketData() {
       timers.forEach(clearInterval);
     };
   }, []);
-  return { market, prices };
+  return { market, prices, marketDown };
+}
+
+function LeftoverNotice({ account }: { account: Account }) {
+  if (account.status !== "settling" && account.status !== "reserve") return null;
+  return (
+    <p role="status" className="tabular bg-sky px-14 py-2.5 text-sm text-sky-ink">
+      {account.status === "settling"
+        ? `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`
+        : `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`}
+    </p>
+  );
 }
 
 type AccountState = { address: string; account: Account | null; error: string | null };
@@ -59,7 +76,7 @@ function useAccount(address: string | null) {
 
 function Screen() {
   const wallet = useWallet();
-  const { market, prices } = useMarketData();
+  const { market, prices, marketDown } = useMarketData();
   const { account, error, loading } = useAccount(wallet.address);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
@@ -78,12 +95,13 @@ function Screen() {
     <>
       <RegionNotice />
       <TopBar priceMicroUsd={price} />
-      {error && (
+      {(error || marketDown) && (
         <p role="alert" className="bg-amber px-14 py-2.5 text-sm text-amber-ink">
-          {error}
+          {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
         </p>
       )}
-      {loading || (latched && (!price || prices.length < 2)) ? (
+      {account && <LeftoverNotice account={account} />}
+      {loading || (latched && !price) ? (
         <main className="flex-1 px-14 pt-11" aria-busy="true">
           <div className="h-[560px] animate-pulse rounded-[24px] bg-card" aria-label="Loading your account" />
         </main>
@@ -100,11 +118,15 @@ function Screen() {
               <span className="text-forest">Keep the SOL.</span>
             </h1>
             <p className="mt-5 max-w-[520px] text-lg leading-relaxed text-muted">
-              Latch holds the dollar value of your SOL steady, pays you while it holds, and lets go the moment you ask.
+              Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
             </p>
             <div className="mt-8">
               {prices.length > 1 && locked ? (
                 <Simulator pricesUsd={prices} amountSol={locked.sol} lockedValueUsd={locked.value} />
+              ) : prices.length > 1 ? (
+                <div className="flex h-[352px] items-center justify-center rounded-[24px] bg-card text-sm text-muted">
+                  Enter an amount to see how your latch holds up.
+                </div>
               ) : (
                 <div className="h-[352px] animate-pulse rounded-[24px] bg-card" aria-label="Loading prices" />
               )}

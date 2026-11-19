@@ -20,7 +20,7 @@ export function RegionNotice() {
   return (
     <div role="status" className="flex items-center justify-center gap-2.5 bg-amber px-6 py-2.5 text-sm text-amber-ink">
       <GlobeIcon className="size-4" />
-      Latch runs on Phoenix, which does not offer trading to people in {NAMES[country] ?? country}. You can look around, but you cannot latch from here.
+      Latch runs on Phoenix, which is not available in {NAMES[country] ?? country}. You can look around, but you cannot latch from here.
     </div>
   );
 }
