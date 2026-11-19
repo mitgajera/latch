@@ -24,8 +24,13 @@ if (QUOTE_LOTS_PER_USD !== 1_000_000n) {
 export interface LiveAccount {
   traderAccount: TraderAddress;
   nativeSolLamports: bigint;
+  quoteBalanceMicroUsd: bigint;
   debtMicroUsd: bigint;
+  shortBaseLots: bigint;
+  shortQuoteMicroUsd: bigint;
 }
+
+const SOL_ASSET_ID = 0n;
 
 export interface SettlementSwap {
   transactionBase64: string;
@@ -49,10 +54,16 @@ export async function readLiveAccount(
 ): Promise<LiveAccount> {
   const traderAccount = await traderAddress(ctx, authority);
   const trader = await fetchTrader({ client: ctx.instructions, address: traderAccount });
+  const quoteBalance = BigInt(trader.state.quoteLotCollateral);
+  const position = trader.positions.entries.find((entry) => BigInt(entry.key) === SOL_ASSET_ID)?.value;
+  const baseLots = position ? BigInt(position.baseLotPosition) : 0n;
   return {
     traderAccount,
     nativeSolLamports: trader.nativeSolCollateral,
-    debtMicroUsd: debtMicroUsd(BigInt(trader.state.quoteLotCollateral)),
+    quoteBalanceMicroUsd: quoteBalance,
+    debtMicroUsd: debtMicroUsd(quoteBalance),
+    shortBaseLots: baseLots < 0n ? -baseLots : 0n,
+    shortQuoteMicroUsd: baseLots < 0n && position ? BigInt(position.virtualQuoteLotPosition) : 0n,
   };
 }
 
