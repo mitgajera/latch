@@ -13,10 +13,10 @@ import {
 import { fundingPerDayMicroUsd } from "@/lib/latch/funding";
 import { resolveMarketForPosition } from "@/lib/latch/market";
 import { quoteLatch } from "@/lib/latch/quote";
-import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel } from "@/lib/latch/risk";
+import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel, type Position } from "@/lib/latch/risk";
 import { planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
-import { LAMPORTS_PER_SOL } from "@/lib/latch/units";
 import { AccountNotFoundError, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
+import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
 import { buildLatchInstructions } from "@/lib/phoenix/transactions";
 import {
@@ -26,6 +26,10 @@ import {
   type LiveAccount,
 } from "@/lib/phoenix/unlatch";
 import { serverConfig, type ServerConfig } from "./env";
+import { UserError, asUserError } from "./http";
+
+const MARKET_TTL_MS = 5_000;
+const WALLET_RESERVE_LAMPORTS = 400_000n;
 
 interface Session {
   config: ServerConfig;
@@ -33,23 +37,20 @@ interface Session {
   live: LiveMarket;
 }
 
-async function openSession(): Promise<Session> {
-  const config = serverConfig();
-  const ctx = createLatchPhoenixContext(config.rpcUrl);
-  const live = await loadLiveMarket(ctx, {
-    builderFeeBps: config.builderFeeBps,
-    slippageBps: config.slippageBps,
-  });
-  return { config, ctx, live };
-}
+let shared: { config: ServerConfig; ctx: LatchPhoenixContext } | null = null;
+let cachedMarket: { live: LiveMarket; at: number } | null = null;
 
-async function withSession<T>(work: (session: Session) => Promise<T>): Promise<T> {
-  const session = await openSession();
-  try {
-    return await work(session);
-  } finally {
-    session.ctx.phoenix.dispose();
+async function session(): Promise<Session> {
+  if (!shared) {
+    const config = serverConfig();
+    shared = { config, ctx: createLatchPhoenixContext(config.rpcUrl) };
   }
+  const { config, ctx } = shared;
+  if (!cachedMarket || Date.now() - cachedMarket.at > MARKET_TTL_MS) {
+    const live = await loadLiveMarket(ctx, { builderFeeBps: config.builderFeeBps, slippageBps: config.slippageBps });
+    cachedMarket = { live, at: Date.now() };
+  }
+  return { config, ctx, live: cachedMarket.live };
 }
 
 async function tryReadAccount(ctx: LatchPhoenixContext, authority: Authority): Promise<LiveAccount | null> {
@@ -59,6 +60,14 @@ async function tryReadAccount(ctx: LatchPhoenixContext, authority: Authority): P
     if (error instanceof AccountNotFoundError) return null;
     throw error;
   }
+}
+
+function shortOf(account: LiveAccount | null): bigint {
+  if (!account) return 0n;
+  if (account.position.baseLots > 0n) {
+    throw new UserError("This Phoenix account holds a long SOL position that Latch did not open.", 409);
+  }
+  return -account.position.baseLots;
 }
 
 async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instructions: Instruction[]) {
@@ -77,8 +86,9 @@ async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instruct
   };
 }
 
-export function marketSummary() {
-  return withSession(async ({ live }) => ({
+export async function marketSummary() {
+  const { live } = await session();
+  return {
     markPriceMicroUsd: live.markPriceMicroUsd,
     indexPriceMicroUsd: live.indexPriceMicroUsd,
     hourlyFundingRate: live.hourlyFundingRate,
@@ -87,90 +97,93 @@ export function marketSummary() {
     slippageBps: live.base.slippageBps,
     minimumLamports: live.base.baseLotLamports,
     globalHeadroomLamports: live.globalHeadroomLamports,
-  }));
+  };
 }
 
-function latchPreview(live: LiveMarket, account: LiveAccount | null, lamports: bigint) {
+export function latchPreview(live: LiveMarket, account: LiveAccount | null, lamports: bigint) {
   const existingSol = account?.nativeSolLamports ?? 0n;
-  const existingShortLamports = (account?.shortBaseLots ?? 0n) * live.base.baseLotLamports;
-  const headroom = collateralHeadroom(live, existingSol);
-  const sizing = quoteLatch(
-    { lamports, priceMicroUsd: live.markPriceMicroUsd, collateralHeadroomLamports: headroom },
-    live.base,
-  );
-  const totalSol = existingSol + sizing.depositLamports;
-  const totalShort = existingShortLamports + sizing.hedgedLamports;
-  const market = resolveMarketForPosition(live.base, live.tiers, live.curve, totalSol, totalShort);
-  const quote = quoteLatch(
-    { lamports, priceMicroUsd: live.markPriceMicroUsd, collateralHeadroomLamports: headroom },
-    market,
+  const existingShortLamports = shortOf(account) * live.base.baseLotLamports;
+  const quote = asUserError(() =>
+    quoteLatch(
+      {
+        lamports,
+        priceMicroUsd: live.markPriceMicroUsd,
+        collateralHeadroomLamports: collateralHeadroom(live, existingSol),
+      },
+      live.base,
+    ),
   );
 
-  const newQuoteValue = (quote.hedgedLamports * quote.worstPriceMicroUsd) / LAMPORTS_PER_SOL;
-  const entryPriceMicroUsd =
-    ((account?.shortQuoteMicroUsd ?? 0n) + newQuoteValue) * LAMPORTS_PER_SOL / totalShort;
-  const position = {
+  const totalSol = existingSol + quote.depositLamports;
+  const totalShort = existingShortLamports + quote.hedgedLamports;
+  const market = resolveMarketForPosition(live.base, live.tiers, live.curve, totalSol, totalShort);
+  const existingEntry = account ? entryPriceMicroUsd(account.position, live.base.baseLotLamports) : 0n;
+  const position: Position = {
     collateralLamports: totalSol,
     shortLamports: totalShort,
-    entryPriceMicroUsd,
-    usdcBalanceMicroUsd: (account?.quoteBalanceMicroUsd ?? 0n) - quote.feeMicroUsd,
+    entryPriceMicroUsd:
+      (existingShortLamports * existingEntry + quote.hedgedLamports * quote.worstPriceMicroUsd) / totalShort,
+    usdcBalanceMicroUsd:
+      (account?.quoteBalanceMicroUsd ?? 0n) + (account?.position.unsettledFundingMicroUsd ?? 0n) - quote.feeMicroUsd,
   };
-  const multiple = riskMultipleBps(position, market, live.indexPriceMicroUsd);
 
   return {
     quote,
     needsOnboarding: account === null,
     liquidationPriceMicroUsd: liquidationPriceMicroUsd(position, market),
-    safety: safetyLevel(multiple),
+    safety: safetyLevel(riskMultipleBps(position, market, live.indexPriceMicroUsd)),
     fundingPerDayMicroUsd: fundingPerDayMicroUsd(quote.hedgedLamports, live.markPriceMicroUsd, live.hourlyFundingRate),
   };
 }
 
-export function previewLatch(authority: Authority | null, lamports: bigint) {
-  return withSession(async ({ ctx, live }) => {
-    const account = authority ? await tryReadAccount(ctx, authority) : null;
-    return latchPreview(live, account, lamports);
-  });
+export async function previewLatch(authority: Authority | null, lamports: bigint) {
+  const { ctx, live } = await session();
+  const account = authority ? await tryReadAccount(ctx, authority) : null;
+  return latchPreview(live, account, lamports);
 }
 
-export function latchTransaction(authority: Authority, lamports: bigint) {
-  return withSession(async ({ config, ctx, live }) => {
-    const account = await tryReadAccount(ctx, authority);
-    if (!account) return { step: "onboard" as const };
-    const preview = latchPreview(live, account, lamports);
-    const instructions = await buildLatchInstructions(ctx, authority, preview.quote);
-    return { step: "sign" as const, preview, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
-  });
+export async function latchTransaction(authority: Authority, lamports: bigint) {
+  const { config, ctx, live } = await session();
+  const account = await tryReadAccount(ctx, authority);
+  if (!account) return { step: "onboard" as const };
+
+  const preview = latchPreview(live, account, lamports);
+  const balance = (await createSolanaRpc(config.rpcUrl).getBalance(authority).send()).value;
+  if (balance < preview.quote.depositLamports + WALLET_RESERVE_LAMPORTS) {
+    throw new UserError("Keep about 0.0004 SOL in your wallet for network fees and account rent.", 422);
+  }
+  const instructions = await buildLatchInstructions(ctx, authority, preview.quote);
+  return { step: "sign" as const, preview, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
 }
 
-export function unlatchTransaction(authority: Authority) {
-  return withSession(async ({ config, ctx, live }) => {
-    const account = await tryReadAccount(ctx, authority);
-    if (!account) return { step: "nothing" as const };
+export function unlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, bufferBps: bigint) {
+  const shortLamports = shortBaseLots * live.base.baseLotLamports;
+  const market = resolveMarketForPosition(live.base, live.tiers, live.curve, account.nativeSolLamports, shortLamports);
+  const position: Position = {
+    collateralLamports: account.nativeSolLamports,
+    shortLamports,
+    entryPriceMicroUsd: entryPriceMicroUsd(account.position, live.base.baseLotLamports),
+    usdcBalanceMicroUsd: account.quoteBalanceMicroUsd,
+  };
+  const quote = quoteUnlatch(position, live.markPriceMicroUsd, account.position.unsettledFundingMicroUsd, market);
+  const plan = planWithdraw(quote, account.nativeSolLamports, live.indexPriceMicroUsd, market, bufferBps);
+  return { quote, plan };
+}
 
-    if (account.shortBaseLots === 0n) {
-      if (account.debtMicroUsd > 0n) return { step: "settle" as const, debtMicroUsd: account.debtMicroUsd };
-      if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
-      const instructions = await buildReleaseReserveInstructions(ctx, authority);
-      return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
-    }
+export async function unlatchTransaction(authority: Authority) {
+  const { config, ctx, live } = await session();
+  const account = await tryReadAccount(ctx, authority);
+  if (!account) return { step: "nothing" as const };
+  const shortBaseLots = shortOf(account);
 
-    const shortLamports = account.shortBaseLots * live.base.baseLotLamports;
-    const market = resolveMarketForPosition(live.base, live.tiers, live.curve, account.nativeSolLamports, shortLamports);
-    const position = {
-      collateralLamports: account.nativeSolLamports,
-      shortLamports,
-      entryPriceMicroUsd: (account.shortQuoteMicroUsd * LAMPORTS_PER_SOL) / shortLamports,
-      usdcBalanceMicroUsd: account.quoteBalanceMicroUsd,
-    };
-    const quote = quoteUnlatch(position, live.markPriceMicroUsd, 0n, market);
-    const plan = planWithdraw(quote, account.nativeSolLamports, live.indexPriceMicroUsd, market, config.reserveBufferBps);
-    const instructions = await buildUnlatchInstructions(ctx, authority, account.shortBaseLots, quote, plan);
-    return {
-      step: "sign" as const,
-      quote,
-      plan,
-      ...(await unsignedTransaction(config.rpcUrl, authority, instructions)),
-    };
-  });
+  if (shortBaseLots === 0n) {
+    if (account.debtMicroUsd > 0n) return { step: "settle" as const, debtMicroUsd: account.debtMicroUsd };
+    if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
+    const instructions = await buildReleaseReserveInstructions(ctx, authority, account);
+    return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
+  }
+
+  const { quote, plan } = unlatchPlan(live, account, shortBaseLots, config.reserveBufferBps);
+  const instructions = await buildUnlatchInstructions(ctx, authority, shortBaseLots, quote, plan);
+  return { step: "sign" as const, quote, plan, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
 }
