@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
+import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import { ApiError, api, type LatchPreview } from "@/lib/client/api";
+import { ApiError, api, quoteStillHolds, type LatchPreview } from "@/lib/client/api";
 import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
@@ -19,14 +20,23 @@ export function LatchCard({
   walletLamports,
   slippageBps,
   onPreview,
+  onLatched,
 }: {
   walletLamports: bigint | null;
   slippageBps: string | null;
   onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
+  onLatched: () => void;
 }) {
   const wallet = useWallet();
+  const send = useSend(onLatched);
   const [amount, setAmount] = useState("5");
   const [result, setResult] = useState<PreviewResult | null>(null);
+
+  // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
+  const changeAmount = (next: string) => {
+    setAmount(next);
+    if (send.state.status === "done") send.reset();
+  };
 
   const lamports = solToLamports(amount);
   const valid = lamports !== null && lamports > 0n;
@@ -69,10 +79,36 @@ export function LatchCard({
   const quote = preview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
 
-  let action = "Connect a wallet to latch";
-  if (wallet.address && !wallet.canSign) action = "Signing comes with wallet sign-in";
-  if (overBalance) action = "More than your wallet holds";
-  const canLatch = Boolean(wallet.address && wallet.canSign && quote && !overBalance && !loading);
+  const signedOut = !wallet.address;
+  const disconnected = Boolean(wallet.address) && !wallet.canSign;
+  let action = "Sign in to latch";
+  if (!wallet.configured) action = "Wallet sign-in is not configured";
+  else if (!wallet.ready) action = "Loading your wallet";
+  else if (disconnected) action = "Reconnect your wallet";
+  else if (send.state.status === "done") action = "Latched";
+  else if (!signedOut && overBalance) action = "More than your wallet holds";
+  else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
+  const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.locked);
+
+  const latch = () => {
+    const authority = wallet.address;
+    if (!authority || !lamports || !quote || !key) return;
+    const shown = quote;
+    void send.run(async () => {
+      const built = await api.latchTransaction(authority, lamports);
+      if (built.step === "onboard") {
+        return { reason: "This wallet needs a one-time Phoenix setup first. That step is not switched on yet." };
+      }
+      if (!quoteStillHolds(shown, built.preview.quote)) {
+        setResult({ key, preview: built.preview, error: null });
+        return { reason: "The price moved. Check the new amount you lock, then press Latch again." };
+      }
+      return { transaction: built.transaction };
+    });
+  };
+
+  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : latch;
+  const actionEnabled = wallet.configured && wallet.ready && (signedOut || disconnected || canLatch);
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
@@ -92,7 +128,7 @@ export function LatchCard({
             id="latch-amount"
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+            onChange={(event) => changeAmount(event.target.value.replace(",", "."))}
             style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
             className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
             aria-invalid={Boolean(error) || overBalance}
@@ -105,7 +141,7 @@ export function LatchCard({
               <button
                 key={share.toString()}
                 type="button"
-                onClick={() => setAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
+                onClick={() => changeAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
                 className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
               >
                 {share === 100n ? "Max" : `${share}%`}
@@ -147,19 +183,26 @@ export function LatchCard({
         {preview?.needsOnboarding && wallet.address && (
           <div className="flex justify-between border-t border-line py-[11px] text-muted">
             <dt>First time</dt>
-            <dd className="font-medium text-ink">Latch sets up your Phoenix account for free</dd>
+            <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
           </div>
         )}
       </dl>
 
       <button
         type="button"
-        disabled={!canLatch}
+        onClick={onAction}
+        disabled={!actionEnabled}
+        aria-busy={send.busy}
         className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
       >
-        {canLatch && quote ? `Latch ${sol(quote.depositLamports)} SOL` : action}
+        {send.state.status === "working"
+          ? send.state.label
+          : canLatch && quote
+            ? `Latch ${sol(quote.depositLamports)} SOL`
+            : action}
         {canLatch && <ArrowIcon />}
       </button>
+      <SendNote state={send.state} done="Latched." />
       <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <KeyIcon className="size-3.5" />

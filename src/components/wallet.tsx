@@ -1,30 +1,112 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { isAddress } from "@solana/kit";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { PrivyProvider, usePrivy, type User } from "@privy-io/react-auth";
+import {
+  defaultSolanaRpcsPlugin,
+  toSolanaWalletConnectors,
+  useSignAndSendTransaction,
+  useWallets,
+} from "@privy-io/react-auth/solana";
+import { getBase58Decoder, getBase64Encoder } from "@solana/kit";
 
 interface WalletState {
+  ready: boolean;
+  configured: boolean;
   address: string | null;
   canSign: boolean;
-  connect: (address: string) => boolean;
-  disconnect: () => void;
+  login: () => void;
+  logout: () => Promise<void>;
+  // Reconnects the linked wallet when it is known but not connected in this browser.
+  reconnect: () => void;
+  // Signs and sends a base64 wire transaction, waits for confirmation, returns the signature.
+  signAndSend: (base64Transaction: string) => Promise<string>;
 }
 
 const WalletContext = createContext<WalletState | null>(null);
 
-// Read-only stand-in until Privy is configured: it can view an address but never sign.
+const APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
+
+const unconfigured: WalletState = {
+  ready: true,
+  configured: false,
+  address: null,
+  canSign: false,
+  login: () => {},
+  logout: async () => {},
+  reconnect: () => {},
+  signAndSend: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+};
+
+function linkedSolanaAddress(user: User | null): string | null {
+  if (!user) return null;
+  const linked = user.linkedAccounts.flatMap((account) =>
+    account.type === "wallet" && account.chainType === "solana" ? [account.address] : [],
+  );
+  if (user.wallet?.chainType === "solana" && linked.includes(user.wallet.address)) return user.wallet.address;
+  return linked[0] ?? null;
+}
+
+function PrivyWallet({ children }: { children: ReactNode }) {
+  const { ready, authenticated, user, login, logout, connectWallet } = usePrivy();
+  const { ready: walletsReady, wallets } = useWallets();
+  const { signAndSendTransaction } = useSignAndSendTransaction();
+
+  // Only a wallet linked to this Privy user may act; another connected wallet is never a fallback.
+  const address = authenticated ? linkedSolanaAddress(user) : null;
+  const wallet = address ? (wallets.find((w) => w.address === address) ?? null) : null;
+
+  const signAndSend = useCallback(
+    async (base64Transaction: string) => {
+      if (!wallet) throw new Error("Sign in to continue.");
+      const { signature } = await signAndSendTransaction({
+        transaction: new Uint8Array(getBase64Encoder().encode(base64Transaction)),
+        wallet,
+        chain: "solana:mainnet",
+      });
+      return getBase58Decoder().decode(signature);
+    },
+    [wallet, signAndSendTransaction],
+  );
+
+  const value = useMemo<WalletState>(
+    () => ({
+      ready: ready && (!authenticated || walletsReady),
+      configured: true,
+      address,
+      canSign: Boolean(wallet),
+      login,
+      logout,
+      reconnect: () => connectWallet({ walletChainType: "solana-only" }),
+      signAndSend,
+    }),
+    [ready, authenticated, walletsReady, address, wallet, login, logout, connectWallet, signAndSend],
+  );
+
+  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
+}
+
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [address, setAddress] = useState<string | null>(null);
-  const connect = (candidate: string) => {
-    const trimmed = candidate.trim();
-    if (!isAddress(trimmed)) return false;
-    setAddress(trimmed);
-    return true;
-  };
+  if (!APP_ID) return <WalletContext.Provider value={unconfigured}>{children}</WalletContext.Provider>;
   return (
-    <WalletContext.Provider value={{ address, canSign: false, connect, disconnect: () => setAddress(null) }}>
-      {children}
-    </WalletContext.Provider>
+    <PrivyProvider
+      appId={APP_ID}
+      config={{
+        loginMethods: ["email", "wallet"],
+        appearance: {
+          theme: "light",
+          accentColor: "#0f3d30",
+          walletChainType: "solana-only",
+          landingHeader: "Sign in to Latch",
+          walletList: ["phantom", "solflare", "backpack", "detected_solana_wallets"],
+        },
+        embeddedWallets: { solana: { createOnLogin: "users-without-wallets" }, ethereum: { createOnLogin: "off" } },
+        externalWallets: { solana: { connectors: toSolanaWalletConnectors() } },
+        plugins: [defaultSolanaRpcsPlugin()],
+      }}
+    >
+      <PrivyWallet>{children}</PrivyWallet>
+    </PrivyProvider>
   );
 }
 

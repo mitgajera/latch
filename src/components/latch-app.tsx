@@ -6,6 +6,7 @@ import { LatchedView } from "./latched-view";
 import { RegionNotice } from "./region-notice";
 import { Simulator } from "./simulator";
 import { TopBar } from "./top-bar";
+import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
@@ -15,6 +16,7 @@ type Account = AccountSummary & { walletLamports: string };
 const MARKET_REFRESH_MS = 15_000;
 const HISTORY_REFRESH_MS = 60_000;
 const ACCOUNT_REFRESH_MS = 30_000;
+const SETTLE_READ_DELAY_MS = 4_000;
 
 function useMarketData() {
   const [market, setMarket] = useState<MarketSummary | null>(null);
@@ -40,7 +42,9 @@ function useMarketData() {
   return { market, prices, marketDown };
 }
 
-function LeftoverNotice({ account }: { account: Account }) {
+function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: () => void }) {
+  const wallet = useWallet();
+  const send = useSend(onChanged);
   let text: string;
   if (account.status === "settling") {
     text = `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`;
@@ -51,10 +55,46 @@ function LeftoverNotice({ account }: { account: Account }) {
   } else {
     return null;
   }
+
+  const bringBack = () => {
+    const authority = wallet.address;
+    if (!authority) return;
+    void send.run(async () => {
+      const built = await api.unlatchTransaction(authority);
+      if (built.step === "sign") return { transaction: built.transaction };
+      if (built.step === "settle") return { reason: "The last fee is still settling. Try again in a moment." };
+      return { reason: "There is nothing left to bring back." };
+    });
+  };
+
   return (
-    <p role="status" className="tabular bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
-      {text}
-    </p>
+    <div role="status" className="tabular flex flex-wrap items-center gap-x-4 gap-y-2 bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
+      <span>{text}</span>
+      {account.status === "reserve" && wallet.canSign && send.state.status !== "done" && (
+        <button
+          type="button"
+          onClick={bringBack}
+          disabled={send.locked}
+          className="rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
+        >
+          {send.state.status === "working" ? send.state.label : "Bring it back"}
+        </button>
+      )}
+      {send.state.status === "done" && (
+        <span>
+          On its way back to your wallet.{" "}
+          <a
+            href={`https://solscan.io/tx/${send.state.signature}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline underline-offset-2"
+          >
+            View on Solscan
+          </a>
+        </span>
+      )}
+      {send.state.status === "stopped" && <span className="text-amber-ink">{send.state.message}</span>}
+    </div>
   );
 }
 
@@ -62,6 +102,8 @@ type AccountState = { address: string; account: Account | null; error: string | 
 
 function useAccount(address: string | null) {
   const [state, setState] = useState<AccountState | null>(null);
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
     if (!address) return;
     let alive = true;
@@ -76,15 +118,15 @@ function useAccount(address: string | null) {
       alive = false;
       clearInterval(timer);
     };
-  }, [address]);
+  }, [address, tick]);
   const current = address && state?.address === address ? state : null;
-  return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current };
+  return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current, refresh };
 }
 
 function Screen() {
   const wallet = useWallet();
   const { market, prices, marketDown } = useMarketData();
-  const { account, error, loading } = useAccount(wallet.address);
+  const { account, error, loading, refresh } = useAccount(wallet.address);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
   const onPreview = useCallback((preview: LatchPreview | null, lamports: bigint | null) => {
@@ -94,6 +136,12 @@ function Screen() {
         : null,
     );
   }, []);
+
+  // Phoenix state can trail confirmation slightly, so read the account again a few seconds later too.
+  const afterSend = useCallback(() => {
+    refresh();
+    setTimeout(refresh, SETTLE_READ_DELAY_MS);
+  }, [refresh]);
 
   const price = market?.markPriceMicroUsd ?? null;
   const latched = account?.status === "latched" ? account : null;
@@ -107,13 +155,13 @@ function Screen() {
           {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
         </p>
       )}
-      {account && <LeftoverNotice account={account} />}
+      {account && <LeftoverNotice account={account} onChanged={afterSend} />}
       {loading || (latched && !price) ? (
         <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11" aria-busy="true">
           <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
         </main>
       ) : latched && price ? (
-        <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} />
+        <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} onUnlatched={afterSend} />
       ) : (
         <main className="grid flex-1 grid-cols-1 gap-8 px-5 pt-8 pb-10 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8 lg:px-14 lg:pt-[52px] lg:pb-11">
           <div className="lg:col-start-1 lg:row-start-1">
@@ -133,6 +181,7 @@ function Screen() {
               walletLamports={account ? BigInt(account.walletLamports) : null}
               slippageBps={market?.slippageBps ?? null}
               onPreview={onPreview}
+              onLatched={afterSend}
             />
           </div>
           <div className="lg:col-start-1 lg:row-start-2">

@@ -1,0 +1,86 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useWallet } from "./wallet";
+import { ApiError } from "@/lib/client/api";
+
+export type SendState =
+  | { status: "idle" }
+  | { status: "working"; label: string }
+  | { status: "done"; signature: string }
+  | { status: "stopped"; message: string };
+
+// A build step returns the base64 transaction to sign, or a sentence explaining why there is nothing to sign.
+export type Build = () => Promise<{ transaction: string } | { reason: string }>;
+
+// Wallet Standard and injected wallets report a user rejection as code 4001; Privy's own modal
+// reports the user leaving it. Anything else after signing may still have landed on chain.
+export function isUserRejection(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && "code" in error && error.code === 4001) return true;
+  const text = error instanceof Error ? error.message : String(error);
+  return /user rejected|rejected the request|user denied|user exited|user cancel/i.test(text);
+}
+
+function describe(error: unknown, signing: boolean): string {
+  if (error instanceof ApiError) return error.message;
+  if (!signing) return "Could not prepare that. Nothing was sent. Try again.";
+  if (isUserRejection(error)) return "You cancelled. Nothing was sent.";
+  return "We could not confirm that went through. Check your wallet's activity before trying again.";
+}
+
+export function useSend(onDone: () => void) {
+  const wallet = useWallet();
+  const [state, setState] = useState<SendState>({ status: "idle" });
+
+  const run = useCallback(
+    async (build: Build) => {
+      setState({ status: "working", label: "Preparing" });
+      let signing = false;
+      try {
+        const built = await build();
+        if ("reason" in built) {
+          setState({ status: "stopped", message: built.reason });
+          return;
+        }
+        setState({ status: "working", label: "Confirm in your wallet" });
+        signing = true;
+        const signature = await wallet.signAndSend(built.transaction);
+        setState({ status: "done", signature });
+        onDone();
+      } catch (error) {
+        setState({ status: "stopped", message: describe(error, signing) });
+      }
+    },
+    [wallet, onDone],
+  );
+
+  const reset = useCallback(() => setState({ status: "idle" }), []);
+  // After a confirmed send the account read can lag, so the action stays locked until the caller
+  // resets it or the screen moves on; otherwise a second click could send the same thing again.
+  const locked = state.status === "working" || state.status === "done";
+  return { state, run, reset, busy: state.status === "working", locked };
+}
+
+export function SendNote({ state, done }: { state: SendState; done: string }) {
+  if (state.status === "idle" || state.status === "working") return null;
+  if (state.status === "done") {
+    return (
+      <p role="status" className="mt-3 text-center text-sm text-forest">
+        {done}{" "}
+        <a
+          href={`https://solscan.io/tx/${state.signature}`}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          View on Solscan
+        </a>
+      </p>
+    );
+  }
+  return (
+    <p role="alert" className="mt-3 text-center text-sm text-amber-ink">
+      {state.message}
+    </p>
+  );
+}

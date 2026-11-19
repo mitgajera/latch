@@ -88,6 +88,28 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
   return data as T;
 }
 
+interface UnsignedTransaction {
+  transaction: string;
+  lastValidBlockHeight: Amount;
+}
+
+export type LatchTransaction = { step: "onboard" } | ({ step: "sign"; preview: LatchPreview } & UnsignedTransaction);
+
+// The rebuilt quote may be signed only if it deposits the same SOL, locks at least as much and its
+// worst-case price is no worse than the quote the user is looking at.
+export function quoteStillHolds(shown: LatchPreview["quote"], fresh: LatchPreview["quote"]): boolean {
+  return (
+    BigInt(fresh.depositLamports) === BigInt(shown.depositLamports) &&
+    BigInt(fresh.hedgedLamports) >= BigInt(shown.hedgedLamports) &&
+    BigInt(fresh.worstPriceMicroUsd) >= BigInt(shown.worstPriceMicroUsd)
+  );
+}
+
+export type UnlatchTransaction =
+  | { step: "nothing" }
+  | { step: "settle"; debtMicroUsd: Amount }
+  | ({ step: "sign" } & UnsignedTransaction);
+
 export const api = {
   market: () => call<MarketSummary>("/api/market"),
   history: () => call<History>("/api/history"),
@@ -99,4 +121,7 @@ export const api = {
       authority ? { lamports: lamports.toString(), authority } : { lamports: lamports.toString() },
       signal,
     ),
+  latchTransaction: (authority: string, lamports: bigint) =>
+    call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
+  unlatchTransaction: (authority: string) => call<UnlatchTransaction>("/api/unlatch/transaction", { authority }),
 };
