@@ -15,6 +15,12 @@ describe("usd", () => {
     expect(usd(0n, { sign: true })).toBe("$0.00");
   });
 
+  it("drops the sign when the value rounds to zero", () => {
+    expect(usd(-4_000n)).toBe("$0.00");
+    expect(usd(4_000n, { sign: true })).toBe("$0.00");
+    expect(usd(-400_000n, { cents: false })).toBe("$0");
+  });
+
   it("rounds to whole dollars without cents", () => {
     expect(usd(338_570_881n, { cents: false })).toBe("$339");
     expect(usd(2_410_000_000_000n, { cents: false })).toBe("$2,410,000");
@@ -36,10 +42,11 @@ describe("solToLamports", () => {
     expect(solToLamports(" 2.4 ")).toBe(2_400_000_000n);
     expect(solToLamports("0.000000001")).toBe(1n);
     expect(solToLamports("1.")).toBe(1_000_000_000n);
+    expect(solToLamports(".5")).toBe(500_000_000n);
   });
 
   it("rejects anything that is not a plain amount", () => {
-    for (const bad of ["", "-1", "1e3", "abc", "1.0000000001", "1,5"]) {
+    for (const bad of ["", ".", "-1", "1e3", "abc", "1.0000000001", "1,5"]) {
       expect(solToLamports(bad)).toBeNull();
     }
   });
