@@ -11,6 +11,7 @@ export const SOL_SYMBOL = "SOL";
 export type PhoenixClient = ReturnType<typeof createPhoenixClient>;
 
 export interface LatchPhoenixContext {
+  rpcUrl: string;
   phoenix: PhoenixClient;
   instructions: PhoenixInstructionClient & {
     markets: { getMarket: (symbol: string) => Promise<MarketResponse> };
@@ -46,5 +47,5 @@ export function createLatchPhoenixContext(
     },
   };
 
-  return { phoenix, instructions };
+  return { rpcUrl, phoenix, instructions };
 }

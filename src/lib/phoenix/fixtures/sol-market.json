@@ -1,0 +1,82 @@
+{
+  "capturedAt": "2026-11-19",
+  "market": {
+    "symbol": "SOL",
+    "tickSize": 100,
+    "baseLotsDecimals": 2,
+    "takerFee": 0.00035,
+    "makerFee": 0.00005,
+    "leverageTiers": [
+      {
+        "maxLeverage": 25,
+        "maxSizeBaseLots": 32164684,
+        "limitOrderRiskFactor": 100,
+        "limitOrderRiskFactorBps": 10000
+      },
+      {
+        "maxLeverage": 1,
+        "maxSizeBaseLots": 32164685,
+        "limitOrderRiskFactor": 100,
+        "limitOrderRiskFactorBps": 10000
+      },
+      {
+        "maxLeverage": 1,
+        "maxSizeBaseLots": 32164686,
+        "limitOrderRiskFactor": 100,
+        "limitOrderRiskFactorBps": 10000
+      },
+      {
+        "maxLeverage": 1,
+        "maxSizeBaseLots": 32164687,
+        "limitOrderRiskFactor": 100,
+        "limitOrderRiskFactorBps": 10000
+      }
+    ],
+    "riskFactors": {
+      "maintenance": 50,
+      "maintenanceBps": 5000,
+      "backstop": 20,
+      "backstopBps": 2000,
+      "highRisk": 10,
+      "highRiskBps": 1000,
+      "upnl": 100,
+      "upnlBps": 10000,
+      "upnlForWithdrawals": 70,
+      "upnlForWithdrawalsBps": 7000,
+      "cancelOrder": 75,
+      "cancelOrderBps": 7500
+    }
+  },
+  "solAsset": {
+    "assetIndex": 4294901760,
+    "symbol": "SOL",
+    "decimals": 9,
+    "spot": {
+      "isActive": true,
+      "perpAssetIndex": 0,
+      "maxPerTraderBalance": "1000000000000",
+      "maxGlobalBalance": "50000000000000",
+      "currGlobalBalance": "7584698824971",
+      "minMarginDiscountBps": 2000,
+      "maxMarginDiscountBps": 2000,
+      "maxLiquidationDiscountBps": 150,
+      "minLiquidationSlippageBps": 20,
+      "maxLiquidationSize": "1000000000000"
+    }
+  },
+  "stats": {
+    "symbol": "SOL",
+    "timestamp_ms": "1795088384000",
+    "mark_price": 74.91,
+    "oracle_price": 74.92,
+    "prev_day_mark_price": 74.51,
+    "open_interest": 24803.89,
+    "day_volume_usd": 4347725,
+    "day_volume_base": 58837.78,
+    "current_funding_rate": 0.00124656995802,
+    "eight_hour_funding_rate": 0.00997255966419,
+    "annualized_funding_rate": 10.9199528323,
+    "circulating_supply": 587296838.8226068,
+    "market_cap": 44000279164.58971
+  }
+}

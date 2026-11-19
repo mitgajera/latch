@@ -15,6 +15,7 @@ import { worstSellPrice } from "@/lib/latch/quote";
 import { debtMicroUsd, type UnlatchQuote, type WithdrawPlan } from "@/lib/latch/unlatch";
 import { LAMPORTS_PER_SOL, divCeil } from "@/lib/latch/units";
 import type { LatchPhoenixContext } from "./client";
+import { viewSolPosition, type PositionView } from "./hawkeye";
 import { buildCloseInstructions } from "./transactions";
 
 if (QUOTE_LOTS_PER_USD !== 1_000_000n) {
@@ -24,7 +25,9 @@ if (QUOTE_LOTS_PER_USD !== 1_000_000n) {
 export interface LiveAccount {
   traderAccount: TraderAddress;
   nativeSolLamports: bigint;
+  quoteBalanceMicroUsd: bigint;
   debtMicroUsd: bigint;
+  position: PositionView;
 }
 
 export interface SettlementSwap {
@@ -49,10 +52,13 @@ export async function readLiveAccount(
 ): Promise<LiveAccount> {
   const traderAccount = await traderAddress(ctx, authority);
   const trader = await fetchTrader({ client: ctx.instructions, address: traderAccount });
+  const quoteBalance = BigInt(trader.state.quoteLotCollateral);
   return {
     traderAccount,
     nativeSolLamports: trader.nativeSolCollateral,
-    debtMicroUsd: debtMicroUsd(BigInt(trader.state.quoteLotCollateral)),
+    quoteBalanceMicroUsd: quoteBalance,
+    debtMicroUsd: debtMicroUsd(quoteBalance),
+    position: await viewSolPosition(ctx, traderAccount),
   };
 }
 
@@ -142,8 +148,8 @@ export async function requestSettlementSwap(
 export async function buildReleaseReserveInstructions(
   ctx: LatchPhoenixContext,
   authority: Authority,
+  live: LiveAccount,
 ): Promise<Instruction[]> {
-  const live = await readLiveAccount(ctx, authority);
   if (live.debtMicroUsd > 0n) throw new Error("debt is not settled yet");
   return buildWithdrawSolInstructions(ctx, authority, live.nativeSolLamports);
 }
