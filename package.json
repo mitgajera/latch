@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "measure:tx": "pnpm dlx tsx@4.20.6 scripts/measure-latch-tx.ts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.8.2",
