@@ -1,7 +1,7 @@
 import { totalFeeBps, worstBuyPrice, worstSellPrice } from "./quote";
 import { validateMarketParams, type MarketParams } from "./market";
 import { validatePosition, type Position } from "./risk";
-import { LAMPORTS_PER_SOL, applyBpsCeil, divCeil } from "./units";
+import { BPS, LAMPORTS_PER_SOL, applyBpsCeil, divCeil } from "./units";
 
 export interface UnlatchQuote {
   worstPriceMicroUsd: bigint;
@@ -12,6 +12,40 @@ export interface UnlatchQuote {
   solReturnedLamports: bigint;
   usdcReturnedMicroUsd: bigint;
   shortfallMicroUsd: bigint;
+}
+
+export interface WithdrawPlan {
+  withdrawNowLamports: bigint;
+  reserveLamports: bigint;
+}
+
+// After closing, Phoenix only lets SOL out while w * remainingSol * price still
+// covers the USDC debt, so a reserve (plus a buffer for price moves) stays
+// behind until the settlement swap clears the debt.
+export function planWithdraw(
+  quote: UnlatchQuote,
+  collateralLamports: bigint,
+  priceMicroUsd: bigint,
+  market: MarketParams,
+  bufferBps: bigint,
+): WithdrawPlan {
+  validateMarketParams(market);
+  if (priceMicroUsd <= 0n) throw new RangeError("price must be positive");
+  if (bufferBps < 0n) throw new RangeError("buffer must not be negative");
+  if (collateralLamports < 0n) throw new RangeError("collateral must not be negative");
+
+  const debt = quote.netUsdcMicroUsd < 0n ? -quote.netUsdcMicroUsd : 0n;
+  if (debt === 0n) return { withdrawNowLamports: collateralLamports, reserveLamports: 0n };
+  if (market.collateralWeightBps === 0n) {
+    return { withdrawNowLamports: 0n, reserveLamports: collateralLamports };
+  }
+
+  const minimum = divCeil(
+    debt * LAMPORTS_PER_SOL * BPS * (BPS + bufferBps),
+    priceMicroUsd * market.collateralWeightBps * BPS,
+  );
+  const reserveLamports = minimum < collateralLamports ? minimum : collateralLamports;
+  return { withdrawNowLamports: collateralLamports - reserveLamports, reserveLamports };
 }
 
 function shortPnlMicroUsd(shortLamports: bigint, entry: bigint, exit: bigint): bigint {

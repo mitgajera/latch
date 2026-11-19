@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { quoteLatch } from "./quote";
 import type { Position } from "./risk";
 import { ROOM, SOL_MARKET, sol, usd } from "./test-market";
-import { quoteUnlatch } from "./unlatch";
+import { planWithdraw, quoteUnlatch } from "./unlatch";
 
 function openPosition(amount: number, entry: number): Position {
   const quote = quoteLatch({ lamports: sol(amount), priceMicroUsd: usd(entry), collateralHeadroomLamports: ROOM }, SOL_MARKET);
@@ -89,6 +89,54 @@ describe("quoteUnlatch", () => {
     const quote = quoteUnlatch(position, usd(73), 0n, SOL_MARKET);
     expect(quote.lamportsSold).toBe(14n);
     expect(quote.shortfallMicroUsd).toBe(0n);
+  });
+
+  describe("planWithdraw", () => {
+    it("releases everything when there is no debt", () => {
+      const position = openPosition(5, 73);
+      const quote = quoteUnlatch(position, usd(50), usd(10), SOL_MARKET);
+      expect(quote.netUsdcMicroUsd).toBeGreaterThanOrEqual(0n);
+      expect(planWithdraw(quote, sol(5), usd(50), SOL_MARKET, 1_000n)).toEqual({
+        withdrawNowLamports: sol(5),
+        reserveLamports: 0n,
+      });
+    });
+
+    it("keeps back a reserve after a flat round trip, matching the kit", () => {
+      const position = openPosition(5, 73);
+      const quote = quoteUnlatch(position, usd(73), 0n, { ...SOL_MARKET, slippageBps: 50n });
+      const plan = planWithdraw(quote, sol(5), usd(73), SOL_MARKET, 0n);
+      expect(plan.reserveLamports).toBeGreaterThan(0n);
+      expect(plan.reserveLamports).toBeLessThan(sol(0.1));
+      expect(plan.withdrawNowLamports + plan.reserveLamports).toBe(sol(5));
+    });
+
+    it("leaves the remaining SOL worth at least the debt at the collateral weight, plus the buffer", () => {
+      const position = openPosition(5, 73);
+      const price = usd(102.2);
+      const quote = quoteUnlatch(position, price, 0n, SOL_MARKET);
+      const debt = -quote.netUsdcMicroUsd;
+      const plan = planWithdraw(quote, sol(5), price, SOL_MARKET, 1_000n);
+      const weighted = (plan.reserveLamports * price * SOL_MARKET.collateralWeightBps) / (1_000_000_000n * 10_000n);
+      expect(weighted).toBeGreaterThanOrEqual((debt * 11_000n) / 10_000n);
+      expect(plan.withdrawNowLamports).toBeGreaterThan(0n);
+    });
+
+    it("holds everything back when the debt cannot be covered", () => {
+      const position: Position = { ...openPosition(1, 73), usdcBalanceMicroUsd: -usd(1_000) };
+      const quote = quoteUnlatch(position, usd(73), 0n, SOL_MARKET);
+      expect(planWithdraw(quote, sol(1), usd(73), SOL_MARKET, 1_000n)).toEqual({
+        withdrawNowLamports: 0n,
+        reserveLamports: sol(1),
+      });
+    });
+
+    it("rejects bad input", () => {
+      const quote = quoteUnlatch(openPosition(1, 73), usd(73), 0n, SOL_MARKET);
+      expect(() => planWithdraw(quote, sol(1), 0n, SOL_MARKET, 0n)).toThrow(RangeError);
+      expect(() => planWithdraw(quote, sol(1), usd(73), SOL_MARKET, -1n)).toThrow(RangeError);
+      expect(() => planWithdraw(quote, -1n, usd(73), SOL_MARKET, 0n)).toThrow(RangeError);
+    });
   });
 
   it("rounds a fractional loss against the user", () => {
