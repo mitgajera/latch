@@ -75,7 +75,7 @@ export function LatchCard({
   const canLatch = Boolean(wallet.address && wallet.canSign && quote && !overBalance && !loading);
 
   return (
-    <aside className="self-start rounded-[28px] bg-paper p-[26px] shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)]">
+    <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
         {walletLamports !== null && (
@@ -94,7 +94,7 @@ export function LatchCard({
             value={amount}
             onChange={(event) => setAmount(event.target.value.replace(",", "."))}
             style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
-            className="tabular bg-transparent font-display text-[46px] font-medium tracking-[-0.04em] outline-none"
+            className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
             aria-invalid={Boolean(error) || overBalance}
           />
           <span className="text-lg text-muted">SOL</span>
@@ -117,7 +117,7 @@ export function LatchCard({
 
       <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
         <div className="text-[13px] text-forest-soft">You lock at least</div>
-        <div className={`tabular font-display text-[50px] font-medium tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
+        <div className={`tabular font-display text-[42px] font-medium sm:text-[50px] tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
           {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
         </div>
         <div className="tabular text-[13px] text-forest-soft">
