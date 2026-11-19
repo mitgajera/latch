@@ -91,7 +91,7 @@ export function TopBar({ priceMicroUsd }: { priceMicroUsd: string | null }) {
                 }}
                 placeholder="Solana address"
                 aria-invalid={invalid}
-                className="h-10 min-w-0 flex-1 rounded-xl bg-card px-3 text-base outline-none focus-visible:outline-2 sm:text-sm"
+                className="h-10 min-w-0 flex-1 rounded-xl bg-card px-3 text-base outline-none focus-visible:outline-2 lg:text-sm"
               />
               <button type="submit" className="h-10 rounded-xl bg-ink px-3 text-sm font-medium text-paper">
                 View
