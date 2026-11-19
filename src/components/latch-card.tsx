@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
+import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { ApiError, api, type LatchPreview } from "@/lib/client/api";
 import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
@@ -19,12 +20,15 @@ export function LatchCard({
   walletLamports,
   slippageBps,
   onPreview,
+  onLatched,
 }: {
   walletLamports: bigint | null;
   slippageBps: string | null;
   onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
+  onLatched: () => void;
 }) {
   const wallet = useWallet();
+  const send = useSend(onLatched);
   const [amount, setAmount] = useState("5");
   const [result, setResult] = useState<PreviewResult | null>(null);
 
@@ -69,10 +73,24 @@ export function LatchCard({
   const quote = preview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
 
-  let action = "Connect a wallet to latch";
-  if (wallet.address && !wallet.canSign) action = "Signing comes with wallet sign-in";
-  if (overBalance) action = "More than your wallet holds";
-  const canLatch = Boolean(wallet.address && wallet.canSign && quote && !overBalance && !loading);
+  const signedOut = !wallet.address;
+  let action = "Sign in to latch";
+  if (!wallet.configured) action = "Wallet sign-in is not configured";
+  else if (!signedOut && overBalance) action = "More than your wallet holds";
+  else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
+  const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.busy);
+
+  const latch = () => {
+    const authority = wallet.address;
+    if (!authority || !lamports) return;
+    void send.run(async () => {
+      const built = await api.latchTransaction(authority, lamports);
+      if (built.step === "onboard") {
+        return { reason: "This wallet needs a one-time Phoenix setup first. That step is not switched on yet." };
+      }
+      return { transaction: built.transaction };
+    });
+  };
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
@@ -154,12 +172,19 @@ export function LatchCard({
 
       <button
         type="button"
-        disabled={!canLatch}
+        onClick={signedOut ? wallet.login : latch}
+        disabled={signedOut ? !wallet.configured || !wallet.ready : !canLatch}
+        aria-busy={send.busy}
         className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
       >
-        {canLatch && quote ? `Latch ${sol(quote.depositLamports)} SOL` : action}
+        {send.state.status === "working"
+          ? send.state.label
+          : canLatch && quote
+            ? `Latch ${sol(quote.depositLamports)} SOL`
+            : action}
         {canLatch && <ArrowIcon />}
       </button>
+      <SendNote state={send.state} done="Latched." />
       <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <KeyIcon className="size-3.5" />

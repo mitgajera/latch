@@ -15,6 +15,7 @@ type Account = AccountSummary & { walletLamports: string };
 const MARKET_REFRESH_MS = 15_000;
 const HISTORY_REFRESH_MS = 60_000;
 const ACCOUNT_REFRESH_MS = 30_000;
+const SETTLE_READ_DELAY_MS = 4_000;
 
 function useMarketData() {
   const [market, setMarket] = useState<MarketSummary | null>(null);
@@ -62,6 +63,8 @@ type AccountState = { address: string; account: Account | null; error: string | 
 
 function useAccount(address: string | null) {
   const [state, setState] = useState<AccountState | null>(null);
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
     if (!address) return;
     let alive = true;
@@ -76,15 +79,15 @@ function useAccount(address: string | null) {
       alive = false;
       clearInterval(timer);
     };
-  }, [address]);
+  }, [address, tick]);
   const current = address && state?.address === address ? state : null;
-  return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current };
+  return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current, refresh };
 }
 
 function Screen() {
   const wallet = useWallet();
   const { market, prices, marketDown } = useMarketData();
-  const { account, error, loading } = useAccount(wallet.address);
+  const { account, error, loading, refresh } = useAccount(wallet.address);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
   const onPreview = useCallback((preview: LatchPreview | null, lamports: bigint | null) => {
@@ -94,6 +97,12 @@ function Screen() {
         : null,
     );
   }, []);
+
+  // Phoenix state can trail confirmation slightly, so read the account again a few seconds later too.
+  const afterSend = useCallback(() => {
+    refresh();
+    setTimeout(refresh, SETTLE_READ_DELAY_MS);
+  }, [refresh]);
 
   const price = market?.markPriceMicroUsd ?? null;
   const latched = account?.status === "latched" ? account : null;
@@ -133,6 +142,7 @@ function Screen() {
               walletLamports={account ? BigInt(account.walletLamports) : null}
               slippageBps={market?.slippageBps ?? null}
               onPreview={onPreview}
+              onLatched={afterSend}
             />
           </div>
           <div className="lg:col-start-1 lg:row-start-2">
