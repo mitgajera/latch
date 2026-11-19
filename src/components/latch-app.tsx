@@ -52,7 +52,7 @@ function LeftoverNotice({ account }: { account: Account }) {
     return null;
   }
   return (
-    <p role="status" className="tabular bg-sky px-14 py-2.5 text-sm text-sky-ink">
+    <p role="status" className="tabular bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
       {text}
     </p>
   );
@@ -103,47 +103,49 @@ function Screen() {
       <RegionNotice />
       <TopBar priceMicroUsd={price} />
       {(error || marketDown) && (
-        <p role="alert" className="bg-amber px-14 py-2.5 text-sm text-amber-ink">
+        <p role="alert" className="bg-amber px-5 py-2.5 text-sm text-amber-ink lg:px-14">
           {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
         </p>
       )}
       {account && <LeftoverNotice account={account} />}
       {loading || (latched && !price) ? (
-        <main className="flex-1 px-14 pt-11" aria-busy="true">
-          <div className="h-[560px] animate-pulse rounded-[24px] bg-card" aria-label="Loading your account" />
+        <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11" aria-busy="true">
+          <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
         </main>
       ) : latched && price ? (
         <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} />
       ) : (
-        <main className="grid flex-1 grid-cols-[1fr_500px] gap-14 px-14 pt-[52px] pb-11">
-          <div>
-            <h1 className="font-display text-[88px] leading-[0.96] font-medium tracking-[-0.04em]">
+        <main className="grid flex-1 grid-cols-1 gap-8 px-5 pt-8 pb-10 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8 lg:px-14 lg:pt-[52px] lg:pb-11">
+          <div className="lg:col-start-1 lg:row-start-1">
+            <h1 className="font-display text-[48px] leading-[0.96] font-medium tracking-[-0.04em] sm:text-[64px] lg:text-[88px]">
               Lock the price
               <br />
               of your SOL.
               <br />
               <span className="text-forest">Keep the SOL.</span>
             </h1>
-            <p className="mt-5 max-w-[520px] text-lg leading-relaxed text-muted">
+            <p className="mt-4 max-w-[520px] text-base leading-relaxed text-muted lg:mt-5 lg:text-lg">
               Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
             </p>
-            <div className="mt-8">
-              {prices.length > 1 && price && locked ? (
-                <Simulator pricesUsd={prices} currentUsd={Number(price) / 1e6} amountSol={locked.sol} lockedValueUsd={locked.value} />
-              ) : prices.length > 1 ? (
-                <div className="flex h-[352px] items-center justify-center rounded-[24px] bg-card text-sm text-muted">
-                  Enter an amount to see how your latch holds up.
-                </div>
-              ) : (
-                <div className="h-[352px] animate-pulse rounded-[24px] bg-card" aria-label="Loading prices" />
-              )}
-            </div>
           </div>
-          <LatchCard
-            walletLamports={account ? BigInt(account.walletLamports) : null}
-            slippageBps={market?.slippageBps ?? null}
-            onPreview={onPreview}
-          />
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <LatchCard
+              walletLamports={account ? BigInt(account.walletLamports) : null}
+              slippageBps={market?.slippageBps ?? null}
+              onPreview={onPreview}
+            />
+          </div>
+          <div className="lg:col-start-1 lg:row-start-2">
+            {prices.length > 1 && price && locked ? (
+              <Simulator pricesUsd={prices} currentUsd={Number(price) / 1e6} amountSol={locked.sol} lockedValueUsd={locked.value} />
+            ) : prices.length > 1 ? (
+              <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
+                Enter an amount to see how your latch holds up.
+              </div>
+            ) : (
+              <div className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]" aria-label="Loading prices" />
+            )}
+          </div>
         </main>
       )}
     </>

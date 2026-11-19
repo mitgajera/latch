@@ -4,6 +4,7 @@ import { FlatlineChart } from "./flatline-chart";
 import { useWallet } from "./wallet";
 import type { AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
+import { useWide } from "@/lib/client/use-wide";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 
@@ -23,6 +24,7 @@ export function LatchedView({
   priceMicroUsd: string;
 }) {
   const wallet = useWallet();
+  const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
   const market = pricesUsd.map((p) => p * shortSol);
@@ -34,31 +36,32 @@ export function LatchedView({
   const costing = BigInt(summary.fundingPerDayMicroUsd) < 0n;
 
   return (
-    <div className="grid flex-1 grid-cols-[1fr_400px] gap-10 px-14 pt-11 pb-10">
-      <div>
-        <h1 className="font-display text-[64px] leading-none font-medium tracking-[-0.04em]">
+    <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
+      <div className="lg:col-start-1 lg:row-start-1">
+        <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.04em] sm:text-[52px] lg:text-[64px] lg:leading-none">
           Your {sol(summary.shortLamports)} SOL is holding <span className="tabular text-forest">{usd(summary.heldValueMicroUsd)}</span>.
         </h1>
-        <p className="tabular mt-3.5 text-[17px] text-muted">
+        <p className="tabular mt-3.5 text-base text-muted lg:text-[17px]">
           {diff === 0n
             ? "SOL is exactly where you latched it."
             : `Unlatched, it would be worth ${usd(marketNow)} right now, ${usd(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"}. Your value has not moved.`}
         </p>
-        {market.length > 1 && (
-          <div className="mt-7 h-[500px]">
-            <FlatlineChart
-              market={market}
-              heldValue={held}
-              latchIndex={0}
-              heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
-              marketLabel={`If not latched ${usd(marketNow)}`}
-              height={500}
-            />
-          </div>
-        )}
       </div>
 
-      <aside className="self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)]">
+      {market.length > 1 && (
+        <div className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
+          <FlatlineChart
+            market={market}
+            heldValue={held}
+            latchIndex={0}
+            heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
+            marketLabel={`If not latched ${usd(marketNow)}`}
+            height={wide ? 500 : 280}
+          />
+        </div>
+      )}
+
+      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <section className="px-6 py-[22px]">
           <h3 className="text-[15px] font-medium text-muted">{costing ? "Costing" : "Earning"}</h3>
           <div

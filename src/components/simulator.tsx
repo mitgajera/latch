@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { FlatlineChart } from "./flatline-chart";
+import { useWide } from "@/lib/client/use-wide";
 
 const FUTURE_STEPS = 24;
 
@@ -21,6 +22,7 @@ export function Simulator({
   lockedValueUsd: number;
 }) {
   const current = currentUsd;
+  const wide = useWide();
   const [target, setTarget] = useState(() => Math.round(current * 0.7));
   const min = Math.max(1, Math.round(current * 0.4));
   const max = Math.round(current * 2);
@@ -28,46 +30,50 @@ export function Simulator({
 
   const market = useMemo(() => {
     const start = current * amountSol;
-    const past = pricesUsd.slice(-72).map((p) => p * amountSol).concat(start);
+    const past = pricesUsd.slice(wide ? -72 : -FUTURE_STEPS).map((p) => p * amountSol).concat(start);
     const end = price * amountSol;
     const future = Array.from({ length: FUTURE_STEPS }, (_, i) => {
       const t = (i + 1) / FUTURE_STEPS;
       return start + (end - start) * t + Math.sin(i * 1.7) * start * 0.012 * (1 - t);
     });
     return past.concat(future);
-  }, [pricesUsd, current, amountSol, price]);
+  }, [pricesUsd, current, amountSol, price, wide]);
 
   const notLatched = price * amountSol;
   const change = current > 0 ? Math.round(((price - current) / current) * 100) : 0;
 
   return (
-    <div className="relative h-[352px]">
-      <FlatlineChart
-        market={market}
-        heldValue={lockedValueUsd}
-        latchIndex={market.length - FUTURE_STEPS - 1}
-        heldLabel={`Latched ${money(lockedValueUsd)}`}
-        marketLabel={`Not latched ${money(notLatched)}`}
-        latchCaption="Latch here"
-        height={352}
-        bottomInset={66}
-      />
-      <div className="absolute right-6 bottom-5 left-6 flex items-center gap-[18px] rounded-2xl bg-paper px-4 py-3 shadow-[0_0_0_1px_var(--color-line),0_10px_24px_-16px_rgba(0,0,0,.25)]">
-        <label htmlFor="sim-target" className="text-[13px] whitespace-nowrap text-muted">
-          If SOL goes to
-        </label>
-        <input
-          id="sim-target"
-          type="range"
-          min={min}
-          max={max}
-          step={1}
-          value={price}
-          onChange={(event) => setTarget(Number(event.target.value))}
-          className="flex-1"
-          aria-valuetext={`$${price}`}
+    <div className="relative">
+      <div className="h-[260px] lg:h-[352px]">
+        <FlatlineChart
+          market={market}
+          heldValue={lockedValueUsd}
+          latchIndex={market.length - FUTURE_STEPS - 1}
+          heldLabel={`Latched ${money(lockedValueUsd)}`}
+          marketLabel={`Not latched ${money(notLatched)}`}
+          latchCaption="Latch here"
+          height={wide ? 352 : 260}
+          bottomInset={wide ? 66 : 0}
         />
-        <div className="tabular flex gap-[22px] text-[13px] text-muted" aria-live="polite">
+      </div>
+      <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 shadow-[0_0_0_1px_var(--color-line),0_10px_24px_-16px_rgba(0,0,0,.25)] lg:absolute lg:right-6 lg:bottom-5 lg:left-6 lg:mt-0 lg:flex-row lg:items-center lg:gap-[18px]">
+        <div className="flex flex-1 items-center gap-3 lg:gap-[18px]">
+          <label htmlFor="sim-target" className="text-[13px] whitespace-nowrap text-muted">
+            If SOL goes to
+          </label>
+          <input
+            id="sim-target"
+            type="range"
+            min={min}
+            max={max}
+            step={1}
+            value={price}
+            onChange={(event) => setTarget(Number(event.target.value))}
+            className="min-w-0 flex-1"
+            aria-valuetext={`$${price}`}
+          />
+        </div>
+        <div className="tabular flex justify-between gap-[22px] text-[13px] text-muted" aria-live="polite">
           <span>
             SOL {change >= 0 ? "+" : ""}
             {change}%<b className="block font-display text-xl font-medium tracking-tight text-ink">${price}</b>
