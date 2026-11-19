@@ -10,6 +10,10 @@ describe("regionFromHeaders", () => {
     }
   });
 
+  it("falls back to Cloudflare's country header", () => {
+    expect(regionFromHeaders(new Headers({ "cf-ipcountry": "GB" }))).toEqual({ country: "GB", restricted: true });
+  });
+
   it("does not flag other countries or a missing header", () => {
     expect(regionFromHeaders(headers("IN"))).toEqual({ country: "IN", restricted: false });
     expect(regionFromHeaders(headers())).toEqual({ country: null, restricted: false });
