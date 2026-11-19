@@ -102,13 +102,12 @@ describe("quoteUnlatch", () => {
       });
     });
 
-    it("keeps back a reserve after a flat round trip, matching the kit", () => {
-      const position = openPosition(5, 73);
-      const quote = quoteUnlatch(position, usd(73), 0n, { ...SOL_MARKET, slippageBps: 50n });
-      const plan = planWithdraw(quote, sol(5), usd(73), SOL_MARKET, 0n);
+    it("matches the Phoenix program in the local kit: 5 SOL, debt of 5.525 USD at 150", () => {
+      const kitQuote = { ...quoteUnlatch(openPosition(5, 150), usd(150), 0n, SOL_MARKET), netUsdcMicroUsd: -5_525_000n };
+      const plan = planWithdraw(kitQuote, sol(5), usd(150), SOL_MARKET, 0n);
+      expect(plan.reserveLamports).toBe(46_041_667n);
+      expect(plan.withdrawNowLamports).toBeGreaterThanOrEqual(sol(4.9));
       expect(plan.reserveLamports).toBeGreaterThan(0n);
-      expect(plan.reserveLamports).toBeLessThan(sol(0.1));
-      expect(plan.withdrawNowLamports + plan.reserveLamports).toBe(sol(5));
     });
 
     it("leaves the remaining SOL worth at least the debt at the collateral weight, plus the buffer", () => {

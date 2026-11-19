@@ -14,6 +14,10 @@ export interface UnlatchQuote {
   shortfallMicroUsd: bigint;
 }
 
+export function debtMicroUsd(netUsdcMicroUsd: bigint): bigint {
+  return netUsdcMicroUsd < 0n ? -netUsdcMicroUsd : 0n;
+}
+
 export interface WithdrawPlan {
   withdrawNowLamports: bigint;
   reserveLamports: bigint;
@@ -34,7 +38,7 @@ export function planWithdraw(
   if (bufferBps < 0n) throw new RangeError("buffer must not be negative");
   if (collateralLamports < 0n) throw new RangeError("collateral must not be negative");
 
-  const debt = quote.netUsdcMicroUsd < 0n ? -quote.netUsdcMicroUsd : 0n;
+  const debt = debtMicroUsd(quote.netUsdcMicroUsd);
   if (debt === 0n) return { withdrawNowLamports: collateralLamports, reserveLamports: 0n };
   if (market.collateralWeightBps === 0n) {
     return { withdrawNowLamports: 0n, reserveLamports: collateralLamports };
@@ -88,7 +92,7 @@ export function quoteUnlatch(
     };
   }
 
-  const debt = -netUsdcMicroUsd;
+  const debt = debtMicroUsd(netUsdcMicroUsd);
   const salePrice = worstSellPrice(priceMicroUsd, market.conversionDiscountBps);
   if (salePrice <= 0n) throw new RangeError("conversion price must be positive");
   const needed = divCeil(debt * LAMPORTS_PER_SOL, salePrice);
