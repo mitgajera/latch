@@ -121,12 +121,12 @@ export function LatchedView({
           </p>
           <button
             type="button"
-            onClick={unlatch}
-            disabled={!wallet.canSign || send.busy}
+            onClick={wallet.canSign ? unlatch : wallet.reconnect}
+            disabled={send.busy}
             aria-busy={send.busy}
             className="mt-3.5 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-paper disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
           >
-            {send.state.status === "working" ? send.state.label : "Unlatch all"}
+            {send.state.status === "working" ? send.state.label : wallet.canSign ? "Unlatch all" : "Reconnect your wallet"}
           </button>
           <SendNote state={send.state} done="Unlatched. Your SOL is on its way back." />
         </section>

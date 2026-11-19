@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
+import { PrivyProvider, usePrivy, type User } from "@privy-io/react-auth";
 import {
   defaultSolanaRpcsPlugin,
   toSolanaWalletConnectors,
@@ -17,6 +17,8 @@ interface WalletState {
   canSign: boolean;
   login: () => void;
   logout: () => Promise<void>;
+  // Reconnects the linked wallet when it is known but not connected in this browser.
+  reconnect: () => void;
   // Signs and sends a base64 wire transaction, waits for confirmation, returns the signature.
   signAndSend: (base64Transaction: string) => Promise<string>;
 }
@@ -32,17 +34,27 @@ const unconfigured: WalletState = {
   canSign: false,
   login: () => {},
   logout: async () => {},
+  reconnect: () => {},
   signAndSend: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
 };
 
+function linkedSolanaAddress(user: User | null): string | null {
+  if (!user) return null;
+  const linked = user.linkedAccounts.flatMap((account) =>
+    account.type === "wallet" && account.chainType === "solana" ? [account.address] : [],
+  );
+  if (user.wallet?.chainType === "solana" && linked.includes(user.wallet.address)) return user.wallet.address;
+  return linked[0] ?? null;
+}
+
 function PrivyWallet({ children }: { children: ReactNode }) {
-  const { ready, authenticated, user, login, logout } = usePrivy();
+  const { ready, authenticated, user, login, logout, connectWallet } = usePrivy();
   const { ready: walletsReady, wallets } = useWallets();
   const { signAndSendTransaction } = useSignAndSendTransaction();
 
-  const wallet = authenticated
-    ? (wallets.find((w) => w.address === user?.wallet?.address) ?? wallets[0] ?? null)
-    : null;
+  // Only a wallet linked to this Privy user may act; another connected wallet is never a fallback.
+  const address = authenticated ? linkedSolanaAddress(user) : null;
+  const wallet = address ? (wallets.find((w) => w.address === address) ?? null) : null;
 
   const signAndSend = useCallback(
     async (base64Transaction: string) => {
@@ -61,13 +73,14 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     () => ({
       ready: ready && walletsReady,
       configured: true,
-      address: wallet?.address ?? null,
+      address,
       canSign: Boolean(wallet),
       login,
       logout,
+      reconnect: () => connectWallet({ walletChainType: "solana-only" }),
       signAndSend,
     }),
-    [ready, walletsReady, wallet, login, logout, signAndSend],
+    [ready, walletsReady, address, wallet, login, logout, connectWallet, signAndSend],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

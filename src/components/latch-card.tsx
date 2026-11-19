@@ -74,8 +74,10 @@ export function LatchCard({
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
 
   const signedOut = !wallet.address;
+  const disconnected = Boolean(wallet.address) && !wallet.canSign;
   let action = "Sign in to latch";
   if (!wallet.configured) action = "Wallet sign-in is not configured";
+  else if (disconnected) action = "Reconnect your wallet";
   else if (!signedOut && overBalance) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
   const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.busy);
@@ -96,6 +98,9 @@ export function LatchCard({
       return { transaction: built.transaction };
     });
   };
+
+  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : latch;
+  const actionEnabled = signedOut ? wallet.configured && wallet.ready : disconnected || canLatch;
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
@@ -177,8 +182,8 @@ export function LatchCard({
 
       <button
         type="button"
-        onClick={signedOut ? wallet.login : latch}
-        disabled={signedOut ? !wallet.configured || !wallet.ready : !canLatch}
+        onClick={onAction}
+        disabled={!actionEnabled}
         aria-busy={send.busy}
         className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
       >
