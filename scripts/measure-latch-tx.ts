@@ -13,9 +13,10 @@ import {
 } from "@solana/kit";
 import type { MarketParams } from "../src/lib/latch/market";
 import { quoteLatch } from "../src/lib/latch/quote";
-import { quoteUnlatch } from "../src/lib/latch/unlatch";
+import { planWithdraw, quoteUnlatch } from "../src/lib/latch/unlatch";
 import { createLatchPhoenixContext } from "../src/lib/phoenix/client";
 import { buildCloseInstructions, buildLatchInstructions } from "../src/lib/phoenix/transactions";
+import { buildUnlatchInstructions } from "../src/lib/phoenix/unlatch";
 
 const rpcUrl = process.env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com";
 const PRICE = 73_000_000n;
@@ -69,6 +70,9 @@ async function main() {
   };
   measure("latch", latch);
   measure("close", close);
+  const plan = planWithdraw(unlatch, quote.depositLamports, PRICE, market, 1_000n);
+  console.log(`withdraw now ${plan.withdrawNowLamports} lamports, reserve ${plan.reserveLamports}`);
+  measure("unlatch (close + withdraw)", await buildUnlatchInstructions(ctx, authority, quote.baseLots, unlatch, plan));
   ctx.phoenix.dispose();
 }
 
