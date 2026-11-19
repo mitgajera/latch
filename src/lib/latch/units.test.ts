@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyBps, applyBpsCeil, divCeil, formatDecimal, lamportsToMicroUsd, parseDecimal } from "./units";
+import { applyBps, applyBpsCeil, divCeil, formatDecimal, lamportsToMicroUsd } from "./units";
 
 describe("divCeil", () => {
   it("rounds positive values up", () => {
@@ -35,24 +35,12 @@ describe("lamportsToMicroUsd", () => {
   });
 });
 
-describe("parseDecimal and formatDecimal", () => {
-  it("round-trips values", () => {
-    expect(parseDecimal("73.12", 6)).toBe(73_120_000n);
-    expect(parseDecimal("-0.5", 6)).toBe(-500_000n);
-    expect(parseDecimal("12", 2)).toBe(1_200n);
+describe("formatDecimal", () => {
+  it("prints scaled integers without trailing zeros", () => {
     expect(formatDecimal(73_120_000n, 6)).toBe("73.12");
+    expect(formatDecimal(72_635_000n, 6)).toBe("72.635");
     expect(formatDecimal(-500_000n, 6)).toBe("-0.5");
+    expect(formatDecimal(5n, 6)).toBe("0.000005");
     expect(formatDecimal(0n, 6)).toBe("0");
-  });
-
-  it("allows trailing zeros beyond the scale but rejects real precision loss", () => {
-    expect(parseDecimal("1.2300", 2)).toBe(123n);
-    expect(() => parseDecimal("1.234", 2)).toThrow(RangeError);
-  });
-
-  it("rejects malformed input", () => {
-    for (const bad of ["", "abc", "1e5", "1.", ".5", "1,000"]) {
-      expect(() => parseDecimal(bad, 6)).toThrow(RangeError);
-    }
   });
 });

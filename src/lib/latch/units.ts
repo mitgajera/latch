@@ -1,5 +1,4 @@
 export const LAMPORTS_PER_SOL = 1_000_000_000n;
-export const MICRO_USD = 1_000_000n;
 export const BPS = 10_000n;
 
 export function divCeil(numerator: bigint, denominator: bigint): bigint {
@@ -18,17 +17,6 @@ export function applyBps(value: bigint, bps: bigint): bigint {
 
 export function applyBpsCeil(value: bigint, bps: bigint): bigint {
   return divCeil(value * bps, BPS);
-}
-
-export function parseDecimal(value: string, decimals: number): bigint {
-  const match = /^(-)?(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match) throw new RangeError(`not a decimal number: ${value}`);
-  const [, sign, whole, fraction = ""] = match;
-  if (fraction.length > decimals && /[1-9]/.test(fraction.slice(decimals))) {
-    throw new RangeError(`more than ${decimals} decimal places: ${value}`);
-  }
-  const scaled = BigInt(whole + fraction.slice(0, decimals).padEnd(decimals, "0"));
-  return sign ? -scaled : scaled;
 }
 
 export function formatDecimal(value: bigint, decimals: number): string {
