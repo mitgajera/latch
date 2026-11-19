@@ -95,6 +95,7 @@ export async function priceHistory() {
   if (!cachedHistory || Date.now() - cachedHistory.at > HISTORY_TTL_MS) {
     const candles = await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe: "1h", limit: HISTORY_HOURS });
     const points = candles
+      .filter((candle) => Number.isFinite(Number(candle.close)) && Number.isFinite(Number(candle.time)))
       .map((candle): [number, bigint] => [Number(candle.time), floorScaled(Number(candle.close), 6)])
       .sort((a, b) => a[0] - b[0]);
     cachedHistory = { points, at: Date.now() };
