@@ -1,4 +1,4 @@
-import { Side, orderPriceUsdToTicksWithMarketParams, type Authority } from "@ellipsis-labs/rise";
+import type { Authority } from "@ellipsis-labs/rise";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
@@ -9,47 +9,53 @@ import {
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
+  type Instruction,
 } from "@solana/kit";
+import type { MarketParams } from "../src/lib/latch/market";
 import { quoteLatch } from "../src/lib/latch/quote";
-import { createLatchPhoenixContext, SOL_SYMBOL } from "../src/lib/phoenix/client";
+import { quoteUnlatch } from "../src/lib/latch/unlatch";
+import { createLatchPhoenixContext } from "../src/lib/phoenix/client";
 import { buildCloseInstructions, buildLatchInstructions } from "../src/lib/phoenix/transactions";
 
 const rpcUrl = process.env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com";
+const PRICE = 73_000_000n;
+
+const market: MarketParams = {
+  baseLotLamports: 10_000_000n,
+  maxLeverage: 25n,
+  maintenanceBps: 5_000n,
+  collateralWeightBps: 8_000n,
+  takerFeeBps: 4n,
+  builderFeeBps: 0n,
+  conversionDiscountBps: 150n,
+  slippageBps: 50n,
+};
 
 async function main() {
   const ctx = createLatchPhoenixContext(rpcUrl);
-  const market = await ctx.phoenix.api.markets().getMarket(SOL_SYMBOL);
-  const signer = await generateKeyPairSigner();
-  const authority = signer.address as Authority;
-  const tickParams = { tickSize: market.tickSize, baseLotsDecimals: market.baseLotsDecimals };
+  const authority = (await generateKeyPairSigner()).address as Authority;
 
   const quote = quoteLatch(
-    { lamports: 500_000_000n, priceMicroUsd: 73_000_000n, collateralHeadroomLamports: 500_000_000n },
+    { lamports: 500_000_000n, priceMicroUsd: PRICE, collateralHeadroomLamports: 500_000_000n },
+    market,
+  );
+  const unlatch = quoteUnlatch(
     {
-      baseLotLamports: 10n ** BigInt(9 - market.baseLotsDecimals),
-      maxLeverage: 25n,
-      maintenanceBps: 5_000n,
-      collateralWeightBps: 8_000n,
-      takerFeeBps: 4n,
-      builderFeeBps: 0n,
-      conversionDiscountBps: 150n,
-      slippageBps: 50n,
+      collateralLamports: quote.depositLamports,
+      shortLamports: quote.hedgedLamports,
+      entryPriceMicroUsd: PRICE,
+      usdcBalanceMicroUsd: -quote.feeMicroUsd,
     },
+    PRICE,
+    0n,
+    market,
   );
 
-  const latch = await buildLatchInstructions(ctx, {
-    authority,
-    quote,
-    minPriceTicks: orderPriceUsdToTicksWithMarketParams("72.635", tickParams, Side.Ask),
-  });
-  const close = await buildCloseInstructions(ctx, {
-    authority,
-    shortBaseLots: quote.baseLots,
-    maxPriceTicks: orderPriceUsdToTicksWithMarketParams("73.365", tickParams, Side.Bid),
-  });
+  const latch = await buildLatchInstructions(ctx, authority, quote);
+  const close = await buildCloseInstructions(ctx, { authority, shortBaseLots: quote.baseLots, quote: unlatch });
 
   const { value: blockhash } = await createSolanaRpc(rpcUrl).getLatestBlockhash().send();
-  for (const [label, ixs] of [["latch", latch], ["close", close]] as const) {
+  const measure = (label: string, ixs: Instruction[]) => {
     const tx = compileTransaction(
       pipe(
         createTransactionMessage({ version: 0 }),
@@ -60,7 +66,9 @@ async function main() {
     );
     const bytes = Buffer.from(getBase64EncodedWireTransaction(tx), "base64").length;
     console.log(`${label}: ${ixs.length} instructions, ${bytes} of 1232 bytes`);
-  }
+  };
+  measure("latch", latch);
+  measure("close", close);
   ctx.phoenix.dispose();
 }
 

@@ -3,52 +3,60 @@ import {
   Side,
   buildNativeSolDepositFlow,
   buildPlaceMarketOrderFlow,
+  orderPriceUsdToTicksWithMarketParams,
   type Authority,
   type BaseLots,
   type Symbol,
-  type Ticks,
 } from "@ellipsis-labs/rise";
 import type { Instruction } from "@solana/kit";
 import type { LatchQuote } from "@/lib/latch/quote";
+import type { UnlatchQuote } from "@/lib/latch/unlatch";
+import { formatDecimal } from "@/lib/latch/units";
 import { SOL_SYMBOL, type LatchPhoenixContext } from "./client";
 
 const CROSS_ACCOUNT = 0;
 
-export interface LatchTransactionInput {
-  authority: Authority;
-  quote: LatchQuote;
-  minPriceTicks: Ticks;
-}
-
 export interface CloseTransactionInput {
   authority: Authority;
   shortBaseLots: bigint;
-  maxPriceTicks: Ticks;
+  quote: UnlatchQuote;
+}
+
+async function priceLimitTicks(ctx: LatchPhoenixContext, priceMicroUsd: bigint, side: Side) {
+  const snapshot = await ctx.phoenix.exchange.ready();
+  const market = snapshot.markets.find((candidate) => candidate.symbol === SOL_SYMBOL);
+  if (!market) throw new Error(`Phoenix market ${SOL_SYMBOL} not found`);
+  return orderPriceUsdToTicksWithMarketParams(
+    formatDecimal(priceMicroUsd, 6),
+    { tickSize: market.tickSize, baseLotsDecimals: market.baseLotsDecimals },
+    side,
+  );
 }
 
 export async function buildLatchInstructions(
   ctx: LatchPhoenixContext,
-  input: LatchTransactionInput,
+  authority: Authority,
+  quote: LatchQuote,
 ): Promise<Instruction[]> {
-  if (input.quote.baseLots <= 0n) throw new RangeError("nothing to latch");
+  if (quote.baseLots <= 0n) throw new RangeError("nothing to latch");
 
-  const deposit = await buildNativeSolDepositFlow(
-    { authority: input.authority, lamports: input.quote.depositLamports },
-    ctx.instructions,
-  );
-  const short = await buildPlaceMarketOrderFlow(
-    {
-      authority: input.authority,
-      symbol: SOL_SYMBOL as Symbol,
-      side: Side.Ask,
-      numBaseLots: input.quote.baseLots as BaseLots,
-      marginType: MarginType.Cross,
-      subaccountIndex: CROSS_ACCOUNT,
-      priceInTicksLimit: input.minPriceTicks,
-      minBaseLotsToFill: input.quote.baseLots as BaseLots,
-    },
-    ctx.instructions,
-  );
+  const minPriceTicks = await priceLimitTicks(ctx, quote.worstPriceMicroUsd, Side.Ask);
+  const [deposit, short] = await Promise.all([
+    buildNativeSolDepositFlow({ authority, lamports: quote.depositLamports }, ctx.instructions),
+    buildPlaceMarketOrderFlow(
+      {
+        authority,
+        symbol: SOL_SYMBOL as Symbol,
+        side: Side.Ask,
+        numBaseLots: quote.baseLots as BaseLots,
+        marginType: MarginType.Cross,
+        subaccountIndex: CROSS_ACCOUNT,
+        priceInTicksLimit: minPriceTicks,
+        minBaseLotsToFill: quote.baseLots as BaseLots,
+      },
+      ctx.instructions,
+    ),
+  ]);
 
   return [...deposit.instructions, ...short.instructions] as Instruction[];
 }
@@ -59,6 +67,7 @@ export async function buildCloseInstructions(
 ): Promise<Instruction[]> {
   if (input.shortBaseLots <= 0n) throw new RangeError("no position to close");
 
+  const maxPriceTicks = await priceLimitTicks(ctx, input.quote.worstPriceMicroUsd, Side.Bid);
   const close = await buildPlaceMarketOrderFlow(
     {
       authority: input.authority,
@@ -68,7 +77,7 @@ export async function buildCloseInstructions(
       marginType: MarginType.Cross,
       subaccountIndex: CROSS_ACCOUNT,
       isReduceOnly: true,
-      priceInTicksLimit: input.maxPriceTicks,
+      priceInTicksLimit: maxPriceTicks,
       minBaseLotsToFill: input.shortBaseLots as BaseLots,
     },
     ctx.instructions,

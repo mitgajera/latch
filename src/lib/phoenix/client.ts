@@ -4,9 +4,8 @@ import {
   type MarketResponse,
   type PhoenixInstructionClient,
 } from "@ellipsis-labs/rise";
-import { createSolanaRpc, type Address } from "@solana/kit";
+import { createSolanaRpc, getBase64Encoder, type Address } from "@solana/kit";
 
-export const PHOENIX_API_URL = "https://perp-api.phoenix.trade";
 export const SOL_SYMBOL = "SOL";
 
 export type PhoenixClient = ReturnType<typeof createPhoenixClient>;
@@ -18,26 +17,34 @@ export interface LatchPhoenixContext {
   };
 }
 
-export function createLatchPhoenixContext(rpcUrl: string, apiUrl = PHOENIX_API_URL): LatchPhoenixContext {
+export class AccountNotFoundError extends Error {
+  constructor(readonly address: Address) {
+    super(`account not found: ${address}`);
+  }
+}
+
+export function createLatchPhoenixContext(
+  rpcUrl: string,
+  apiUrl = "https://perp-api.phoenix.trade",
+): LatchPhoenixContext {
   const phoenix = createPhoenixClient({ apiUrl, rpcUrl, exchangeMetadata: { stream: false } });
   const rpc = createSolanaRpc(rpcUrl);
+  const base64 = getBase64Encoder();
 
-  const fetchAccount = async (address: Address) => {
-    const { value } = await rpc.getAccountInfo(address, { encoding: "base64" }).send();
-    return value ? { data: Buffer.from(value.data[0], "base64") } : null;
-  };
-
-  return {
-    phoenix,
-    instructions: {
-      addresses: resolvePhoenixBuilderAddresses(),
-      exchange: phoenix.exchange,
-      fetchAccount,
-      markets: {
-        getMarket: async () => {
-          throw new Error("Latch orders must carry an explicit price limit");
-        },
+  const instructions: LatchPhoenixContext["instructions"] = {
+    addresses: resolvePhoenixBuilderAddresses(),
+    exchange: phoenix.exchange,
+    fetchAccount: async (address: Address) => {
+      const { value } = await rpc.getAccountInfo(address, { encoding: "base64" }).send();
+      if (!value) throw new AccountNotFoundError(address);
+      return { data: base64.encode(value.data[0]) };
+    },
+    markets: {
+      getMarket: async () => {
+        throw new Error("Latch orders must carry an explicit price limit");
       },
-    } as LatchPhoenixContext["instructions"],
+    },
   };
+
+  return { phoenix, instructions };
 }
