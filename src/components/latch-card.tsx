@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
+import { useWallet } from "./wallet";
+import { ApiError, api, type LatchPreview } from "@/lib/client/api";
+import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
+
+const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
+const SHARES = [25n, 50n, 75n, 100n];
+const FEE_BUFFER_LAMPORTS = 400_000n;
+const QUOTE_REFRESH_MS = 15_000;
+// Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
+const SHARE_MIN_LAMPORTS = 40_000_000n;
+
+type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
+
+export function LatchCard({
+  walletLamports,
+  slippageBps,
+  onPreview,
+}: {
+  walletLamports: bigint | null;
+  slippageBps: string | null;
+  onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
+}) {
+  const wallet = useWallet();
+  const [amount, setAmount] = useState("5");
+  const [result, setResult] = useState<PreviewResult | null>(null);
+
+  const lamports = solToLamports(amount);
+  const valid = lamports !== null && lamports > 0n;
+  const key = valid ? `${lamports}:${wallet.address ?? ""}` : null;
+  const current = key && result?.key === key ? result : null;
+  const preview = current?.preview ?? null;
+  const loading = valid && !current;
+  const error = valid ? (current?.error ?? null) : amount.trim() ? "Enter an amount like 2.5" : null;
+  const usable =
+    walletLamports === null ? null : walletLamports > FEE_BUFFER_LAMPORTS ? walletLamports - FEE_BUFFER_LAMPORTS : 0n;
+  const overBalance = valid && usable !== null && lamports > usable;
+
+  useEffect(() => {
+    if (!key || lamports === null) return;
+    const controller = new AbortController();
+    const load = () =>
+      api
+        .preview(lamports, wallet.address, controller.signal)
+        .then((value) => setResult({ key, preview: value, error: null }))
+        .catch((reason: unknown) => {
+          if (controller.signal.aborted) return;
+          const error = reason instanceof ApiError ? reason.message : "Could not reach Phoenix. Try again.";
+          // A failed refresh keeps the last good quote on screen.
+          setResult((prev) => (prev?.key === key && prev.preview ? prev : { key, preview: null, error }));
+        });
+    const timer = setTimeout(load, 350);
+    const refresh = setInterval(load, QUOTE_REFRESH_MS);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      clearInterval(refresh);
+    };
+  }, [key, lamports, wallet.address]);
+
+  useEffect(() => {
+    if (loading) return;
+    onPreview(preview, preview ? BigInt(preview.quote.hedgedLamports) : null);
+  }, [loading, preview, onPreview]);
+
+  const quote = preview?.quote;
+  const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
+
+  let action = "Connect a wallet to latch";
+  if (wallet.address && !wallet.canSign) action = "Signing comes with wallet sign-in";
+  if (overBalance) action = "More than your wallet holds";
+  const canLatch = Boolean(wallet.address && wallet.canSign && quote && !overBalance && !loading);
+
+  return (
+    <aside className="self-start rounded-[28px] bg-paper p-[26px] shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)]">
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
+        {walletLamports !== null && (
+          <span className="tabular rounded-full bg-card px-3 py-1 text-[13px] font-medium text-muted">{sol(walletLamports)} SOL in wallet</span>
+        )}
+      </div>
+
+      <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
+        <label htmlFor="latch-amount" className="sr-only">
+          Amount of SOL to latch
+        </label>
+        <div className="flex items-baseline gap-1.5">
+          <input
+            id="latch-amount"
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+            style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
+            className="tabular bg-transparent font-display text-[46px] font-medium tracking-[-0.04em] outline-none"
+            aria-invalid={Boolean(error) || overBalance}
+          />
+          <span className="text-lg text-muted">SOL</span>
+        </div>
+        {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
+          <div className="mt-3 flex gap-1.5">
+            {SHARES.map((share) => (
+              <button
+                key={share.toString()}
+                type="button"
+                onClick={() => setAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
+                className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
+              >
+                {share === 100n ? "Max" : `${share}%`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
+        <div className="text-[13px] text-forest-soft">You lock at least</div>
+        <div className={`tabular font-display text-[50px] font-medium tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
+          {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
+        </div>
+        <div className="tabular text-[13px] text-forest-soft">
+          {quote ? `at ${usd(quote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}` : error ?? "Enter an amount to see your lock"}
+        </div>
+      </div>
+
+      <dl className="tabular mt-4 text-sm">
+        <div className="flex justify-between py-[11px] text-muted">
+          <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
+          <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
+        </div>
+        <div className="flex justify-between border-t border-line py-[11px] text-muted">
+          <dt>Fee</dt>
+          <dd className="font-medium text-ink">{quote ? usd(quote.feeMicroUsd) : "‒"}</dd>
+        </div>
+        <div className="flex justify-between border-t border-line py-[11px] text-muted">
+          <dt>Safety</dt>
+          <dd className="font-medium text-ink">
+            {preview
+              ? hasPrice(preview.liquidationPriceMicroUsd)
+                ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
+                : SAFETY_TEXT[preview.safety]
+              : "‒"}
+          </dd>
+        </div>
+        {preview?.needsOnboarding && wallet.address && (
+          <div className="flex justify-between border-t border-line py-[11px] text-muted">
+            <dt>First time</dt>
+            <dd className="font-medium text-ink">Latch sets up your Phoenix account for free</dd>
+          </div>
+        )}
+      </dl>
+
+      <button
+        type="button"
+        disabled={!canLatch}
+        className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+      >
+        {canLatch && quote ? `Latch ${sol(quote.depositLamports)} SOL` : action}
+        {canLatch && <ArrowIcon />}
+      </button>
+      <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <KeyIcon className="size-3.5" />
+          Your own account
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldIcon className="size-3.5" />
+          Built on Phoenix
+        </span>
+      </div>
+    </aside>
+  );
+}

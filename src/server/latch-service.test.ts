@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "@/lib/phoenix/fixtures/sol-market.json";
 import { toLiveMarket } from "@/lib/phoenix/market";
 import type { LiveAccount } from "@/lib/phoenix/unlatch";
-import { latchPreview, unlatchPlan } from "./latch-service";
+import { latchPreview, summarizeAccount, unlatchPlan } from "./latch-service";
 
 const live = toLiveMarket(
   fixture.market,
@@ -62,5 +62,34 @@ describe("unlatchPlan", () => {
     const owing = unlatchPlan(live, account({}, -500n, -20_000_000n), 500n, 2_000n).plan;
     expect(owing.reserveLamports).toBeGreaterThan(clean.reserveLamports);
     expect(owing.withdrawNowLamports + owing.reserveLamports).toBe(5_000_000_000n);
+  });
+});
+
+describe("summarizeAccount", () => {
+  it("reports a wallet with no Phoenix account as new", () => {
+    expect(summarizeAccount(live, null, 2_000n)).toEqual({ status: "new" });
+  });
+
+  it("summarises a latched position with Phoenix's entry price", () => {
+    const summary = summarizeAccount(live, account(), 2_000n);
+    expect(summary.status).toBe("latched");
+    if (summary.status !== "latched") return;
+    expect(summary.heldValueMicroUsd).toBe(300_000_000n);
+    expect(summary.entryPriceMicroUsd).toBe(60_000_000n);
+    expect(summary.unlatch.plan.withdrawNowLamports + summary.unlatch.plan.reserveLamports).toBe(5_000_000_000n);
+  });
+
+  it("separates settling, reserve and empty accounts", () => {
+    expect(summarizeAccount(live, account({ debtMicroUsd: 5n }, 0n), 2_000n)).toEqual({ status: "settling", debtMicroUsd: 5n });
+    expect(summarizeAccount(live, account({ debtMicroUsd: 0n }, 0n), 2_000n)).toEqual({
+      status: "reserve",
+      reserveLamports: 5_000_000_000n,
+    });
+    expect(
+      summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 1_250_000n }, 0n), 2_000n),
+    ).toEqual({ status: "cash", usdcMicroUsd: 1_250_000n });
+    expect(
+      summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 0n }, 0n), 2_000n),
+    ).toEqual({ status: "empty" });
   });
 });
