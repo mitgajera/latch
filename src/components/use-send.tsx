@@ -13,10 +13,18 @@ export type SendState =
 // A build step returns the base64 transaction to sign, or a sentence explaining why there is nothing to sign.
 export type Build = () => Promise<{ transaction: string } | { reason: string }>;
 
-function describe(error: unknown): string {
+// Wallet Standard and injected wallets report a user rejection as code 4001; Privy's own modal
+// reports the user leaving it. Anything else after signing may still have landed on chain.
+export function isUserRejection(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && "code" in error && error.code === 4001) return true;
   const text = error instanceof Error ? error.message : String(error);
-  if (/reject|denied|cancel|closed/i.test(text)) return "You cancelled. Nothing was sent.";
+  return /user rejected|rejected the request|user denied|user exited|user cancel/i.test(text);
+}
+
+function describe(error: unknown, signing: boolean): string {
   if (error instanceof ApiError) return error.message;
+  if (!signing) return "Could not prepare that. Nothing was sent. Try again.";
+  if (isUserRejection(error)) return "You cancelled. Nothing was sent.";
   return "We could not confirm that went through. Check your wallet's activity before trying again.";
 }
 
@@ -27,6 +35,7 @@ export function useSend(onDone: () => void) {
   const run = useCallback(
     async (build: Build) => {
       setState({ status: "working", label: "Preparing" });
+      let signing = false;
       try {
         const built = await build();
         if ("reason" in built) {
@@ -34,11 +43,12 @@ export function useSend(onDone: () => void) {
           return;
         }
         setState({ status: "working", label: "Confirm in your wallet" });
+        signing = true;
         const signature = await wallet.signAndSend(built.transaction);
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
-        setState({ status: "stopped", message: describe(error) });
+        setState({ status: "stopped", message: describe(error, signing) });
       }
     },
     [wallet, onDone],
