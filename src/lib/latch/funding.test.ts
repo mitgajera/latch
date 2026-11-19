@@ -19,6 +19,18 @@ describe("hourlyRateFromPercent", () => {
     expect(hourlyRateFromPercent(-0.00056819796016912)).toBe(-5_681_980n);
   });
 
+  it("does not treat binary floating point noise as extra precision", () => {
+    expect((0.001).toFixed(20)).not.toBe("0.00100000000000000000");
+    expect(hourlyRateFromPercent(-0.001)).toBe(-(RATE_SCALE / 100_000n));
+    expect(hourlyRateFromPercent(-0.00133)).toBe(-13_300_000n);
+  });
+
+  it("handles large and exponent-form values on both sides of the point", () => {
+    expect(hourlyRateFromPercent(12.5)).toBe(125_000_000_000n);
+    expect(hourlyRateFromPercent(1.5e-12)).toBe(0n);
+    expect(hourlyRateFromPercent(-1.5e-12)).toBe(-1n);
+  });
+
   it("rejects non-finite input", () => {
     expect(() => hourlyRateFromPercent(Number.NaN)).toThrow(RangeError);
     expect(() => hourlyRateFromPercent(Number.POSITIVE_INFINITY)).toThrow(RangeError);
