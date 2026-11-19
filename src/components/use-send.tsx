@@ -55,7 +55,10 @@ export function useSend(onDone: () => void) {
   );
 
   const reset = useCallback(() => setState({ status: "idle" }), []);
-  return { state, run, reset, busy: state.status === "working" };
+  // After a confirmed send the account read can lag, so the action stays locked until the caller
+  // resets it or the screen moves on; otherwise a second click could send the same thing again.
+  const locked = state.status === "working" || state.status === "done";
+  return { state, run, reset, busy: state.status === "working", locked };
 }
 
 export function SendNote({ state, done }: { state: SendState; done: string }) {

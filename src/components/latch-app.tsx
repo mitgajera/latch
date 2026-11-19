@@ -74,7 +74,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
         <button
           type="button"
           onClick={bringBack}
-          disabled={send.busy}
+          disabled={send.locked}
           className="rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
         >
           {send.state.status === "working" ? send.state.label : "Bring it back"}

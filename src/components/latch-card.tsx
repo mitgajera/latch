@@ -32,6 +32,12 @@ export function LatchCard({
   const [amount, setAmount] = useState("5");
   const [result, setResult] = useState<PreviewResult | null>(null);
 
+  // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
+  const changeAmount = (next: string) => {
+    setAmount(next);
+    if (send.state.status === "done") send.reset();
+  };
+
   const lamports = solToLamports(amount);
   const valid = lamports !== null && lamports > 0n;
   const key = valid ? `${lamports}:${wallet.address ?? ""}` : null;
@@ -79,9 +85,10 @@ export function LatchCard({
   if (!wallet.configured) action = "Wallet sign-in is not configured";
   else if (!wallet.ready) action = "Loading your wallet";
   else if (disconnected) action = "Reconnect your wallet";
+  else if (send.state.status === "done") action = "Latched";
   else if (!signedOut && overBalance) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
-  const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.busy);
+  const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.locked);
 
   const latch = () => {
     const authority = wallet.address;
@@ -121,7 +128,7 @@ export function LatchCard({
             id="latch-amount"
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value.replace(",", "."))}
+            onChange={(event) => changeAmount(event.target.value.replace(",", "."))}
             style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
             className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
             aria-invalid={Boolean(error) || overBalance}
@@ -134,7 +141,7 @@ export function LatchCard({
               <button
                 key={share.toString()}
                 type="button"
-                onClick={() => setAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
+                onClick={() => changeAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
                 className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
               >
                 {share === 100n ? "Max" : `${share}%`}
