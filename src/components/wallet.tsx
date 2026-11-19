@@ -71,7 +71,7 @@ function PrivyWallet({ children }: { children: ReactNode }) {
 
   const value = useMemo<WalletState>(
     () => ({
-      ready: ready && walletsReady,
+      ready: ready && (!authenticated || walletsReady),
       configured: true,
       address,
       canSign: Boolean(wallet),
@@ -80,7 +80,7 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       reconnect: () => connectWallet({ walletChainType: "solana-only" }),
       signAndSend,
     }),
-    [ready, walletsReady, address, wallet, login, logout, connectWallet, signAndSend],
+    [ready, authenticated, walletsReady, address, wallet, login, logout, connectWallet, signAndSend],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

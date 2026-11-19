@@ -77,6 +77,7 @@ export function LatchCard({
   const disconnected = Boolean(wallet.address) && !wallet.canSign;
   let action = "Sign in to latch";
   if (!wallet.configured) action = "Wallet sign-in is not configured";
+  else if (!wallet.ready) action = "Loading your wallet";
   else if (disconnected) action = "Reconnect your wallet";
   else if (!signedOut && overBalance) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
@@ -100,7 +101,7 @@ export function LatchCard({
   };
 
   const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : latch;
-  const actionEnabled = signedOut ? wallet.configured && wallet.ready : disconnected || canLatch;
+  const actionEnabled = wallet.configured && wallet.ready && (signedOut || disconnected || canLatch);
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">

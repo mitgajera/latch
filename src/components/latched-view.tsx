@@ -122,7 +122,7 @@ export function LatchedView({
           <button
             type="button"
             onClick={wallet.canSign ? unlatch : wallet.reconnect}
-            disabled={send.busy}
+            disabled={!wallet.ready || send.busy}
             aria-busy={send.busy}
             className="mt-3.5 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-paper disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
           >
