@@ -122,7 +122,7 @@ function Screen() {
           <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
         </main>
       ) : latched && price ? (
-        <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} />
+        <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} onUnlatched={afterSend} />
       ) : (
         <main className="grid flex-1 grid-cols-1 gap-8 px-5 pt-8 pb-10 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8 lg:px-14 lg:pt-[52px] lg:pb-11">
           <div className="lg:col-start-1 lg:row-start-1">

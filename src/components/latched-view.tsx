@@ -1,8 +1,9 @@
 "use client";
 
 import { FlatlineChart } from "./flatline-chart";
+import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import type { AccountSummary } from "@/lib/client/api";
+import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
 
@@ -18,12 +19,26 @@ export function LatchedView({
   summary,
   pricesUsd,
   priceMicroUsd,
+  onUnlatched,
 }: {
   summary: Latched;
   pricesUsd: number[];
   priceMicroUsd: string;
+  onUnlatched: () => void;
 }) {
   const wallet = useWallet();
+  const send = useSend(onUnlatched);
+
+  const unlatch = () => {
+    const authority = wallet.address;
+    if (!authority) return;
+    void send.run(async () => {
+      const built = await api.unlatchTransaction(authority);
+      if (built.step === "sign") return { transaction: built.transaction };
+      if (built.step === "settle") return { reason: "A fee from earlier is still settling. Try again in a moment." };
+      return { reason: "There is nothing to unlatch." };
+    });
+  };
   const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
@@ -106,11 +121,14 @@ export function LatchedView({
           </p>
           <button
             type="button"
-            disabled={!wallet.canSign}
+            onClick={unlatch}
+            disabled={!wallet.canSign || send.busy}
+            aria-busy={send.busy}
             className="mt-3.5 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-paper disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
           >
-            {wallet.canSign ? "Unlatch all" : "Signing comes with wallet sign-in"}
+            {send.state.status === "working" ? send.state.label : "Unlatch all"}
           </button>
+          <SendNote state={send.state} done="Unlatched. Your SOL is on its way back." />
         </section>
       </aside>
     </div>
