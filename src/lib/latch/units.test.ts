@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyBps, applyBpsCeil, divCeil, formatDecimal, lamportsToMicroUsd } from "./units";
+import { applyBps, applyBpsCeil, divCeil, floorScaled, formatDecimal, lamportsToMicroUsd } from "./units";
 
 describe("divCeil", () => {
   it("rounds positive values up", () => {
@@ -42,5 +42,23 @@ describe("formatDecimal", () => {
     expect(formatDecimal(-500_000n, 6)).toBe("-0.5");
     expect(formatDecimal(5n, 6)).toBe("0.000005");
     expect(formatDecimal(0n, 6)).toBe("0");
+  });
+});
+
+describe("floorScaled", () => {
+  it("scales prices to micro-USD exactly", () => {
+    expect(floorScaled(73.34, 6)).toBe(73_340_000n);
+    expect(floorScaled(0.1 + 0.2, 6)).toBe(300_000n);
+    expect(floorScaled(64842, 6)).toBe(64_842_000_000n);
+  });
+
+  it("floors values with more precision than the scale", () => {
+    expect(floorScaled(1.2345678, 6)).toBe(1_234_567n);
+    expect(floorScaled(-1.2345678, 6)).toBe(-1_234_568n);
+    expect(floorScaled(-1.5, 6)).toBe(-1_500_000n);
+  });
+
+  it("rejects non-finite values", () => {
+    expect(() => floorScaled(Number.NaN, 6)).toThrow(RangeError);
   });
 });
