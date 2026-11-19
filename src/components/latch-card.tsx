@@ -165,7 +165,7 @@ export function LatchCard({
         {preview?.needsOnboarding && wallet.address && (
           <div className="flex justify-between border-t border-line py-[11px] text-muted">
             <dt>First time</dt>
-            <dd className="font-medium text-ink">Latch sets up your Phoenix account for free</dd>
+            <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
           </div>
         )}
       </dl>
