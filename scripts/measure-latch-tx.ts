@@ -24,7 +24,7 @@ async function main() {
   const tickParams = { tickSize: market.tickSize, baseLotsDecimals: market.baseLotsDecimals };
 
   const quote = quoteLatch(
-    { lamports: 500_000_000n, priceMicroUsd: 73_000_000n },
+    { lamports: 500_000_000n, priceMicroUsd: 73_000_000n, collateralHeadroomLamports: 500_000_000n },
     {
       baseLotLamports: 10n ** BigInt(9 - market.baseLotsDecimals),
       maxLeverage: 25n,

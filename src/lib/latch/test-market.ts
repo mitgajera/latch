@@ -13,3 +13,5 @@ export const SOL_MARKET: MarketParams = {
 
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
 export const sol = (amount: number): bigint => BigInt(Math.round(amount * 1_000)) * 1_000_000n;
+
+export const ROOM = 1_000_000_000_000n;

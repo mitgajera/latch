@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { quoteLatch } from "./quote";
 import type { Position } from "./risk";
-import { SOL_MARKET, sol, usd } from "./test-market";
+import { ROOM, SOL_MARKET, sol, usd } from "./test-market";
 import { quoteUnlatch } from "./unlatch";
 
 function openPosition(amount: number, entry: number): Position {
-  const quote = quoteLatch({ lamports: sol(amount), priceMicroUsd: usd(entry) }, SOL_MARKET);
+  const quote = quoteLatch({ lamports: sol(amount), priceMicroUsd: usd(entry), collateralHeadroomLamports: ROOM }, SOL_MARKET);
   return {
     collateralLamports: quote.depositLamports,
     shortLamports: quote.hedgedLamports,

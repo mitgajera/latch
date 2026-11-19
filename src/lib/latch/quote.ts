@@ -4,7 +4,7 @@ import { BPS, LAMPORTS_PER_SOL, applyBpsCeil, divCeil, lamportsToMicroUsd } from
 export interface LatchInput {
   lamports: bigint;
   priceMicroUsd: bigint;
-  collateralHeadroomLamports?: bigint;
+  collateralHeadroomLamports: bigint;
 }
 
 export interface LatchQuote {
@@ -35,8 +35,7 @@ export function quoteLatch(input: LatchInput, market: MarketParams): LatchQuote 
   if (input.priceMicroUsd <= 0n) throw new RangeError("price must be positive");
 
   const headroom = input.collateralHeadroomLamports;
-  const depositLamports =
-    headroom === undefined || input.lamports < headroom ? input.lamports : headroom;
+  const depositLamports = input.lamports < headroom ? input.lamports : headroom;
   if (depositLamports <= 0n) throw new RangeError("no collateral capacity left");
 
   const baseLots = depositLamports / market.baseLotLamports;
