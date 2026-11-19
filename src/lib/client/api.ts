@@ -88,6 +88,18 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
   return data as T;
 }
 
+interface UnsignedTransaction {
+  transaction: string;
+  lastValidBlockHeight: Amount;
+}
+
+export type LatchTransaction = { step: "onboard" } | ({ step: "sign" } & UnsignedTransaction);
+
+export type UnlatchTransaction =
+  | { step: "nothing" }
+  | { step: "settle"; debtMicroUsd: Amount }
+  | ({ step: "sign" } & UnsignedTransaction);
+
 export const api = {
   market: () => call<MarketSummary>("/api/market"),
   history: () => call<History>("/api/history"),
@@ -99,4 +111,7 @@ export const api = {
       authority ? { lamports: lamports.toString(), authority } : { lamports: lamports.toString() },
       signal,
     ),
+  latchTransaction: (authority: string, lamports: bigint) =>
+    call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
+  unlatchTransaction: (authority: string) => call<UnlatchTransaction>("/api/unlatch/transaction", { authority }),
 };
