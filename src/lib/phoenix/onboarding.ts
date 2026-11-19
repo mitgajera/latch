@@ -1,5 +1,5 @@
-import type { Authority } from "@ellipsis-labs/rise";
-import { AccountRole, address, type Instruction } from "@solana/kit";
+import { getPhoenixTraderSubaccountAddress, type Authority } from "@ellipsis-labs/rise";
+import { AccountRole, address, type Address, type Instruction } from "@solana/kit";
 import type { LatchPhoenixContext } from "./client";
 
 export interface ApiInstruction {
@@ -33,6 +33,24 @@ export function toKitInstruction(ix: ApiInstruction): Instruction {
   };
 }
 
+// Our fee payer signs these, so only Phoenix-program instructions for the
+// expected trader account are accepted from the API.
+export function assertOnboardingInstructions(
+  instructions: ApiInstruction[],
+  phoenixProgram: Address,
+  expectedTrader: Address,
+  apiTrader: string,
+): void {
+  if (apiTrader !== expectedTrader) {
+    throw new Error("Phoenix returned an unexpected trader account");
+  }
+  for (const ix of instructions) {
+    if (ix.programId !== phoenixProgram) {
+      throw new Error(`onboarding instruction targets an unexpected program: ${ix.programId}`);
+    }
+  }
+}
+
 // Phoenix's builder onboarding route: the user's wallet does not sign; our fee
 // payer signs and Phoenix's onboarder co-signs when the transaction is submitted.
 export async function planOnboarding(
@@ -40,10 +58,17 @@ export async function planOnboarding(
   authority: Authority,
   feePayer: Authority,
 ): Promise<OnboardingPlan> {
-  const response = await ctx.phoenix.api.exchange().buildRegisterIxs({
-    traderAuthority: authority,
-    txFeePayer: feePayer,
-  });
+  const phoenixProgram = ctx.instructions.addresses.phoenixProgramAddress;
+  const [response, expectedTrader] = await Promise.all([
+    ctx.phoenix.api.exchange().buildRegisterIxs({ traderAuthority: authority, txFeePayer: feePayer }),
+    getPhoenixTraderSubaccountAddress({
+      authority,
+      traderPdaIndex: 0,
+      subaccountIndex: 0,
+      phoenixProgramAddress: phoenixProgram,
+    }),
+  ]);
+  assertOnboardingInstructions(response.instructions, phoenixProgram, expectedTrader, response.traderPda);
   return {
     needed: response.includeRegisterTrader,
     traderAccount: response.traderPda,
