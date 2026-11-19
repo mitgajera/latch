@@ -1,7 +1,7 @@
-import { totalFeeBps, worstBuyPrice } from "./quote";
+import { totalFeeBps, worstBuyPrice, worstSellPrice } from "./quote";
 import { validateMarketParams, type MarketParams } from "./market";
 import { validatePosition, type Position } from "./risk";
-import { BPS, LAMPORTS_PER_SOL, applyBpsCeil, divCeil } from "./units";
+import { LAMPORTS_PER_SOL, applyBpsCeil, divCeil } from "./units";
 
 export interface UnlatchQuote {
   worstPriceMicroUsd: bigint;
@@ -55,7 +55,7 @@ export function quoteUnlatch(
   }
 
   const debt = -netUsdcMicroUsd;
-  const salePrice = (priceMicroUsd * (BPS - market.conversionDiscountBps)) / BPS;
+  const salePrice = worstSellPrice(priceMicroUsd, market.conversionDiscountBps);
   if (salePrice <= 0n) throw new RangeError("conversion price must be positive");
   const needed = divCeil(debt * LAMPORTS_PER_SOL, salePrice);
   const lamportsSold = needed < position.collateralLamports ? needed : position.collateralLamports;
