@@ -1,0 +1,101 @@
+type Amount = string;
+
+export interface MarketSummary {
+  markPriceMicroUsd: Amount;
+  indexPriceMicroUsd: Amount;
+  hourlyFundingRate: Amount;
+  takerFeeBps: Amount;
+  builderFeeBps: Amount;
+  slippageBps: Amount;
+  minimumLamports: Amount;
+  globalHeadroomLamports: Amount;
+}
+
+export interface LatchPreview {
+  quote: {
+    depositLamports: Amount;
+    hedgedLamports: Amount;
+    unhedgedLamports: Amount;
+    baseLots: Amount;
+    worstPriceMicroUsd: Amount;
+    lockedValueMicroUsd: Amount;
+    feeMicroUsd: Amount;
+  };
+  needsOnboarding: boolean;
+  liquidationPriceMicroUsd: Amount | null;
+  safety: Safety;
+  fundingPerDayMicroUsd: Amount;
+}
+
+export type Safety = "safe" | "watch" | "danger";
+
+export interface UnlatchQuote {
+  worstPriceMicroUsd: Amount;
+  pnlMicroUsd: Amount;
+  feeMicroUsd: Amount;
+  netUsdcMicroUsd: Amount;
+  lamportsSold: Amount;
+  solReturnedLamports: Amount;
+  usdcReturnedMicroUsd: Amount;
+  shortfallMicroUsd: Amount;
+}
+
+export type AccountSummary =
+  | { status: "new" | "empty" }
+  | { status: "settling"; debtMicroUsd: Amount }
+  | { status: "reserve"; reserveLamports: Amount }
+  | {
+      status: "latched";
+      shortLamports: Amount;
+      collateralLamports: Amount;
+      entryPriceMicroUsd: Amount;
+      heldValueMicroUsd: Amount;
+      unsettledFundingMicroUsd: Amount;
+      fundingPerDayMicroUsd: Amount;
+      liquidationPriceMicroUsd: Amount | null;
+      safety: Safety;
+      unlatch: { quote: UnlatchQuote; plan: { withdrawNowLamports: Amount; reserveLamports: Amount } };
+    };
+
+export interface Region {
+  country: string | null;
+  restricted: boolean;
+}
+
+export interface History {
+  points: [number, Amount][];
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(data.error ?? "Request failed", response.status);
+  return data as T;
+}
+
+export const api = {
+  market: () => call<MarketSummary>("/api/market"),
+  history: () => call<History>("/api/history"),
+  region: () => call<Region>("/api/region"),
+  account: (authority: string) => call<AccountSummary & { walletLamports: Amount }>("/api/account", { authority }),
+  preview: (lamports: bigint, authority: string | null, signal?: AbortSignal) =>
+    call<LatchPreview>(
+      "/api/latch/preview",
+      authority ? { lamports: lamports.toString(), authority } : { lamports: lamports.toString() },
+      signal,
+    ),
+};
