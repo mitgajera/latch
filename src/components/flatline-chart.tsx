@@ -45,7 +45,8 @@ export function FlatlineChart({
     points.map((v, i) => `${i ? "L" : "M"}${x(i + start).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
 
   const clampedLatch = Math.min(Math.max(latchIndex, 0), market.length - 1);
-  const held = [...market.slice(0, clampedLatch + 1), ...market.slice(clampedLatch + 1).map(() => heldValue)];
+  const held = [...market.slice(0, clampedLatch), ...market.slice(clampedLatch).map(() => heldValue)];
+  const heldLabelLeft = ((x(clampedLatch) + width - PAD_X) / 2 / width) * 100;
   const ticks = [0, 1, 2, 3].map((t) => lo + ((hi - lo) * (t + 0.5)) / 4);
   const last = market[market.length - 1];
   const heldY = (y(heldValue) / height) * 100;
@@ -83,8 +84,8 @@ export function FlatlineChart({
         </span>
       )}
       <span
-        className="tabular pointer-events-none absolute left-[56%] -translate-y-1/2 whitespace-nowrap rounded-full bg-forest px-3 py-1.5 font-display text-sm font-medium text-paper shadow-[0_6px_16px_-6px_rgba(15,61,48,.45)]"
-        style={{ top: `${heldY}%` }}
+        className="tabular pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-forest px-3 py-1.5 font-display text-sm font-medium text-paper shadow-[0_6px_16px_-6px_rgba(15,61,48,.45)]"
+        style={{ top: `${heldY}%`, left: `${heldLabelLeft}%` }}
       >
         {heldLabel}
       </span>

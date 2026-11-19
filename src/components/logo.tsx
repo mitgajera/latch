@@ -4,7 +4,7 @@ export function LogoMark({ className = "size-[26px]" }: { className?: string }) 
       <rect x="6" y="3" width="5.2" height="24" rx="2.6" fill="currentColor" />
       <rect x="6" y="21.8" width="17" height="5.2" rx="2.6" fill="currentColor" />
       <path
-        d="M21.5 14.5h3.2a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-3.2"
+        d="M21.5 12.5h3.2a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-3.2"
         fill="none"
         stroke="currentColor"
         strokeWidth="3"
