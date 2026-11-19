@@ -80,6 +80,19 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
           {send.state.status === "working" ? send.state.label : "Bring it back"}
         </button>
       )}
+      {send.state.status === "done" && (
+        <span>
+          On its way back to your wallet.{" "}
+          <a
+            href={`https://solscan.io/tx/${send.state.signature}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline underline-offset-2"
+          >
+            View on Solscan
+          </a>
+        </span>
+      )}
       {send.state.status === "stopped" && <span className="text-amber-ink">{send.state.message}</span>}
     </div>
   );
