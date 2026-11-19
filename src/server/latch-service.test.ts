@@ -85,6 +85,11 @@ describe("summarizeAccount", () => {
       status: "reserve",
       reserveLamports: 5_000_000_000n,
     });
-    expect(summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n }, 0n), 2_000n)).toEqual({ status: "empty" });
+    expect(
+      summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 1_250_000n }, 0n), 2_000n),
+    ).toEqual({ status: "cash", usdcMicroUsd: 1_250_000n });
+    expect(
+      summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 0n }, 0n), 2_000n),
+    ).toEqual({ status: "empty" });
   });
 });

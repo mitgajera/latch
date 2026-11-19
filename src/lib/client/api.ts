@@ -44,6 +44,7 @@ export type AccountSummary =
   | { status: "new" | "empty" }
   | { status: "settling"; debtMicroUsd: Amount }
   | { status: "reserve"; reserveLamports: Amount }
+  | { status: "cash"; usdcMicroUsd: Amount }
   | {
       status: "latched";
       shortLamports: Amount;
