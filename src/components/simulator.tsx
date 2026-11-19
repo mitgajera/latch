@@ -11,29 +11,31 @@ function money(value: number): string {
 
 export function Simulator({
   pricesUsd,
+  currentUsd,
   amountSol,
   lockedValueUsd,
 }: {
   pricesUsd: number[];
+  currentUsd: number;
   amountSol: number;
   lockedValueUsd: number;
 }) {
-  const current = pricesUsd[pricesUsd.length - 1] ?? 0;
+  const current = currentUsd;
   const [target, setTarget] = useState(() => Math.round(current * 0.7));
   const min = Math.max(1, Math.round(current * 0.4));
   const max = Math.round(current * 2);
   const price = Math.min(Math.max(target, min), max);
 
   const market = useMemo(() => {
-    const past = pricesUsd.slice(-72).map((p) => p * amountSol);
-    const start = past[past.length - 1] ?? 0;
+    const start = current * amountSol;
+    const past = pricesUsd.slice(-72).map((p) => p * amountSol).concat(start);
     const end = price * amountSol;
     const future = Array.from({ length: FUTURE_STEPS }, (_, i) => {
       const t = (i + 1) / FUTURE_STEPS;
       return start + (end - start) * t + Math.sin(i * 1.7) * start * 0.012 * (1 - t);
     });
     return past.concat(future);
-  }, [pricesUsd, amountSol, price]);
+  }, [pricesUsd, current, amountSol, price]);
 
   const notLatched = price * amountSol;
   const change = current > 0 ? Math.round(((price - current) / current) * 100) : 0;

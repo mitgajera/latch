@@ -72,7 +72,9 @@ export function LatchedView({
               ? costing
                 ? "Right now holding the price costs a little each hour."
                 : "Paid hourly while you stay latched."
-              : `${usd(pending, { sign: true })} waiting to settle into your account.`}
+              : pending < 0n
+                ? `${usd(-pending)} owed so far, taken from your account when it settles.`
+                : `${usd(pending)} waiting to settle into your account.`}
           </p>
         </section>
         <section className="border-t border-line px-6 py-[22px]">

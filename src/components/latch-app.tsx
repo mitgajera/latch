@@ -41,12 +41,19 @@ function useMarketData() {
 }
 
 function LeftoverNotice({ account }: { account: Account }) {
-  if (account.status !== "settling" && account.status !== "reserve") return null;
+  let text: string;
+  if (account.status === "settling") {
+    text = `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`;
+  } else if (account.status === "reserve") {
+    text = `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
+  } else if (account.status === "cash") {
+    text = `${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
+  } else {
+    return null;
+  }
   return (
     <p role="status" className="tabular bg-sky px-14 py-2.5 text-sm text-sky-ink">
-      {account.status === "settling"
-        ? `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`
-        : `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`}
+      {text}
     </p>
   );
 }
@@ -121,8 +128,8 @@ function Screen() {
               Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
             </p>
             <div className="mt-8">
-              {prices.length > 1 && locked ? (
-                <Simulator pricesUsd={prices} amountSol={locked.sol} lockedValueUsd={locked.value} />
+              {prices.length > 1 && price && locked ? (
+                <Simulator pricesUsd={prices} currentUsd={Number(price) / 1e6} amountSol={locked.sol} lockedValueUsd={locked.value} />
               ) : prices.length > 1 ? (
                 <div className="flex h-[352px] items-center justify-center rounded-[24px] bg-card text-sm text-muted">
                   Enter an amount to see how your latch holds up.

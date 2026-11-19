@@ -9,6 +9,7 @@ import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const SHARES = [25n, 50n, 75n, 100n];
 const FEE_BUFFER_LAMPORTS = 400_000n;
+const QUOTE_REFRESH_MS = 15_000;
 // Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
 const SHARE_MIN_LAMPORTS = 40_000_000n;
 
@@ -41,22 +42,22 @@ export function LatchCard({
   useEffect(() => {
     if (!key || lamports === null) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    const load = () =>
       api
         .preview(lamports, wallet.address, controller.signal)
         .then((value) => setResult({ key, preview: value, error: null }))
         .catch((reason: unknown) => {
           if (controller.signal.aborted) return;
-          setResult({
-            key,
-            preview: null,
-            error: reason instanceof ApiError ? reason.message : "Could not reach Phoenix. Try again.",
-          });
+          const error = reason instanceof ApiError ? reason.message : "Could not reach Phoenix. Try again.";
+          // A failed refresh keeps the last good quote on screen.
+          setResult((prev) => (prev?.key === key && prev.preview ? prev : { key, preview: null, error }));
         });
-    }, 350);
+    const timer = setTimeout(load, 350);
+    const refresh = setInterval(load, QUOTE_REFRESH_MS);
     return () => {
       controller.abort();
       clearTimeout(timer);
+      clearInterval(refresh);
     };
   }, [key, lamports, wallet.address]);
 
@@ -82,7 +83,7 @@ export function LatchCard({
         )}
       </div>
 
-      <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4">
+      <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
         <label htmlFor="latch-amount" className="sr-only">
           Amount of SOL to latch
         </label>
