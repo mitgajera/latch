@@ -1,6 +1,15 @@
 import { isAddress } from "@solana/kit";
 
-export class BadRequest extends Error {}
+export class UserError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export class ConfigError extends Error {}
 
 export function json(data: unknown, status = 200): Response {
   const body = JSON.stringify(data, (_key, value) => (typeof value === "bigint" ? value.toString() : value));
@@ -12,24 +21,33 @@ export async function readBody(request: Request): Promise<Record<string, unknown
     const body: unknown = await request.json();
     if (body && typeof body === "object" && !Array.isArray(body)) return body as Record<string, unknown>;
   } catch {}
-  throw new BadRequest("request body must be a JSON object");
+  throw new UserError("request body must be a JSON object");
 }
 
 export function requireAddress(value: unknown, name: string): string {
-  if (typeof value !== "string" || !isAddress(value)) throw new BadRequest(`${name} must be a Solana address`);
+  if (typeof value !== "string" || !isAddress(value)) throw new UserError(`${name} must be a Solana address`);
   return value;
 }
 
 export function requireLamports(value: unknown, name: string): bigint {
   if (typeof value !== "string" || !/^[1-9]\d{0,18}$/.test(value)) {
-    throw new BadRequest(`${name} must be a positive whole number of lamports, as a string`);
+    throw new UserError(`${name} must be a positive whole number of lamports, as a string`);
   }
   return BigInt(value);
 }
 
+export function asUserError<T>(work: () => T, status = 422): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof RangeError) throw new UserError(error.message, status);
+    throw error;
+  }
+}
+
 export function handleError(error: unknown): Response {
-  if (error instanceof BadRequest) return json({ error: error.message }, 400);
-  if (error instanceof RangeError) return json({ error: error.message }, 422);
+  if (error instanceof UserError) return json({ error: error.message }, error.status);
   console.error(error);
+  if (error instanceof ConfigError) return json({ error: "The server is not configured correctly." }, 500);
   return json({ error: "Something went wrong talking to Phoenix. Please try again." }, 502);
 }

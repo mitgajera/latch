@@ -1,3 +1,5 @@
+import { ConfigError } from "./http";
+
 export interface ServerConfig {
   rpcUrl: string;
   builderFeeBps: bigint;
@@ -8,15 +10,15 @@ export interface ServerConfig {
 function bpsFromEnv(name: string, fallback: bigint): bigint {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return fallback;
-  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a whole number of basis points`);
+  if (!/^\d+$/.test(raw)) throw new ConfigError(`${name} must be a whole number of basis points`);
   const value = BigInt(raw);
-  if (value > 10_000n) throw new Error(`${name} must not exceed 10000`);
+  if (value > 10_000n) throw new ConfigError(`${name} must not exceed 10000`);
   return value;
 }
 
 export function serverConfig(): ServerConfig {
   const rpcUrl = process.env.SOLANA_RPC_URL;
-  if (!rpcUrl) throw new Error("SOLANA_RPC_URL is not set");
+  if (!rpcUrl) throw new ConfigError("SOLANA_RPC_URL is not set");
   return {
     rpcUrl,
     builderFeeBps: bpsFromEnv("LATCH_BUILDER_FEE_BPS", 0n),
