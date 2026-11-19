@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import { ApiError, api, type LatchPreview } from "@/lib/client/api";
+import { ApiError, api, quoteStillHolds, type LatchPreview } from "@/lib/client/api";
 import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
@@ -82,11 +82,16 @@ export function LatchCard({
 
   const latch = () => {
     const authority = wallet.address;
-    if (!authority || !lamports) return;
+    if (!authority || !lamports || !quote || !key) return;
+    const shown = quote;
     void send.run(async () => {
       const built = await api.latchTransaction(authority, lamports);
       if (built.step === "onboard") {
         return { reason: "This wallet needs a one-time Phoenix setup first. That step is not switched on yet." };
+      }
+      if (!quoteStillHolds(shown, built.preview.quote)) {
+        setResult({ key, preview: built.preview, error: null });
+        return { reason: "The price moved. Check the new amount you lock, then press Latch again." };
       }
       return { transaction: built.transaction };
     });

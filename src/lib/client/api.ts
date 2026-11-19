@@ -93,7 +93,17 @@ interface UnsignedTransaction {
   lastValidBlockHeight: Amount;
 }
 
-export type LatchTransaction = { step: "onboard" } | ({ step: "sign" } & UnsignedTransaction);
+export type LatchTransaction = { step: "onboard" } | ({ step: "sign"; preview: LatchPreview } & UnsignedTransaction);
+
+// The rebuilt quote may be signed only if it deposits the same SOL, locks at least as much and its
+// worst-case price is no worse than the quote the user is looking at.
+export function quoteStillHolds(shown: LatchPreview["quote"], fresh: LatchPreview["quote"]): boolean {
+  return (
+    BigInt(fresh.depositLamports) === BigInt(shown.depositLamports) &&
+    BigInt(fresh.hedgedLamports) >= BigInt(shown.hedgedLamports) &&
+    BigInt(fresh.worstPriceMicroUsd) >= BigInt(shown.worstPriceMicroUsd)
+  );
+}
 
 export type UnlatchTransaction =
   | { step: "nothing" }
