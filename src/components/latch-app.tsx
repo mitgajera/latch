@@ -6,6 +6,7 @@ import { LatchedView } from "./latched-view";
 import { RegionNotice } from "./region-notice";
 import { Simulator } from "./simulator";
 import { TopBar } from "./top-bar";
+import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
@@ -41,7 +42,9 @@ function useMarketData() {
   return { market, prices, marketDown };
 }
 
-function LeftoverNotice({ account }: { account: Account }) {
+function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: () => void }) {
+  const wallet = useWallet();
+  const send = useSend(onChanged);
   let text: string;
   if (account.status === "settling") {
     text = `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`;
@@ -52,10 +55,33 @@ function LeftoverNotice({ account }: { account: Account }) {
   } else {
     return null;
   }
+
+  const bringBack = () => {
+    const authority = wallet.address;
+    if (!authority) return;
+    void send.run(async () => {
+      const built = await api.unlatchTransaction(authority);
+      if (built.step === "sign") return { transaction: built.transaction };
+      if (built.step === "settle") return { reason: "The last fee is still settling. Try again in a moment." };
+      return { reason: "There is nothing left to bring back." };
+    });
+  };
+
   return (
-    <p role="status" className="tabular bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
-      {text}
-    </p>
+    <div role="status" className="tabular flex flex-wrap items-center gap-x-4 gap-y-2 bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
+      <span>{text}</span>
+      {account.status === "reserve" && wallet.canSign && send.state.status !== "done" && (
+        <button
+          type="button"
+          onClick={bringBack}
+          disabled={send.busy}
+          className="rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
+        >
+          {send.state.status === "working" ? send.state.label : "Bring it back"}
+        </button>
+      )}
+      {send.state.status === "stopped" && <span className="text-amber-ink">{send.state.message}</span>}
+    </div>
   );
 }
 
@@ -116,7 +142,7 @@ function Screen() {
           {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
         </p>
       )}
-      {account && <LeftoverNotice account={account} />}
+      {account && <LeftoverNotice account={account} onChanged={afterSend} />}
       {loading || (latched && !price) ? (
         <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11" aria-busy="true">
           <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
