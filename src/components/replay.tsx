@@ -124,7 +124,7 @@ export function Replay() {
               min={firstDay}
               max={lastDay}
               onChange={(event) => setDay(event.target.value)}
-              className="tabular bg-transparent text-right text-[15px] font-medium outline-none"
+              className="tabular bg-transparent text-right text-base font-medium outline-none"
             />
           </div>
         )}
