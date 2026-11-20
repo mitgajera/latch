@@ -38,15 +38,20 @@ import {
   MAX_WALLET_COST_LAMPORTS,
   SETTLE_BUFFER_BPS,
   SettlementLoginRequired,
+  SettlementNeedsSol,
+  SIGNATURE_FEE_LAMPORTS,
+  TOKEN_ACCOUNT_RENT_LAMPORTS,
   SettlementRejected,
   SettlementTooLarge,
   WITHDRAW_COMPUTE_UNITS,
   assertNoOtherUserTokenAccounts,
   assertSettlementSimulation,
+  assertWalletCoversSettlement,
   assertSettlementSwap,
   compileSettlement,
   computeBudgetInstructions,
   decodeSwapNative,
+  maxPriorityFeeLamports,
   planSettlement,
   settlementLamports,
   type RpcClient,
@@ -254,6 +259,7 @@ describe("assertSettlementSwap", () => {
     expect(result.instructions).toHaveLength(2);
     expect(result.instructions[0].programAddress).toBe(ATA_PROGRAM);
     expect(result).toMatchObject({ amountIn: 2_000_000n, minQuoteOut: 401_000n, computeUnitLimit: 300_000, microLamportsPerUnit: 5_000n });
+    expect(result.createdAccounts).toEqual([w.quoteAccount]);
   });
 
   it("rejects any other program, such as a System transfer to someone else", async () => {
@@ -594,7 +600,7 @@ describe("compileSettlement", () => {
       accounts: [{ address: w.wallet, role: AccountRole.WRITABLE_SIGNER }, ...keys.map((key) => ({ address: key, role: AccountRole.WRITABLE }))],
       data: new Uint8Array(40),
     };
-    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n, tokenAccounts: [], writableAccounts: [], venue: "test" }, keys };
+    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n, tokenAccounts: [], writableAccounts: [], createdAccounts: [], priorityFeeLamports: 0n, venue: "test" }, keys };
   }
 
   it("compiles a small settlement for the user's wallet as fee payer", async () => {
@@ -779,5 +785,52 @@ describe("assertNoOtherUserTokenAccounts", () => {
   it("refuses a transaction that touches more accounts than can be checked", async () => {
     const many = Array.from({ length: 101 }, () => w.pool);
     await expect(assertNoOtherUserTokenAccounts(rpcWith([]), w.wallet, many)).rejects.toThrow(/too many accounts/);
+  });
+});
+
+describe("assertWalletCoversSettlement", () => {
+  const RESERVE = 400_000n;
+  const rpcWith = (accounts: unknown[]) =>
+    ({ getMultipleAccounts: () => ({ send: async () => ({ context: { slot: 1n }, value: accounts }) }) }) as unknown as RpcClient;
+  const wallet = (lamports: bigint) => ({ lamports, owner: SYSTEM, data: ["", "base64"] });
+
+  it("counts the rent of a token account the venue creates for wrapping SOL", async () => {
+    const createWrapped: Instruction = {
+      programAddress: address(ATA_PROGRAM),
+      accounts: [
+        { address: w.wallet, role: AccountRole.WRITABLE_SIGNER },
+        { address: w.wrappedSol, role: AccountRole.WRITABLE },
+        { address: w.wallet, role: AccountRole.READONLY },
+        { address: address(WSOL_MINT), role: AccountRole.READONLY },
+        { address: address(SYSTEM), role: AccountRole.READONLY },
+        { address: address(TOKEN_PROGRAM), role: AccountRole.READONLY },
+      ],
+      data: Uint8Array.from([1]),
+    };
+    const swap = await swapIx({ venue: venueInstructions([createWrapped]) });
+    expect(assertSettlementSwap([ataCreate(), swap], expectation()).createdAccounts).toEqual([w.quoteAccount, w.wrappedSol]);
+  });
+
+  it("refuses a wallet holding only the reserve when a token account must be created", async () => {
+    const plan = { createdAccounts: [w.quoteAccount], priorityFeeLamports: 1_000n };
+    const failure = assertWalletCoversSettlement(rpcWith([wallet(RESERVE), null]), w.wallet, plan);
+    await expect(failure).rejects.toBeInstanceOf(SettlementNeedsSol);
+    await expect(failure).rejects.toMatchObject({
+      neededLamports: SIGNATURE_FEE_LAMPORTS + 1_000n + TOKEN_ACCOUNT_RENT_LAMPORTS,
+      walletLamports: RESERVE,
+    });
+  });
+
+  it("passes when the token account already exists or the wallet can pay", async () => {
+    const plan = { createdAccounts: [w.quoteAccount], priorityFeeLamports: 1_000n };
+    const existing = { lamports: TOKEN_ACCOUNT_RENT_LAMPORTS, owner: TOKEN_PROGRAM, data: ["", "base64"] };
+    await expect(assertWalletCoversSettlement(rpcWith([wallet(RESERVE), existing]), w.wallet, plan)).resolves.toBeUndefined();
+    await expect(assertWalletCoversSettlement(rpcWith([wallet(3_000_000n), null]), w.wallet, plan)).resolves.toBeUndefined();
+  });
+
+  it("prices the priority fee at the capped price over the limit set", () => {
+    expect(maxPriorityFeeLamports(null, null)).toBe(0n);
+    expect(maxPriorityFeeLamports(200_000, 1_000n)).toBe(300n);
+    expect(maxPriorityFeeLamports(null, MAX_MICRO_LAMPORTS_PER_UNIT * 5n)).toBe(1_400_000n);
   });
 });

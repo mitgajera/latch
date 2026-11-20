@@ -174,6 +174,8 @@ export interface ValidatedSwap {
   microLamportsPerUnit: bigint | null;
   // Compute budget settings other than limit and price, kept as Phoenix sent them.
   otherBudget: Instruction[];
+  // Token accounts the transaction may create for the user, whose rent the wallet pays up front.
+  createdAccounts: string[];
 }
 
 const MAX_HEAP_BYTES = 256 * 1024;
@@ -199,7 +201,7 @@ function assertAssociatedTokenCreate(ix: ApiInstruction, authority: string): voi
   }
 }
 
-function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation): SwapNativeData {
+function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, created: string[]): SwapNativeData {
   const keys = ix.keys.map((key) => key.pubkey);
   const fixed: [number, string, string][] = [
     [SWAP_PROGRAM, expected.phoenixProgram, "program"],
@@ -240,6 +242,7 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation): 
       return account;
     });
     assertVenueInstruction(program, venueIx.data, accounts, expected);
+    if (program === ASSOCIATED_TOKEN_PROGRAM && accounts[1]) created.push(accounts[1]);
   }
   return swap;
 }
@@ -283,6 +286,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
   let ataCount = 0;
   const kept: Instruction[] = [];
   const otherBudget: Instruction[] = [];
+  const createdAccounts: string[] = [];
 
   for (const ix of instructions) {
     const stranger = ix.keys.find((key) => key.isSigner && key.pubkey !== expected.authority);
@@ -300,12 +304,13 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
       ataCount += 1;
       if (ataCount > MAX_ATA_INSTRUCTIONS) throw new Error("settlement creates too many token accounts");
       if (swap) throw new Error("settlement creates a token account after the swap");
+      if (ix.keys[1]) createdAccounts.push(ix.keys[1].pubkey);
       kept.push(toKitInstruction(ix));
       continue;
     }
     if (ix.programId === expected.phoenixProgram) {
       if (swap) throw new Error("settlement contains more than one swap");
-      swap = assertSwapNative(ix, expected);
+      swap = assertSwapNative(ix, expected, createdAccounts);
       kept.push(toKitInstruction(ix));
       continue;
     }
@@ -320,6 +325,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
     computeUnitLimit,
     microLamportsPerUnit,
     otherBudget,
+    createdAccounts: [...new Set(createdAccounts)],
   };
 }
 
@@ -347,6 +353,15 @@ export function computeBudgetInstructions(swapUnits: number | null, microLamport
   return out;
 }
 
+// The most the priority fee can cost: the capped price over the limit set, or the network maximum when
+// no limit is set.
+export function maxPriorityFeeLamports(swapUnits: number | null, microLamportsPerUnit: bigint | null): bigint {
+  if (!microLamportsPerUnit || microLamportsPerUnit <= 0n) return 0n;
+  const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
+  const units = swapUnits && swapUnits > 0 ? Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS) : MAX_COMPUTE_UNITS;
+  return divCeil(BigInt(units) * price, 1_000_000n);
+}
+
 export interface SettlementPlan {
   instructions: Instruction[];
   lookupTables: Address[];
@@ -357,6 +372,9 @@ export interface SettlementPlan {
   tokenAccounts: Address[];
   // Every other account the transaction can write to. None may be a token account the user controls.
   writableAccounts: Address[];
+  // Token accounts the transaction may create for the user, and the most its priority fee can cost.
+  createdAccounts: Address[];
+  priorityFeeLamports: bigint;
   venue: string;
 }
 
@@ -454,7 +472,8 @@ export async function planSettlement(
 
   const withdrawLamports = live.nativeSolLamports - swap.amountIn;
   const withdraw = await buildWithdrawSolInstructions(ctx, authority, withdrawLamports);
-  const budget = computeBudgetInstructions(swap.computeUnitLimit ?? response.computeUnitLimit, swap.microLamportsPerUnit);
+  const swapUnits = swap.computeUnitLimit ?? response.computeUnitLimit;
+  const budget = computeBudgetInstructions(swapUnits, swap.microLamportsPerUnit);
   const instructions = [...budget, ...swap.otherBudget, ...swap.instructions, ...withdraw];
   return {
     instructions,
@@ -464,6 +483,8 @@ export async function planSettlement(
     withdrawLamports,
     tokenAccounts: [quoteAccount, wrappedSolAccount],
     writableAccounts: writableAccountsOf(instructions, [authority, quoteAccount, wrappedSolAccount]),
+    createdAccounts: swap.createdAccounts.map((account) => address(account)),
+    priorityFeeLamports: maxPriorityFeeLamports(swapUnits, swap.microLamportsPerUnit),
     venue: response.venue,
   };
 }
@@ -496,6 +517,36 @@ export async function compileSettlement(rpc: RpcClient, feePayer: Authority, pla
 }
 
 export class SettlementRejected extends Error {}
+
+// Rent for a 165-byte token account, and the base fee for the one signature.
+export const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n;
+export const SIGNATURE_FEE_LAMPORTS = 5_000n;
+
+export class SettlementNeedsSol extends Error {
+  constructor(
+    readonly neededLamports: bigint,
+    readonly walletLamports: bigint,
+  ) {
+    super(`settlement needs ${neededLamports} lamports up front, the wallet holds ${walletLamports}`);
+  }
+}
+
+// The fee and the rent of any token account the transaction creates are paid from the wallet before the
+// SOL comes back, so a wallet holding only a small reserve may not cover them. That is the user's to fix,
+// not a passing failure, so it is checked before simulating.
+export async function assertWalletCoversSettlement(
+  rpc: RpcClient,
+  authority: Address,
+  plan: Pick<SettlementPlan, "createdAccounts" | "priorityFeeLamports">,
+): Promise<void> {
+  const { value } = await rpc
+    .getMultipleAccounts([authority, ...plan.createdAccounts], { encoding: "base64", commitment: "confirmed" })
+    .send();
+  const missing = BigInt(value.slice(1).filter((account) => !account).length);
+  const needed = SIGNATURE_FEE_LAMPORTS + plan.priorityFeeLamports + missing * TOKEN_ACCOUNT_RENT_LAMPORTS;
+  const wallet = value[0] ? BigInt(value[0].lamports) : 0n;
+  if (wallet < needed) throw new SettlementNeedsSol(needed, wallet);
+}
 
 // SPL token account layout: owner at 32..64, amount at 64, delegate option at 72..108, close authority
 // option at 129..165. Token-2022 accounts share this base layout.

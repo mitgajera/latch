@@ -16,16 +16,19 @@ import { resolveMarketForPosition } from "@/lib/latch/market";
 import { quoteLatch } from "@/lib/latch/quote";
 import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel, type Position } from "@/lib/latch/risk";
 import { planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
+import { divCeil, formatDecimal } from "@/lib/latch/units";
 import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
 import { assertSignedOnboarding, planOnboarding, submitOnboarding } from "@/lib/phoenix/onboarding";
 import {
   SettlementLoginRequired,
+  SettlementNeedsSol,
   SettlementRejected,
   SettlementTooLarge,
   assertNoOtherUserTokenAccounts,
   assertSettlementSimulation,
+  assertWalletCoversSettlement,
   compileSettlement,
   planSettlement,
 } from "@/lib/phoenix/settlement";
@@ -280,6 +283,12 @@ export async function accountSummary(authority: Authority) {
   return { walletLamports: balance.value, ...summarizeAccount(live, account, config.reserveBufferBps) };
 }
 
+// Rounded up to 0.0001 SOL so the amount asked for is always enough.
+export function addSolMessage(neededLamports: bigint, walletLamports: bigint): string {
+  const short = divCeil(neededLamports - walletLamports, 100_000n) * 100_000n;
+  return `Add at least ${formatDecimal(short, 9)} SOL to your wallet to cover the network fee and a one-time account fee, then try again.`;
+}
+
 // After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
 // it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
 async function settlementTransaction(
@@ -296,6 +305,7 @@ async function settlementTransaction(
     );
     const rpc = createSolanaRpc(config.rpcUrl);
     await assertNoOtherUserTokenAccounts(rpc, authority, plan.writableAccounts);
+    await assertWalletCoversSettlement(rpc, authority, plan);
     const built = await compileSettlement(rpc, authority, plan);
     await assertSettlementSimulation(
       rpc,
@@ -308,6 +318,7 @@ async function settlementTransaction(
     return { step: "sign" as const, ...built };
   } catch (error) {
     if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };
+    if (error instanceof SettlementNeedsSol) throw new UserError(addSolMessage(error.neededLamports, error.walletLamports), 422);
     if (error instanceof SettlementTooLarge || error instanceof SettlementRejected) {
       console.error(error);
       throw new UserError("Phoenix could not prepare the last step right now. Your SOL is safe. Try again in a few minutes.", 503);

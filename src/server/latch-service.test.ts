@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "@/lib/phoenix/fixtures/sol-market.json";
 import { toLiveMarket } from "@/lib/phoenix/market";
 import type { LiveAccount } from "@/lib/phoenix/unlatch";
-import { latchPreview, summarizeAccount, unlatchPlan } from "./latch-service";
+import { addSolMessage, latchPreview, summarizeAccount, unlatchPlan } from "./latch-service";
 
 const live = toLiveMarket(
   fixture.market,
@@ -91,5 +91,15 @@ describe("summarizeAccount", () => {
     expect(
       summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 0n }, 0n), 2_000n),
     ).toEqual({ status: "empty" });
+  });
+});
+
+describe("addSolMessage", () => {
+  it("asks for the SOL the wallet is short, rounded up to 0.0001 SOL", () => {
+    // A wallet holding only the 0.0004 SOL reserve, facing a new token account's rent and the fee.
+    expect(addSolMessage(2_044_280n, 400_000n)).toBe(
+      "Add at least 0.0017 SOL to your wallet to cover the network fee and a one-time account fee, then try again.",
+    );
+    expect(addSolMessage(1_000_001n, 1_000_000n)).toMatch(/^Add at least 0\.0001 SOL/);
   });
 });
