@@ -155,7 +155,9 @@ src/
   lib/phoenix/    Phoenix adapter: live market and account reads, latch, unlatch and
                   reserve transactions, onboarding, settlement swap request, activity
   lib/client/     Browser API client and number formatting
-  server/         Latch service, env config, rate limits, region check, share and Blink helpers
+  lib/share*.ts   Share links, card text and share page metadata
+  server/         Latch service, env config, rate limits, region check, Blink helpers,
+                  share card font and mark
   app/api/        API routes (below)
   app/activity/   Activity page
   app/share/      Share page with the card as its preview image
