@@ -71,7 +71,14 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
   });
 
   const signatures = await withRetry(() =>
-    rpc.getSignaturesForAddress(trader, before ? { limit: PAGE_SIZE, before } : { limit: PAGE_SIZE }).send(),
+    // Same commitment as the transaction reads, so a new latch shows before it is finalized.
+    rpc
+      .getSignaturesForAddress(trader, {
+        limit: PAGE_SIZE,
+        commitment: "confirmed",
+        ...(before ? { before } : {}),
+      })
+      .send(),
   );
 
   const entries = await mapLimited(signatures, FETCH_CONCURRENCY, async (info): Promise<ActivityEntry> => {
