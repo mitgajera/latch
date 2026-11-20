@@ -7,11 +7,10 @@ import { OG_COLORS, OgMark } from "@/server/og-mark";
 import { parseShareCard, solLabel, valueLabel } from "@/lib/share";
 import { usd } from "@/lib/client/format";
 
-// Keeps the big line on one line for large amounts.
-function headlineSize(value: string): number {
-  if (value.length <= 9) return 128;
-  if (value.length <= 12) return 108;
-  return 88;
+// Sizes the big line by its full text so it stays on one line within the 1040px content width.
+// About 0.55em per character in General Sans semibold at this tracking.
+function headlineSize(line: string): number {
+  return Math.max(64, Math.min(128, Math.floor(1040 / (line.length * 0.55))));
 }
 
 export async function GET(request: Request) {
@@ -48,7 +47,7 @@ export async function GET(request: Request) {
           <div style={{ fontSize: 56, fontWeight: 500, letterSpacing: "-0.03em", color: OG_COLORS.forestSoft }}>
             {`I latched ${solLabel(card.lamports)} SOL at ${usd(card.priceMicroUsd)}`}
           </div>
-          <div style={{ marginTop: 12, fontSize: headlineSize(value), fontWeight: 600, letterSpacing: "-0.045em", lineHeight: 1, color: OG_COLORS.mint }}>
+          <div style={{ marginTop: 12, fontSize: headlineSize(`${value} held steady`), fontWeight: 600, letterSpacing: "-0.045em", lineHeight: 1, color: OG_COLORS.mint }}>
             {`${value} held steady`}
           </div>
         </div>
