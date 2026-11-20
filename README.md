@@ -127,7 +127,7 @@ Copy `.env.example` to `.env.local` and fill it in:
 | `LATCH_SLIPPAGE_BPS` | Worst price the latch or unlatch order may fill at, in basis points from the mark price. Default `50` (0.5%). |
 | `LATCH_RESERVE_BUFFER_BPS` | Extra SOL kept back after an unlatch with a dollar debt, on top of the minimum Phoenix requires, in basis points. Default `2000` (20%). |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | Your public Privy app id from dashboard.privy.io. Without it the app runs read-only. |
-| `LATCH_CLIENT_IP_HEADER` | The request header your host sets with the client IP, used for rate limits. `x-real-ip` on Vercel and most proxies, `cf-connecting-ip` behind Cloudflare. |
+| `LATCH_CLIENT_IP_HEADER` | The request header your host sets with the client IP, used for rate limits. `x-real-ip` on Vercel and most proxies, `cf-connecting-ip` behind Cloudflare. Default `x-real-ip`. |
 | `NEXT_PUBLIC_APP_URL` | Public URL of the app, used in share links and Blink icons. Falls back to the request origin. |
 
 Then:
