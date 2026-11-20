@@ -7,9 +7,11 @@ const MICRO = 1_000_000n;
 // Bounds for what a share card will claim. Anything outside is treated as junk, not clamped,
 // so the card never shows a number nobody typed.
 export const SHARE_LIMITS = {
-  maxLamports: 10_000_000n * LAMPORTS_PER_SOL,
-  maxPriceMicroUsd: 100_000n * MICRO,
+  maxLamports: 100_000n * LAMPORTS_PER_SOL,
+  maxPriceMicroUsd: 10_000n * MICRO,
 } as const;
+
+const SHARE_KEYS = new Set(["sol", "price", "value"]);
 
 export interface ShareCard {
   lamports: bigint;
@@ -28,8 +30,11 @@ export function parseScaled(input: string | null, decimals: number): bigint | nu
 }
 
 // The card's value must be close to amount times price (within 1%), so a link cannot pair a small
-// amount with a made up dollar figure. When value is missing it is computed.
+// amount with a made up dollar figure. When value is missing it is computed. Unknown or repeated
+// keys are rejected so each card has one URL and caches cannot be dodged with junk parameters.
 export function parseShareCard(params: URLSearchParams): ShareCard | null {
+  const keys = [...params.keys()];
+  if (keys.some((key) => !SHARE_KEYS.has(key)) || new Set(keys).size !== keys.length) return null;
   const lamports = parseScaled(params.get("sol"), 9);
   const priceMicroUsd = parseScaled(params.get("price"), 6);
   if (lamports === null || priceMicroUsd === null) return null;

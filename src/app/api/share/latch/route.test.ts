@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { shareByIp } from "@/server/share-limits";
 import { GET } from "./route";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -21,10 +22,18 @@ describe("GET /api/share/latch", () => {
   }, 30_000);
 
   it("rejects junk with a 400", async () => {
-    for (const query of ["", "sol=abc&price=1", "sol=5&price=148.20&value=999999", "sol=-5&price=1"]) {
+    for (const query of ["", "sol=abc&price=1", "sol=5&price=148.20&value=999999", "sol=-5&price=1", "sol=5&price=148.20&cb=1"]) {
       const response = await GET(new Request(`http://localhost/api/share/latch?${query}`));
       expect(response.status).toBe(400);
       expect(await response.json()).toHaveProperty("error");
     }
+  });
+
+  it("rate limits one client before drawing", async () => {
+    for (let i = 0; i < 60; i += 1) shareByIp.allow("ip:10.9.9.9");
+    const response = await GET(
+      new Request("http://localhost/api/share/latch?sol=5&price=148.20", { headers: { "x-real-ip": "10.9.9.9" } }),
+    );
+    expect(response.status).toBe(429);
   });
 });

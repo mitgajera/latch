@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
-import { json } from "@/server/http";
+import { handleError, json } from "@/server/http";
+import { clientIp, enforce } from "@/server/rate-limit";
+import { shareByIp } from "@/server/share-limits";
 import { displayFonts } from "@/server/og-font";
 import { OG_COLORS, OgMark } from "@/server/og-mark";
 import { parseShareCard, solLabel, valueLabel } from "@/lib/share";
@@ -16,6 +18,11 @@ export async function GET(request: Request) {
   const card = parseShareCard(new URL(request.url).searchParams);
   if (!card) {
     return json({ error: "sol and price must be positive amounts, and value must match them" }, 400);
+  }
+  try {
+    enforce(shareByIp, `ip:${clientIp(request)}`);
+  } catch (error) {
+    return handleError(error);
   }
   const value = valueLabel(card.valueMicroUsd);
   const fonts = await displayFonts();

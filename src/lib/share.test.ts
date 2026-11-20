@@ -35,12 +35,18 @@ describe("parseShareCard", () => {
     expect(parseShareCard(params("sol=5&price=148.20&value=740"))).not.toBeNull();
   });
 
+  it("rejects unknown and repeated keys", () => {
+    expect(parseShareCard(params("sol=5&price=148.20&x=1"))).toBeNull();
+    expect(parseShareCard(params("sol=5&sol=6&price=148.20"))).toBeNull();
+  });
+
   it("rejects zero, missing and out of range amounts", () => {
     expect(parseShareCard(params("price=148"))).toBeNull();
     expect(parseShareCard(params("sol=0&price=148"))).toBeNull();
     expect(parseShareCard(params("sol=5&price=0"))).toBeNull();
-    expect(parseShareCard(params("sol=10000001&price=1"))).toBeNull();
-    expect(parseShareCard(params("sol=1&price=100001"))).toBeNull();
+    expect(parseShareCard(params("sol=100001&price=1"))).toBeNull();
+    expect(parseShareCard(params("sol=1&price=10001"))).toBeNull();
+    expect(parseShareCard(params("sol=100000&price=10000"))).not.toBeNull();
     expect(parseShareCard(params("sol=0.000000001&price=1"))).toBeNull();
   });
 });
