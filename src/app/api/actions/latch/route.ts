@@ -68,11 +68,13 @@ export async function POST(request: Request) {
         422,
       );
     }
-    const locked = usd(built.preview.quote.lockedValueMicroUsd);
+    // The service can take less than asked when Latch is near capacity, so state what it deposits.
+    const { depositLamports, lockedValueMicroUsd } = built.preview.quote;
+    const capped = depositLamports < lamports ? ` That is the most Latch can take right now, not the ${solLabel(lamports)} SOL you asked for.` : "";
     return actionJson({
       type: "transaction",
       transaction: built.transaction,
-      message: `Latch ${solLabel(lamports)} SOL. Worst case, this locks in ${locked} of value. Unlatch any time in the Latch app.`,
+      message: `Latch ${solLabel(depositLamports)} SOL. Worst case, this locks in ${usd(lockedValueMicroUsd)} of value.${capped} Unlatch any time in the Latch app.`,
     });
   } catch (error) {
     return handleActionError(error);

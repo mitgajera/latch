@@ -65,7 +65,7 @@ describe("POST /api/actions/latch", () => {
   it("returns the transaction and the worst case locked value", async () => {
     latchTransaction.mockResolvedValue({
       step: "sign",
-      preview: { quote: { lockedValueMicroUsd: 739_512_345n } },
+      preview: { quote: { depositLamports: 5_000_000_000n, lockedValueMicroUsd: 739_512_345n } },
       transaction: "AQID",
       lastValidBlockHeight: 1n,
     });
@@ -81,9 +81,25 @@ describe("POST /api/actions/latch", () => {
   });
 
   it("accepts fractional amounts", async () => {
-    latchTransaction.mockResolvedValue({ step: "sign", preview: { quote: { lockedValueMicroUsd: 1n } }, transaction: "AQID" });
+    latchTransaction.mockResolvedValue({
+      step: "sign",
+      preview: { quote: { depositLamports: 2_500_000_000n, lockedValueMicroUsd: 1n } },
+      transaction: "AQID",
+    });
     await post("?amount=2.5");
     expect(latchTransaction).toHaveBeenCalledWith(ACCOUNT, 2_500_000_000n);
+  });
+
+  it("states the smaller amount when Latch can take less than asked", async () => {
+    latchTransaction.mockResolvedValue({
+      step: "sign",
+      preview: { quote: { depositLamports: 2_000_000_000n, lockedValueMicroUsd: 296_000_000n } },
+      transaction: "AQID",
+    });
+    const { message } = await (await post("?amount=5")).json();
+    expect(message).toBe(
+      "Latch 2 SOL. Worst case, this locks in $296.00 of value. That is the most Latch can take right now, not the 5 SOL you asked for. Unlatch any time in the Latch app.",
+    );
   });
 
   it("asks a new wallet to set up in the app first", async () => {
