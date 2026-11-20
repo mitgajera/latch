@@ -174,7 +174,16 @@ export async function submitOnboardingTransaction(authority: Authority, signedTr
   await asUserErrorAsync(() =>
     assertSignedOnboarding(signedTransaction, authority, ctx.instructions.addresses.phoenixProgramAddress),
   );
-  return { signature: await submitOnboarding(ctx, authority, signedTransaction) };
+  try {
+    return { signature: await submitOnboarding(ctx, authority, signedTransaction) };
+  } catch (error) {
+    // Phoenix may have broadcast before failing to answer, so a retry could pay for setup twice.
+    console.error(error);
+    throw new UserError(
+      "Phoenix did not confirm your setup. It may still go through, so wait a minute and reload before trying again.",
+      502,
+    );
+  }
 }
 
 export async function latchTransaction(authority: Authority, lamports: bigint) {
