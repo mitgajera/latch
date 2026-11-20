@@ -22,6 +22,7 @@ import {
   type Address,
   type Instruction,
 } from "@solana/kit";
+import { findAssociatedTokenPda } from "@solana-program/token";
 import { worstSellPrice } from "@/lib/latch/quote";
 import { BPS, LAMPORTS_PER_SOL, divCeil } from "@/lib/latch/units";
 import type { LatchPhoenixContext } from "./client";
@@ -48,12 +49,20 @@ export const MAX_COMPUTE_UNITS = 1_400_000;
 export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000_000n;
 // The most the wallet may end up short of "balance before + SOL withdrawn" when the transaction is
 // simulated: network fee, the priority fee above and token account rent fit well inside it.
-export const MAX_WALLET_COST_LAMPORTS = 10_000_000n;
+// Network fee, at most 0.0014 SOL of priority fee, and rent for up to two new token accounts.
+export const MAX_WALLET_COST_LAMPORTS = 6_000_000n;
 const MAX_TRANSACTION_BYTES = 1232;
 const MAX_ATA_INSTRUCTIONS = 2;
 
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGQPVA5DmrudmhSRAwKG4pM";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+const SYSTEM_TRANSFER = 2;
+const TOKEN_CLOSE_ACCOUNT = 9;
+const TOKEN_SYNC_NATIVE = 17;
 const SWAP_NATIVE_ID: readonly number[] = Array.from(DISCRIMINANTS.SWAP_NATIVE);
 
 // SwapNative's fixed accounts, before the index arenas and then the venue's accounts.
@@ -62,6 +71,7 @@ const SWAP_GLOBAL_CONFIG = 2;
 const SWAP_PERP_ASSET_MAP = 3;
 const SWAP_GLOBAL_VAULT = 4;
 const SWAP_SIGNER = 8;
+const SWAP_QUOTE_ACCOUNT = 9;
 const SWAP_TRADER = 10;
 const SWAP_WITHDRAW_QUEUE = 11;
 const SWAP_FIXED_ACCOUNTS = 12;
@@ -146,6 +156,9 @@ export interface SettlementExpectation {
   perpAssetMap: string;
   globalVault: string;
   withdrawQueue: string;
+  // The user's associated token accounts for the quote mint and for wrapped SOL.
+  quoteAccount: string;
+  wrappedSolAccount: string;
   arenas: readonly string[];
   maxLamportsIn: bigint;
   debtMicroUsd: bigint;
@@ -184,6 +197,7 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation): 
     [SWAP_PERP_ASSET_MAP, expected.perpAssetMap, "asset map"],
     [SWAP_GLOBAL_VAULT, expected.globalVault, "vault"],
     [SWAP_SIGNER, expected.authority, "signer"],
+    [SWAP_QUOTE_ACCOUNT, expected.quoteAccount, "quote token account"],
     [SWAP_TRADER, expected.traderAccount, "trader account"],
     [SWAP_WITHDRAW_QUEUE, expected.withdrawQueue, "withdraw queue"],
   ];
@@ -207,16 +221,45 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation): 
   for (const venueIx of swap.venue) {
     const program = venueAccounts[venueIx.programIdIndex];
     if (!program) throw new Error("settlement venue instruction points past its accounts");
-    if (program === expected.phoenixProgram) throw new Error("settlement venue calls back into Phoenix");
-    for (const meta of venueIx.accounts) {
+    const accounts = venueIx.accounts.map((meta) => {
       const account = venueAccounts[meta.index];
       if (!account) throw new Error("settlement venue instruction points past its accounts");
       if (meta.isSigner && account !== expected.authority) {
         throw new Error("settlement venue instruction needs an unexpected signer");
       }
-    }
+      return account;
+    });
+    assertVenueInstruction(program, venueIx.data, accounts, expected);
   }
   return swap;
+}
+
+// The venue runs with the user's signature, so the programs that could move the user's own SOL or
+// tokens directly are held to what wrapping and unwrapping SOL needs. Anything else is the venue's own
+// swap program; its effect on the user's SOL and token accounts is checked by simulation.
+function assertVenueInstruction(
+  program: string,
+  data: Uint8Array,
+  accounts: string[],
+  expected: SettlementExpectation,
+): void {
+  if (program === expected.phoenixProgram) throw new Error("settlement venue calls back into Phoenix");
+  if (program === COMPUTE_BUDGET_PROGRAM) throw new Error("settlement venue sets the compute budget");
+  if (program === SYSTEM_PROGRAM) {
+    const tag = data.length >= 4 ? new DataView(data.buffer, data.byteOffset).getUint32(0, true) : -1;
+    if (tag !== SYSTEM_TRANSFER || accounts[1] !== expected.wrappedSolAccount) {
+      throw new Error("settlement venue moves SOL somewhere other than the user's wrapped SOL account");
+    }
+    return;
+  }
+  if (program === TOKEN_PROGRAM || program === TOKEN_2022_PROGRAM) {
+    if (data[0] === TOKEN_SYNC_NATIVE && data.length === 1) return;
+    if (data[0] === TOKEN_CLOSE_ACCOUNT && data.length === 1 && accounts[1] === expected.authority) return;
+    throw new Error("settlement venue uses an unexpected token instruction");
+  }
+  if (program === ASSOCIATED_TOKEN_PROGRAM) {
+    assertAssociatedTokenCreate({ programId: program, data: Array.from(data), keys: accounts.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false })) }, expected.authority);
+  }
 }
 
 // The user's wallet signs this, so only these are accepted: compute budget settings (replaced later),
@@ -291,6 +334,14 @@ export interface SettlementPlan {
   lamportsIn: bigint;
   minQuoteOut: bigint;
   withdrawLamports: bigint;
+  // Token accounts whose balance and authorities the simulation checks: quote first, then wrapped SOL.
+  tokenAccounts: Address[];
+  venue: string;
+}
+
+async function userTokenAccount(owner: Authority, mint: string): Promise<Address> {
+  const [ata] = await findAssociatedTokenPda({ owner, mint: address(mint), tokenProgram: address(TOKEN_PROGRAM) });
+  return ata;
 }
 
 function isLoginRequired(error: unknown): boolean {
@@ -333,6 +384,10 @@ export async function planSettlement(
 
   const { exchange } = await ctx.phoenix.exchange.ready();
   const { phoenixProgramAddress, globalConfigurationAddress } = ctx.instructions.addresses;
+  const [quoteAccount, wrappedSolAccount] = await Promise.all([
+    userTokenAccount(authority, exchange.canonicalMint),
+    userTokenAccount(authority, WRAPPED_SOL_MINT),
+  ]);
   const swap = assertSettlementSwap(response.instructions, {
     authority,
     phoenixProgram: phoenixProgramAddress,
@@ -341,6 +396,8 @@ export async function planSettlement(
     perpAssetMap: exchange.perpAssetMap,
     globalVault: exchange.globalVault,
     withdrawQueue: exchange.withdrawQueue,
+    quoteAccount,
+    wrappedSolAccount,
     arenas: [...exchange.globalTraderIndex, ...exchange.activeTraderBuffer],
     maxLamportsIn: lamports,
     debtMicroUsd: live.debtMicroUsd,
@@ -355,6 +412,8 @@ export async function planSettlement(
     lamportsIn: swap.amountIn,
     minQuoteOut: swap.minQuoteOut,
     withdrawLamports,
+    tokenAccounts: [quoteAccount, wrappedSolAccount],
+    venue: response.venue,
   };
 }
 
@@ -387,32 +446,92 @@ export async function compileSettlement(rpc: RpcClient, feePayer: Authority, pla
 
 export class SettlementRejected extends Error {}
 
-// The venue instructions inside the swap come from Phoenix and can spend anything the user's wallet
-// signs for, so before the user is asked to sign, the whole transaction is simulated: it must succeed
-// and leave the wallet with at least its balance plus the SOL withdrawn, less a small fee allowance.
+// SPL token account layout: owner at 32..64, amount at 64, delegate option at 72..108, close authority
+// option at 129..165.
+const TOKEN_OWNER = [32, 64] as const;
+const TOKEN_AMOUNT = 64;
+const TOKEN_DELEGATE = [72, 108] as const;
+const TOKEN_CLOSE_AUTHORITY = [129, 165] as const;
+const TOKEN_ACCOUNT_BYTES = 165;
+
+interface AccountState {
+  lamports: bigint;
+  data: Uint8Array;
+}
+
+type RpcAccount = { lamports: bigint | number; data: unknown } | null | undefined;
+
+function readState(account: RpcAccount): AccountState | null {
+  if (!account) return null;
+  const encoded = Array.isArray(account.data) ? String(account.data[0]) : "";
+  return { lamports: BigInt(account.lamports), data: Uint8Array.from(getBase64Encoder().encode(encoded)) };
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array, [from, to]: readonly [number, number]): boolean {
+  for (let i = from; i < to; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function tokenAmount(state: AccountState): bigint {
+  if (state.data.length < TOKEN_ACCOUNT_BYTES) throw new SettlementRejected("token account is not readable");
+  return new DataView(state.data.buffer, state.data.byteOffset).getBigUint64(TOKEN_AMOUNT, true);
+}
+
+// The venue instructions inside the swap come from Phoenix and run with the user's signature, so before
+// the user is asked to sign, the whole transaction is simulated against state no older than the balances
+// it is compared with. It must succeed; the wallet must end with at least its balance plus the SOL
+// withdrawn (plus the SOL of any watched token account that was closed), less a small fee allowance; and
+// the user's quote and wrapped SOL token accounts must not lose tokens or change owner, delegate or close
+// authority. tokenAccounts lists the quote account first.
 export async function assertSettlementSimulation(
   rpc: RpcClient,
   authority: Authority,
   transaction: string,
   withdrawLamports: bigint,
+  tokenAccounts: readonly Address[],
 ): Promise<void> {
-  const { value: before } = await rpc.getBalance(authority, { commitment: "confirmed" }).send();
+  const watched = [authority, ...tokenAccounts];
+  const before = await rpc.getMultipleAccounts(watched, { encoding: "base64", commitment: "confirmed" }).send();
   const { value } = await rpc
     .simulateTransaction(transaction as Parameters<RpcClient["simulateTransaction"]>[0], {
       encoding: "base64",
       sigVerify: false,
       replaceRecentBlockhash: true,
       commitment: "confirmed",
-      accounts: { addresses: [authority], encoding: "base64" },
+      minContextSlot: before.context.slot,
+      accounts: { addresses: watched, encoding: "base64" },
     })
     .send();
   if (value.err) {
     console.error("settlement simulation failed", value.err, value.logs?.slice(-10));
     throw new SettlementRejected("settlement transaction failed in simulation");
   }
-  const after = value.accounts?.[0]?.lamports;
-  if (after === undefined || after === null) throw new SettlementRejected("simulation did not report the wallet");
-  if (BigInt(after) < BigInt(before) + withdrawLamports - MAX_WALLET_COST_LAMPORTS) {
+  const pre = before.value.map((account) => readState(account as RpcAccount));
+  const post = (value.accounts ?? []).map((account) => readState(account as RpcAccount));
+  const walletBefore = pre[0];
+  const walletAfter = post[0];
+  if (!walletBefore || !walletAfter) throw new SettlementRejected("simulation did not report the wallet");
+
+  let refunded = 0n;
+  tokenAccounts.forEach((_, i) => {
+    const was = pre[i + 1];
+    const now = post[i + 1];
+    if (!was) return;
+    if (!now) {
+      if (i === 0) throw new SettlementRejected("settlement closes the user's quote token account");
+      // A closed wrapped SOL account must pay its SOL back to the wallet, which the check below requires.
+      refunded += was.lamports;
+      return;
+    }
+    if (tokenAmount(now) < tokenAmount(was)) throw new SettlementRejected("settlement takes tokens from the user");
+    for (const range of [TOKEN_OWNER, TOKEN_DELEGATE, TOKEN_CLOSE_AUTHORITY]) {
+      if (!sameBytes(was.data, now.data, range)) {
+        throw new SettlementRejected("settlement changes who controls the user's token account");
+      }
+    }
+  });
+
+  if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - MAX_WALLET_COST_LAMPORTS) {
     throw new SettlementRejected("settlement would take more SOL from the wallet than expected");
   }
 }

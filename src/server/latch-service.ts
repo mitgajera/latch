@@ -295,7 +295,7 @@ async function settlementTransaction(
     );
     const rpc = createSolanaRpc(config.rpcUrl);
     const built = await compileSettlement(rpc, authority, plan);
-    await assertSettlementSimulation(rpc, authority, built.transaction, plan.withdrawLamports);
+    await assertSettlementSimulation(rpc, authority, built.transaction, plan.withdrawLamports, plan.tokenAccounts);
     return { step: "sign" as const, ...built };
   } catch (error) {
     if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };

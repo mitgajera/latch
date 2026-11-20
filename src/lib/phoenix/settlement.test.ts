@@ -20,12 +20,14 @@ import {
   AccountRole,
   address,
   generateKeyPairSigner,
+  getAddressEncoder,
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
   type Address,
   type Instruction,
 } from "@solana/kit";
+import { findAssociatedTokenPda } from "@solana-program/token";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { LatchPhoenixContext } from "./client";
 import type { ApiInstruction } from "./onboarding";
@@ -55,6 +57,7 @@ const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGQPVA5DmrudmhSRAwKG4pM";
 const SYSTEM = "11111111111111111111111111111111";
+const WSOL_MINT = "So11111111111111111111111111111111111111112";
 
 const DEBT = 400_000n; // $0.40 of fees left after the unlatch
 const PRICE = 200_000_000n; // $200 a SOL
@@ -74,6 +77,7 @@ interface World {
   globalTraderIndex: string[];
   activeTraderBuffer: string[];
   quoteAccount: Address;
+  wrappedSol: Address;
   venueProgram: Address;
   pool: Address;
   program: Address;
@@ -101,7 +105,10 @@ beforeAll(async () => {
     globalVault: await getPhoenixGlobalVaultAddress(mint, addresses.phoenixProgramAddress),
     globalTraderIndex: [await fresh()],
     activeTraderBuffer: [await fresh(), await fresh()],
-    quoteAccount: await fresh(),
+    quoteAccount: (await findAssociatedTokenPda({ owner: wallet, mint, tokenProgram: address(TOKEN_PROGRAM) }))[0],
+    wrappedSol: (
+      await findAssociatedTokenPda({ owner: wallet, mint: address(WSOL_MINT), tokenProgram: address(TOKEN_PROGRAM) })
+    )[0],
     venueProgram: await fresh(),
     pool: await fresh(),
     program: addresses.phoenixProgramAddress,
@@ -194,6 +201,8 @@ function expectation(overrides: Partial<SettlementExpectation> = {}): Settlement
     perpAssetMap: w.perpAssetMap,
     globalVault: w.globalVault,
     withdrawQueue: w.withdrawQueue,
+    quoteAccount: w.quoteAccount,
+    wrappedSolAccount: w.wrappedSol,
     arenas: [...w.globalTraderIndex, ...w.activeTraderBuffer],
     maxLamportsIn: 2_000_000n,
     debtMicroUsd: DEBT,
@@ -310,6 +319,67 @@ describe("assertSettlementSwap", () => {
   });
 });
 
+describe("settlement venue instructions", () => {
+  const ix = (programAddress: string, accounts: [string, AccountRole][], data: number[]): Instruction => ({
+    programAddress: address(programAddress),
+    accounts: accounts.map(([account, role]) => ({ address: address(account), role })),
+    data: Uint8Array.from(data),
+  });
+  const S = AccountRole.WRITABLE_SIGNER;
+  const W = AccountRole.WRITABLE;
+  const transferTo = (to: string) => ix(SYSTEM, [[w.wallet, S], [to, W]], [2, 0, 0, 0, 64, 66, 15, 0, 0, 0, 0, 0]);
+  const check = async (extra: Instruction[]) =>
+    assertSettlementSwap([await swapIx({ venue: venueInstructions(extra) })], expectation());
+
+  it("accepts wrapping SOL into the user's own wrapped SOL account and unwrapping it back", async () => {
+    const sync = ix(TOKEN_PROGRAM, [[w.wrappedSol, W]], [17]);
+    const close = ix(TOKEN_PROGRAM, [[w.wrappedSol, W], [w.wallet, W], [w.wallet, S]], [9]);
+    await expect(check([transferTo(w.wrappedSol), sync, close])).resolves.toMatchObject({ amountIn: 2_000_000n });
+  });
+
+  it("rejects a SOL transfer anywhere else", async () => {
+    await expect(check([transferTo(w.stranger)])).rejects.toThrow(/moves SOL/);
+  });
+
+  it("rejects token transfers, approvals and authority changes signed by the user", async () => {
+    for (const tag of [3, 4, 6, 12, 13]) {
+      const token = ix(TOKEN_PROGRAM, [[w.quoteAccount, W], [w.stranger, W], [w.wallet, S]], [tag, 1, 0, 0, 0, 0, 0, 0, 0]);
+      await expect(check([token])).rejects.toThrow(/unexpected token instruction/);
+    }
+  });
+
+  it("rejects closing a token account to anyone but the user", async () => {
+    const close = ix(TOKEN_PROGRAM, [[w.wrappedSol, W], [w.stranger, W], [w.wallet, S]], [9]);
+    await expect(check([close])).rejects.toThrow(/unexpected token instruction/);
+  });
+
+  it("rejects a token account created for someone else", async () => {
+    const create = ix(ATA_PROGRAM, [[w.wallet, S], [w.pool, W], [w.stranger, W], [w.mint, W], [SYSTEM, W], [TOKEN_PROGRAM, W]], [1]);
+    await expect(check([create])).rejects.toThrow(/not the user's/);
+  });
+});
+
+describe("settlement swap accounts", () => {
+  it("rejects each fixed account Phoenix might swap out", async () => {
+    const cases: [number, RegExp][] = [
+      [0, /program/],
+      [2, /global configuration/],
+      [3, /asset map/],
+      [4, /vault/],
+      [9, /quote token account/],
+      [11, /withdraw queue/],
+    ];
+    for (const [index, message] of cases) {
+      const swap = await swapIx();
+      swap.keys[index] = { ...swap.keys[index], pubkey: w.stranger };
+      expect(() => assertSettlementSwap([swap], expectation())).toThrow(message);
+    }
+    const swap = await swapIx();
+    swap.keys[8] = { pubkey: w.stranger, isSigner: false, isWritable: true };
+    expect(() => assertSettlementSwap([swap], expectation())).toThrow(/signer/);
+  });
+});
+
 describe("computeBudgetInstructions", () => {
   it("adds room for the withdraw and caps the limit and price", () => {
     const [limit, price] = computeBudgetInstructions(200_000, 5n);
@@ -342,6 +412,7 @@ describe("planSettlement", () => {
               perpAssetMap: w.perpAssetMap,
               globalVault: w.globalVault,
               withdrawQueue: w.withdrawQueue,
+              canonicalMint: w.mint,
               globalTraderIndex: w.globalTraderIndex,
               activeTraderBuffer: w.activeTraderBuffer,
             },
@@ -396,6 +467,7 @@ describe("planSettlement", () => {
     expect(plan.lamportsIn).toBe(lamports);
     expect(plan.withdrawLamports).toBe(NATIVE_SOL - lamports);
     expect(plan.lookupTables).toEqual([w.pool]);
+    expect(plan.tokenAccounts).toEqual([w.quoteAccount, w.wrappedSol]);
     // Compute limit, compute price is absent, token account, swap, then the withdraw.
     expect(plan.instructions.map((ix) => ix.programAddress)).toEqual([COMPUTE_BUDGET, ATA_PROGRAM, w.program, w.program]);
     expect(new DataView(plan.instructions[0].data!.buffer).getUint32(1, true)).toBe(250_000 + WITHDRAW_COMPUTE_UNITS);
@@ -478,7 +550,7 @@ describe("compileSettlement", () => {
       accounts: [{ address: w.wallet, role: AccountRole.WRITABLE_SIGNER }, ...keys.map((key) => ({ address: key, role: AccountRole.WRITABLE }))],
       data: new Uint8Array(40),
     };
-    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n }, keys };
+    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n, tokenAccounts: [], venue: "test" }, keys };
   }
 
   it("compiles a small settlement for the user's wallet as fee payer", async () => {
@@ -508,43 +580,79 @@ describe("compileSettlement", () => {
 
 describe("assertSettlementSimulation", () => {
   const BEFORE = 5_000_000n;
+  const WITHDRAW = 20_000_000n;
+  const RENT = 2_039_280n;
 
-  function fakeRpc(result: { err?: unknown; lamports?: bigint }) {
+  function tokenAccount(amount: bigint, delegate?: string): string {
+    const data = new Uint8Array(165);
+    data.set(getAddressEncoder().encode(w.wallet), 32);
+    new DataView(data.buffer).setBigUint64(64, amount, true);
+    if (delegate) {
+      data[72] = 1;
+      data.set(getAddressEncoder().encode(address(delegate)), 76);
+    }
+    return Buffer.from(data).toString("base64");
+  }
+
+  type Raw = { lamports: bigint; data: [string, "base64"] } | null;
+  const wallet = (lamports: bigint): Raw => ({ lamports, data: ["", "base64"] });
+  const token = (amount: bigint, delegate?: string): Raw => ({ lamports: RENT, data: [tokenAccount(amount, delegate), "base64"] });
+
+  function fakeRpc(pre: Raw[], post: Raw[] | null, err: unknown = null) {
     const calls: unknown[] = [];
     const rpc = {
-      getBalance: () => ({ send: async () => ({ value: BEFORE }) }),
+      getMultipleAccounts: () => ({ send: async () => ({ context: { slot: 42n }, value: pre }) }),
       simulateTransaction: (tx: string, config: unknown) => {
         calls.push(config);
-        return {
-          send: async () => ({
-            value: {
-              err: result.err ?? null,
-              logs: [],
-              accounts: result.lamports === undefined ? [null] : [{ lamports: result.lamports }],
-            },
-          }),
-        };
+        return { send: async () => ({ value: { err, logs: [], accounts: post } }) };
       },
     } as unknown as RpcClient;
     return { rpc, calls };
   }
 
-  it("passes when the wallet ends up with its SOL back, less fees", async () => {
-    const { rpc, calls } = fakeRpc({ lamports: BEFORE + 20_000_000n - 2_500_000n });
-    await expect(assertSettlementSimulation(rpc, w.wallet, "AA==", 20_000_000n)).resolves.toBeUndefined();
-    expect(calls[0]).toMatchObject({ sigVerify: false, replaceRecentBlockhash: true, accounts: { addresses: [w.wallet] } });
+  const run = (rpc: RpcClient) => assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol]);
+
+  it("passes when the wallet gets its SOL back less fees and the token accounts are untouched", async () => {
+    const { rpc, calls } = fakeRpc(
+      [wallet(BEFORE), token(7n), null],
+      [wallet(BEFORE + WITHDRAW - RENT - 1_000_000n), token(7n), null],
+    );
+    await expect(run(rpc)).resolves.toBeUndefined();
+    expect(calls[0]).toMatchObject({
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+      minContextSlot: 42n,
+      accounts: { addresses: [w.wallet, w.quoteAccount, w.wrappedSol] },
+    });
   });
 
   it("rejects a transaction that fails in simulation", async () => {
-    const { rpc } = fakeRpc({ err: { InstructionError: [1, { Custom: 0x2002 }] }, lamports: BEFORE });
-    await expect(assertSettlementSimulation(rpc, w.wallet, "AA==", 1n)).rejects.toBeInstanceOf(SettlementRejected);
+    const { rpc } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE), null, null], { InstructionError: [1, { Custom: 0x2002 }] });
+    await expect(run(rpc)).rejects.toBeInstanceOf(SettlementRejected);
   });
 
   it("rejects a transaction that would take more of the wallet's SOL than fees", async () => {
-    const lamports = BEFORE + 20_000_000n - MAX_WALLET_COST_LAMPORTS - 1n;
-    const { rpc } = fakeRpc({ lamports });
-    await expect(assertSettlementSimulation(rpc, w.wallet, "AA==", 20_000_000n)).rejects.toThrow(/more SOL/);
-    const { rpc: silent } = fakeRpc({});
-    await expect(assertSettlementSimulation(silent, w.wallet, "AA==", 1n)).rejects.toThrow(/did not report/);
+    const { rpc } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - MAX_WALLET_COST_LAMPORTS - 1n), null, null]);
+    await expect(run(rpc)).rejects.toThrow(/more SOL/);
+    const { rpc: silent } = fakeRpc([wallet(BEFORE), null, null], null);
+    await expect(run(silent)).rejects.toThrow(/did not report/);
+  });
+
+  it("rejects losing tokens or gaining a delegate on the user's token accounts", async () => {
+    const ok = wallet(BEFORE + WITHDRAW);
+    const { rpc: drained } = fakeRpc([wallet(BEFORE), token(7n), null], [ok, token(6n), null]);
+    await expect(run(drained)).rejects.toThrow(/takes tokens/);
+    const { rpc: delegated } = fakeRpc([wallet(BEFORE), token(7n), null], [ok, token(7n, w.stranger), null]);
+    await expect(run(delegated)).rejects.toThrow(/who controls/);
+    const { rpc: closed } = fakeRpc([wallet(BEFORE), token(0n), null], [ok, null, null]);
+    await expect(run(closed)).rejects.toThrow(/closes/);
+  });
+
+  it("requires a closed wrapped SOL account's SOL to come back to the wallet", async () => {
+    const pre = [wallet(BEFORE), null, token(3_000_000n)];
+    const { rpc: back } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT), null, null]);
+    await expect(run(back)).resolves.toBeUndefined();
+    const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW - MAX_WALLET_COST_LAMPORTS + RENT - 1n), null, null]);
+    await expect(run(lost)).rejects.toThrow(/more SOL/);
   });
 });
