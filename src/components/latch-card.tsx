@@ -417,7 +417,7 @@ export function LatchCard({
           onClick={onAction}
           disabled={!actionEnabled}
           aria-busy={send.busy || setup.busy}
-          className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+          className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-200 ease-out hover:bg-[#26251f] active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
         >
           {send.state.status === "working"
             ? send.state.label
