@@ -29,6 +29,8 @@ import {
 } from "@/lib/phoenix/unlatch";
 import { serverConfig, type ServerConfig } from "./env";
 import { UserError, asUserError, asUserErrorAsync } from "./http";
+import { onboardByWallet } from "./onboard-limits";
+import { enforce } from "./rate-limit";
 
 const MARKET_TTL_MS = 5_000;
 const HISTORY_TTL_MS = 60_000;
@@ -174,6 +176,8 @@ export async function submitOnboardingTransaction(authority: Authority, signedTr
   await asUserErrorAsync(() =>
     assertSignedOnboarding(signedTransaction, authority, ctx.instructions.addresses.phoenixProgramAddress),
   );
+  // Only now is it proven this wallet asked, so only now does it spend that wallet's allowance.
+  enforce(onboardByWallet, `wallet:${authority}`);
   try {
     return { signature: await submitOnboarding(ctx, authority, signedTransaction) };
   } catch (error) {
