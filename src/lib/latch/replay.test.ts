@@ -21,10 +21,18 @@ describe("replayLatch", () => {
     expect(result.changeBps).toBe(3055n);
   });
 
-  it("calls differences under half a cent the same", () => {
+  it("calls differences under a cent the same", () => {
     expect(replayLatch(SOL / 1000n, 80_000_000n, 80_004_000n).outcome).toBe("same");
-    expect(replayLatch(SOL, 80_000_000n, 80_005_000n).outcome).toBe("hold");
-    expect(replayLatch(SOL, 80_005_000n, 80_000_000n).outcome).toBe("latch");
+    expect(replayLatch(SOL, 80_000_000n, 80_005_000n).outcome).toBe("same");
+    expect(replayLatch(SOL, 80_000_000n, 80_010_000n).outcome).toBe("hold");
+    expect(replayLatch(SOL, 80_010_000n, 80_000_000n).outcome).toBe("latch");
+  });
+
+  it("keeps the difference equal to the two amounts in whole cents", () => {
+    const result = replayLatch(2_500_000_000n, 70_250_000n, 72_880_000n);
+    expect(result.latchedMicroUsd).toBe(175_620_000n);
+    expect(result.notLatchedMicroUsd).toBe(182_200_000n);
+    expect(result.differenceMicroUsd).toBe(-6_580_000n);
   });
 
   it("works on fractional SOL", () => {

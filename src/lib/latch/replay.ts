@@ -1,7 +1,13 @@
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 
-// Below half a cent either way, the two outcomes show as the same amount.
-const SAME_WITHIN_MICRO_USD = 5_000n;
+const MICRO_USD_PER_CENT = 10_000n;
+
+// Under one cent either way, the two outcomes show as the same amount.
+const SAME_WITHIN_MICRO_USD = MICRO_USD_PER_CENT;
+
+function toCents(microUsd: bigint): bigint {
+  return (microUsd / MICRO_USD_PER_CENT) * MICRO_USD_PER_CENT;
+}
 
 export interface Replay {
   /** What latching at the earlier price would hold now, before fees and earnings. */
@@ -18,8 +24,9 @@ export interface Replay {
 export function replayLatch(lamports: bigint, thenMicroUsd: bigint, nowMicroUsd: bigint): Replay {
   if (lamports < 0n) throw new RangeError("lamports must not be negative");
   if (thenMicroUsd <= 0n || nowMicroUsd <= 0n) throw new RangeError("prices must be positive");
-  const latchedMicroUsd = (lamports * thenMicroUsd) / LAMPORTS_PER_SOL;
-  const notLatchedMicroUsd = (lamports * nowMicroUsd) / LAMPORTS_PER_SOL;
+  // Whole cents, so the difference always matches the two amounts shown beside it.
+  const latchedMicroUsd = toCents((lamports * thenMicroUsd) / LAMPORTS_PER_SOL);
+  const notLatchedMicroUsd = toCents((lamports * nowMicroUsd) / LAMPORTS_PER_SOL);
   const differenceMicroUsd = latchedMicroUsd - notLatchedMicroUsd;
   const outcome =
     differenceMicroUsd >= SAME_WITHIN_MICRO_USD ? "latch" : differenceMicroUsd <= -SAME_WITHIN_MICRO_USD ? "hold" : "same";
