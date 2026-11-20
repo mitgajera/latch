@@ -105,6 +105,8 @@ export function quoteStillHolds(shown: LatchPreview["quote"], fresh: LatchPrevie
   );
 }
 
+export type OnboardTransaction = { step: "ready" } | ({ step: "sign" } & UnsignedTransaction);
+
 export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
@@ -124,4 +126,7 @@ export const api = {
   latchTransaction: (authority: string, lamports: bigint) =>
     call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
   unlatchTransaction: (authority: string) => call<UnlatchTransaction>("/api/unlatch/transaction", { authority }),
+  onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),
+  submitOnboarding: (authority: string, transaction: string) =>
+    call<{ signature: string }>("/api/onboard/submit", { authority, transaction }),
 };

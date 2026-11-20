@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -11,6 +11,7 @@ const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as 
 const SHARES = [25n, 50n, 75n, 100n];
 const FEE_BUFFER_LAMPORTS = 400_000n;
 const QUOTE_REFRESH_MS = 15_000;
+const SETUP_READ_DELAY_MS = 4_000;
 // Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
 const SHARE_MIN_LAMPORTS = 40_000_000n;
 
@@ -31,6 +32,15 @@ export function LatchCard({
   const send = useSend(onLatched);
   const [amount, setAmount] = useState("5");
   const [result, setResult] = useState<PreviewResult | null>(null);
+  // Bumped after setup so the quote reloads and stops asking for setup. Phoenix can trail the
+  // confirmed transaction slightly, so it reloads once more a few seconds later.
+  const [quoteRound, setQuoteRound] = useState(0);
+  const afterSetup = useCallback(() => {
+    setQuoteRound((n) => n + 1);
+    setTimeout(() => setQuoteRound((n) => n + 1), SETUP_READ_DELAY_MS);
+    onLatched();
+  }, [onLatched]);
+  const setup = useSend(afterSetup);
 
   // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
   const changeAmount = (next: string) => {
@@ -40,7 +50,7 @@ export function LatchCard({
 
   const lamports = solToLamports(amount);
   const valid = lamports !== null && lamports > 0n;
-  const key = valid ? `${lamports}:${wallet.address ?? ""}` : null;
+  const key = valid ? `${lamports}:${wallet.address ?? ""}:${quoteRound}` : null;
   const current = key && result?.key === key ? result : null;
   const preview = current?.preview ?? null;
   const loading = valid && !current;
@@ -81,14 +91,18 @@ export function LatchCard({
 
   const signedOut = !wallet.address;
   const disconnected = Boolean(wallet.address) && !wallet.canSign;
+  const needsSetup = Boolean(wallet.canSign && preview?.needsOnboarding);
   let action = "Sign in to latch";
   if (!wallet.configured) action = "Wallet sign-in is not configured";
   else if (!wallet.ready) action = "Loading your wallet";
   else if (disconnected) action = "Reconnect your wallet";
   else if (send.state.status === "done") action = "Latched";
+  else if (needsSetup) action = setup.state.status === "done" ? "Finishing setup" : "Set up your Phoenix account";
   else if (!signedOut && overBalance) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
-  const canLatch = Boolean(wallet.canSign && quote && lamports && !overBalance && !loading && !send.locked);
+  const canLatch = Boolean(
+    wallet.canSign && quote && lamports && !needsSetup && !overBalance && !loading && !send.locked,
+  );
 
   const latch = () => {
     const authority = wallet.address;
@@ -97,7 +111,8 @@ export function LatchCard({
     void send.run(async () => {
       const built = await api.latchTransaction(authority, lamports);
       if (built.step === "onboard") {
-        return { reason: "This wallet needs a one-time Phoenix setup first. That step is not switched on yet." };
+        setQuoteRound((n) => n + 1);
+        return { reason: "This wallet needs a one-time Phoenix setup first." };
       }
       if (!quoteStillHolds(shown, built.preview.quote)) {
         setResult({ key, preview: built.preview, error: null });
@@ -107,8 +122,27 @@ export function LatchCard({
     });
   };
 
-  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : latch;
-  const actionEnabled = wallet.configured && wallet.ready && (signedOut || disconnected || canLatch);
+  const setUp = () => {
+    const authority = wallet.address;
+    if (!authority) return;
+    void setup.run(async () => {
+      const built = await api.onboardTransaction(authority);
+      if (built.step === "ready") {
+        afterSetup();
+        return { reason: "Your Phoenix account is already set up." };
+      }
+      return {
+        transaction: built.transaction,
+        submit: async (signed) => (await api.submitOnboarding(authority, signed)).signature,
+      };
+    });
+  };
+
+  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : needsSetup ? setUp : latch;
+  const actionEnabled =
+    wallet.configured &&
+    wallet.ready &&
+    (signedOut || disconnected || (needsSetup ? !setup.locked && !send.locked : canLatch));
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
@@ -192,16 +226,21 @@ export function LatchCard({
         type="button"
         onClick={onAction}
         disabled={!actionEnabled}
-        aria-busy={send.busy}
+        aria-busy={send.busy || setup.busy}
         className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
       >
         {send.state.status === "working"
           ? send.state.label
-          : canLatch && quote
-            ? `Latch ${sol(quote.depositLamports)} SOL`
-            : action}
+          : setup.state.status === "working"
+            ? setup.state.label
+            : canLatch && quote
+              ? `Latch ${sol(quote.depositLamports)} SOL`
+              : action}
         {canLatch && <ArrowIcon />}
       </button>
+      {send.state.status === "idle" && (
+        <SendNote state={setup.state} done="Your Phoenix account is ready. Now press Latch." />
+      )}
       <SendNote state={send.state} done="Latched." />
       <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
