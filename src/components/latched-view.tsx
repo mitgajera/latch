@@ -1,6 +1,8 @@
 "use client";
 
 import { FlatlineChart } from "./flatline-chart";
+import { reserveSol } from "./flow-copy";
+import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
@@ -10,6 +12,10 @@ import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xI
 import { useEffect, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
+type Plan = Latched["unlatch"]["plan"];
+
+// The account refresh that moves the screen on waits for "Done", so the done step stays on screen.
+const LATER = () => {};
 
 const SAFETY = {
   safe: { label: "Very safe", marker: "22%" },
@@ -29,11 +35,21 @@ export function LatchedView({
   onUnlatched: () => void;
 }) {
   const wallet = useWallet();
-  const send = useSend(onUnlatched);
+  const send = useSend(LATER);
+  const [reviewing, setReviewing] = useState(false);
+  // The plan on screen when the user confirmed, for the done step.
+  const [sentPlan, setSentPlan] = useState<Plan | null>(null);
+  // The account read can trail the transaction, so say something while the screen catches up.
+  const [movingOn, setMovingOn] = useState(false);
+  const moveOn = () => {
+    setMovingOn(true);
+    onUnlatched();
+  };
 
   const unlatch = () => {
     const authority = wallet.address;
     if (!authority) return;
+    setSentPlan(summary.unlatch.plan);
     void send.run(async () => {
       const built = await api.unlatchTransaction(authority);
       if (built.step === "sign") return { transaction: built.transaction };
@@ -51,6 +67,21 @@ export function LatchedView({
   const safety = SAFETY[summary.safety];
   const pending = BigInt(summary.unsettledFundingMicroUsd);
   const costing = BigInt(summary.fundingPerDayMicroUsd) < 0n;
+  const step = send.state.status === "done" ? "done" : reviewing ? "review" : "position";
+  const unlatchButton = useReturnFocus<HTMLButtonElement>(step === "review");
+  const openReview = () => {
+    send.reset();
+    setReviewing(true);
+  };
+  const closeReview = () => {
+    if (send.busy) return;
+    send.reset();
+    setReviewing(false);
+  };
+  const reserve = reserveSol(plan.reserveLamports);
+  const doneReserve = reserveSol((sentPlan ?? plan).reserveLamports);
+  const backValue =
+    ((BigInt(plan.withdrawNowLamports) + BigInt(plan.reserveLamports)) * BigInt(priceMicroUsd)) / 1_000_000_000n;
 
   return (
     <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
@@ -80,65 +111,111 @@ export function LatchedView({
       )}
 
       <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <section className="px-6 py-[22px]">
-          <h3 className="text-[15px] font-medium text-muted">{costing ? "Costing" : "Earning"}</h3>
-          <div
-            className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
-          >
-            about {usd(abs(summary.fundingPerDayMicroUsd))}
-            <span className="text-xl"> a day</span>
-          </div>
-          <p className="tabular mt-1 text-sm text-muted">
-            {usd(pending) === "$0.00"
-              ? costing
-                ? "Right now holding the price costs a little each hour."
-                : "Paid hourly while you stay latched."
-              : pending < 0n
-                ? `${usd(-pending)} owed so far, taken from your account when it settles.`
-                : `${usd(pending)} waiting to settle into your account.`}
-          </p>
-        </section>
-        <section className="border-t border-line px-6 py-[22px]">
-          <h3 className="text-[15px] font-medium text-muted">Safety</h3>
-          <div className="mt-1 font-display text-4xl font-medium tracking-[-0.04em]">{safety.label}</div>
-          {hasPrice(summary.liquidationPriceMicroUsd) && (
-            <p className="tabular mt-1 text-sm text-muted">
-              Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
+        {step === "done" && send.state.status === "done" ? (
+          <FlowStep key="done" label="Unlatched" className="px-6 py-[22px]">
+            <StepHeading className="tabular">
+              Unlatched. {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet.
+            </StepHeading>
+            {doneReserve && (
+              <p className="tabular mt-1.5 text-sm leading-relaxed text-muted">
+                {doneReserve.replace(/^a/, "A")} more comes back shortly after, once the last fee settles.
+              </p>
+            )}
+            <p className="mt-3.5 text-sm text-forest">
+              <SolscanLink signature={send.state.signature} />
             </p>
-          )}
-          <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,#f6c7c0_90%)]">
-            <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
-          </div>
-          <div className="mt-2 flex justify-between text-xs text-muted">
-            <span>Safe</span>
-            <span>Watch</span>
-            <span>Risk</span>
-          </div>
-        </section>
-        <section className="border-t border-line px-6 py-[22px]">
-          <h3 className="text-[15px] font-medium text-muted">Unlatch</h3>
-          <p className="tabular mt-1 text-sm leading-relaxed text-muted">
-            {sol(plan.withdrawNowLamports)} SOL back now
-            {BigInt(plan.reserveLamports) > 0n ? ` and about ${sol(plan.reserveLamports, 3)} SOL shortly after, once the last fee settles` : ""}. Same dollar
-            value, minus fees.
-          </p>
-          <button
-            type="button"
-            onClick={wallet.canSign ? unlatch : wallet.reconnect}
-            disabled={!wallet.ready || send.locked}
-            aria-busy={send.busy}
-            className="mt-3.5 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-paper disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
-          >
-            {send.state.status === "working"
-              ? send.state.label
-              : send.state.status === "done"
-                ? "Unlatched"
-                : wallet.canSign
-                  ? "Unlatch all"
-                  : "Reconnect your wallet"}
-          </button>
-          <SendNote state={send.state} done="Unlatched. Your SOL is on its way back." />
-        </section>
+            <button type="button" onClick={moveOn} aria-busy={movingOn} className={`${primaryButton} mt-4 h-12 text-[15px]`}>
+              {movingOn ? "Updating your account" : "Done"}
+            </button>
+            <FlowStatus text={movingOn ? "Updating your account" : null} />
+          </FlowStep>
+        ) : step === "review" ? (
+          <FlowStep key="review" label="Review your unlatch" onEscape={closeReview} className="px-6 py-[22px]">
+            <StepHeading focusKey={send.busy ? "signing" : "review"}>Review your unlatch</StepHeading>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              Unlatch sends your SOL back to your wallet. From then on its dollar value moves with SOL again.
+            </p>
+            <ReviewList className="mt-3">
+              <ReviewRow label="SOL back now" value={`${sol(plan.withdrawNowLamports)} SOL`} />
+              {reserve && <ReviewRow label="Shortly after" value={reserve} />}
+              <ReviewRow label="Worth now" value={usd(backValue)} />
+              <ReviewRow label="Your latched value" value={usd(summary.heldValueMicroUsd)} />
+              <ReviewRow label="Fees" value={usd(summary.unlatch.quote.feeMicroUsd)} />
+            </ReviewList>
+            {reserve && <p className="tabular mt-1 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
+            <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
+            <SendNote state={send.state} done="Unlatched." />
+            <div className="mt-3 grid gap-2.5">
+              <button
+                type="button"
+                onClick={wallet.canSign ? unlatch : wallet.reconnect}
+                disabled={!wallet.ready || send.locked}
+                aria-busy={send.busy}
+                className={`${primaryButton} h-12 text-[15px]`}
+              >
+                {send.state.status === "working" ? send.state.label : wallet.canSign ? "Confirm unlatch" : "Reconnect your wallet"}
+              </button>
+              <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-12 text-[15px]`}>
+                Back
+              </button>
+            </div>
+          </FlowStep>
+        ) : (
+          <>
+          <section className="px-6 py-[22px]">
+            <h3 className="text-[15px] font-medium text-muted">{costing ? "Costing" : "Earning"}</h3>
+            <div
+              className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
+            >
+              about {usd(abs(summary.fundingPerDayMicroUsd))}
+              <span className="text-xl"> a day</span>
+            </div>
+            <p className="tabular mt-1 text-sm text-muted">
+              {usd(pending) === "$0.00"
+                ? costing
+                  ? "Right now holding the price costs a little each hour."
+                  : "Paid hourly while you stay latched."
+                : pending < 0n
+                  ? `${usd(-pending)} owed so far, taken from your account when it settles.`
+                  : `${usd(pending)} waiting to settle into your account.`}
+            </p>
+          </section>
+          <section className="border-t border-line px-6 py-[22px]">
+            <h3 className="text-[15px] font-medium text-muted">Safety</h3>
+            <div className="mt-1 font-display text-4xl font-medium tracking-[-0.04em]">{safety.label}</div>
+            {hasPrice(summary.liquidationPriceMicroUsd) && (
+              <p className="tabular mt-1 text-sm text-muted">
+                Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
+              </p>
+            )}
+            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,#f6c7c0_90%)]">
+              <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs text-muted">
+              <span>Safe</span>
+              <span>Watch</span>
+              <span>Risk</span>
+            </div>
+          </section>
+          <section className="border-t border-line px-6 py-[22px]">
+            <h3 className="text-[15px] font-medium text-muted">Unlatch</h3>
+            <p className="tabular mt-1 text-sm leading-relaxed text-muted">
+              {sol(plan.withdrawNowLamports)} SOL back now
+              {BigInt(plan.reserveLamports) > 0n ? ` and about ${sol(plan.reserveLamports, 3)} SOL shortly after, once the last fee settles` : ""}. Same dollar
+              value, minus fees.
+            </p>
+            <button
+              ref={unlatchButton}
+              type="button"
+              onClick={wallet.canSign ? openReview : wallet.reconnect}
+              disabled={!wallet.ready || send.locked}
+              className={`${primaryButton} mt-3.5 h-12 text-[15px]`}
+            >
+              {wallet.canSign ? "Unlatch all" : "Reconnect your wallet"}
+            </button>
+          </section>
+          </>
+        )}
       </aside>
     </div>
   );
