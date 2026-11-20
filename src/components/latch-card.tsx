@@ -68,9 +68,9 @@ export function LatchCard({
   const resetSetup = setup.reset;
 
   // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
-  const changeAmount = (next: string) => {
+  const changeAmount = (next: string, pinned: Carried | null = null) => {
     setAmount(next);
-    setCarried(null);
+    setCarried(pinned);
     if (send.state.status === "done") send.reset();
   };
 
@@ -106,10 +106,15 @@ export function LatchCard({
     setAmount(text);
     setCarried({ unit: next, text, lamports });
   };
-  const shareText = (shareLamports: bigint) =>
-    unit === "usd" && price
-      ? microToUsdInput(lamportsToUsd(shareLamports, price))
-      : sol(shareLamports, 2).replaceAll(",", "");
+  // In dollars a share keeps its own lamports, so a later price move cannot push it past the balance.
+  const fillShare = (shareLamports: bigint) => {
+    if (unit === "usd" && price) {
+      const text = microToUsdInput(lamportsToUsd(shareLamports, price));
+      changeAmount(text, { unit, text, lamports: shareLamports });
+    } else {
+      changeAmount(sol(shareLamports, 2).replaceAll(",", ""));
+    }
+  };
 
   useEffect(() => {
     if (!key || lamports === null) return;
@@ -273,7 +278,7 @@ export function LatchCard({
               <button
                 key={share.toString()}
                 type="button"
-                onClick={() => changeAmount(shareText((usable * share) / 100n))}
+                onClick={() => fillShare((usable * share) / 100n)}
                 className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
               >
                 {share === 100n ? "Max" : `${share}%`}
