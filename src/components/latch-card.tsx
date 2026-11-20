@@ -274,6 +274,7 @@ export function LatchCard({
                 onClick={() => switchUnit(option)}
                 aria-pressed={unit === option}
                 disabled={option === "usd" && !price}
+                aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
                 className="h-7 rounded-full px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
               >
                 {option === "sol" ? "SOL" : "USD"}
