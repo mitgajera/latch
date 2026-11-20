@@ -32,10 +32,16 @@ describe("enforce", () => {
 });
 
 describe("clientIp", () => {
-  it("prefers the edge header, then the first forwarded address", () => {
-    const req = (headers: Record<string, string>) => new Request("http://x", { headers });
-    expect(clientIp(req({ "cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "2.2.2.2" }))).toBe("1.1.1.1");
-    expect(clientIp(req({ "x-forwarded-for": "3.3.3.3, 10.0.0.1" }))).toBe("3.3.3.3");
-    expect(clientIp(req({}))).toBe("unknown");
+  const req = (headers: Record<string, string>) => new Request("http://x", { headers });
+
+  it("reads only the trusted header and ignores headers a client could spoof", () => {
+    const spoofed = req({ "cf-connecting-ip": "6.6.6.6", "x-forwarded-for": "7.7.7.7", "x-real-ip": "1.1.1.1" });
+    expect(clientIp(spoofed, "x-real-ip")).toBe("1.1.1.1");
+    expect(clientIp(req({ "cf-connecting-ip": "6.6.6.6" }), "x-real-ip")).toBe("unknown");
+  });
+
+  it("can be pointed at another proxy's header, taking the first address of a list", () => {
+    expect(clientIp(req({ "cf-connecting-ip": "2.2.2.2" }), "cf-connecting-ip")).toBe("2.2.2.2");
+    expect(clientIp(req({ "x-forwarded-for": "3.3.3.3, 10.0.0.1" }), "x-forwarded-for")).toBe("3.3.3.3");
   });
 });

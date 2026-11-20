@@ -25,13 +25,14 @@ export class RateLimiter {
   }
 }
 
-export function clientIp(request: Request): string {
-  return (
-    request.headers.get("cf-connecting-ip") ??
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip") ??
-    "unknown"
-  );
+// Only the one header the hosting proxy sets, and overwrites from the client, is trusted; any other
+// client-supplied header could be rotated to dodge the limit. Configure it per deployment.
+export function trustedIpHeader(): string {
+  return (process.env.LATCH_CLIENT_IP_HEADER || "x-real-ip").toLowerCase();
+}
+
+export function clientIp(request: Request, header = trustedIpHeader()): string {
+  return request.headers.get(header)?.split(",")[0]?.trim() || "unknown";
 }
 
 export function enforce(limiter: RateLimiter, ...keys: string[]): void {
