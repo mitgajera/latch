@@ -117,7 +117,9 @@ const KIND_TONE: Record<ActivityKind, string> = {
 function amountText(entry: ActivityEntry): string | null {
   const lamports = abs(entry.lamports);
   if (!entry.ok || entry.kind === "setup" || lamports === 0n) return null;
-  const amount = `${sol(lamports, 3)} SOL`;
+  // Small moves get more decimals rather than rounding down to 0.000.
+  const decimals = lamports >= 1_000_000n ? 3 : lamports >= 1_000n ? 6 : 9;
+  const amount = `${sol(lamports, decimals)} SOL`;
   return BigInt(entry.lamports) < 0n ? `+${amount}` : amount;
 }
 
