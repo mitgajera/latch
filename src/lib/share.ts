@@ -66,13 +66,31 @@ export function valueLabel(microUsd: bigint): string {
   return usd(microUsd).replace(/\.00$/, "");
 }
 
-export function shareImagePath(card: ShareCard): string {
-  const query = new URLSearchParams({
+function shareQuery(card: ShareCard): string {
+  return new URLSearchParams({
     sol: formatDecimal(card.lamports, 9),
     price: formatDecimal(card.priceMicroUsd, 6),
     value: formatDecimal(card.valueMicroUsd, 6),
-  });
-  return `/api/share/latch?${query.toString()}`;
+  }).toString();
+}
+
+export function shareImagePath(card: ShareCard): string {
+  return `/api/share/latch?${shareQuery(card)}`;
+}
+
+// The page that carries the card as its preview image, so a posted link unfurls with it.
+export function sharePagePath(card: ShareCard): string {
+  return `/share?${shareQuery(card)}`;
+}
+
+// Next.js hands page search params as a record; repeated keys arrive as arrays and are kept as
+// repeats so parseShareCard rejects them.
+export function toSearchParams(record: Record<string, string | string[] | undefined>): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(record)) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, item);
+  }
+  return params;
 }
 
 export function shareText(card: ShareCard): string {

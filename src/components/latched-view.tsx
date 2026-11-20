@@ -6,7 +6,7 @@ import { useWallet } from "./wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
-import { appOrigin, parseShareCard, shareImagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
+import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
 import { useEffect, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
@@ -164,13 +164,14 @@ function ShareActions({ summary }: { summary: Latched }) {
   const card = shareCardOf(summary);
   if (!card) return null;
 
-  const origin = () => appOrigin(window.location.href);
+  // Both actions share the card page, whose preview image is the card itself.
+  const pageUrl = () => `${appOrigin(window.location.href)}${sharePagePath(card)}`;
   const postToX = () => {
-    window.open(xIntentUrl(shareText(card), origin()), "_blank", "noopener,noreferrer");
+    window.open(xIntentUrl(shareText(card), pageUrl()), "_blank", "noopener,noreferrer");
   };
-  const copyImage = async () => {
+  const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(`${origin()}${shareImagePath(card)}`);
+      await navigator.clipboard.writeText(pageUrl());
       setCopied("copied");
     } catch {
       setCopied("failed");
@@ -187,11 +188,11 @@ function ShareActions({ summary }: { summary: Latched }) {
       <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-[#164c3d]`}>
         Share on X
       </button>
-      <button type="button" onClick={copyImage} className={`${pill} bg-card text-ink hover:bg-line`}>
-        {copied === "copied" ? "Link copied" : copied === "failed" ? "Could not copy" : "Copy image link"}
+      <button type="button" onClick={copyLink} className={`${pill} bg-card text-ink hover:bg-line`}>
+        {copied === "copied" ? "Link copied" : copied === "failed" ? "Could not copy" : "Copy link"}
       </button>
       <span className="sr-only" aria-live="polite">
-        {copied === "copied" ? "Image link copied" : ""}
+        {copied === "copied" ? "Link copied" : ""}
       </span>
     </div>
   );
