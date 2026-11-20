@@ -48,10 +48,22 @@ const FOMC: { first: string; decisionUtc: string; tentative: boolean }[] = [
   { first: "2027-11-16", decisionUtc: "2027-11-17T19:00:00Z", tentative: true },
 ];
 
-// CPI is released at 8:30 AM Eastern. month is the month the report covers (1 to 12).
+// CPI is released at 8:30 AM Eastern (13:30 UTC in winter, 12:30 in summer). month is the month
+// the report covers (1 to 12). From the BLS schedule, which BLS does not let servers fetch.
 const CPI: { year: number; month: number; releaseUtc: string }[] = [
   { year: 2026, month: 11, releaseUtc: "2026-12-10T13:30:00Z" },
   { year: 2026, month: 12, releaseUtc: "2027-01-13T13:30:00Z" },
+  { year: 2027, month: 1, releaseUtc: "2027-02-11T13:30:00Z" },
+  { year: 2027, month: 2, releaseUtc: "2027-03-10T13:30:00Z" },
+  { year: 2027, month: 3, releaseUtc: "2027-04-13T12:30:00Z" },
+  { year: 2027, month: 4, releaseUtc: "2027-05-12T12:30:00Z" },
+  { year: 2027, month: 5, releaseUtc: "2027-06-10T12:30:00Z" },
+  { year: 2027, month: 6, releaseUtc: "2027-07-14T12:30:00Z" },
+  { year: 2027, month: 7, releaseUtc: "2027-08-11T12:30:00Z" },
+  { year: 2027, month: 8, releaseUtc: "2027-09-14T12:30:00Z" },
+  { year: 2027, month: 9, releaseUtc: "2027-10-14T12:30:00Z" },
+  { year: 2027, month: 10, releaseUtc: "2027-11-10T13:30:00Z" },
+  { year: 2027, month: 11, releaseUtc: "2027-12-10T13:30:00Z" },
 ];
 
 function yearMonthCode(year: number, month: number): string {

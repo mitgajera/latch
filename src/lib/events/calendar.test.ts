@@ -8,7 +8,7 @@ const DAY = 24 * HOUR;
 describe("EVENTS", () => {
   it("lists every Fed decision and CPI release in time order", () => {
     expect(EVENTS.filter((e) => e.kind === "rates")).toHaveLength(9);
-    expect(EVENTS.filter((e) => e.kind === "inflation")).toHaveLength(2);
+    expect(EVENTS.filter((e) => e.kind === "inflation")).toHaveLength(13);
     for (let i = 1; i < EVENTS.length; i++) expect(EVENTS[i].at).toBeGreaterThan(EVENTS[i - 1].at);
     expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length);
   });
@@ -30,6 +30,9 @@ describe("EVENTS", () => {
     expect(november.kalshiEvent).toBe("KXCPI-26NOV");
     expect(inflationMonth(november)).toBe("November");
     expect(inflationMonth(eventById("inflation-2026-12")!)).toBe("December");
+    // After US clocks move forward, 8:30 AM Eastern is 12:30 UTC.
+    expect(new Date(eventById("inflation-2027-03")!.at).toISOString()).toBe("2027-04-13T12:30:00.000Z");
+    expect(eventById("inflation-2027-03")!.kalshiEvent).toBe("KXCPI-27MAR");
     expect(inflationMonth(eventById("rates-2026-12-08")!)).toBeNull();
   });
 });
@@ -48,7 +51,7 @@ describe("upcomingEvents", () => {
   });
 
   it("returns fewer, then none, at the end of the calendar", () => {
-    expect(upcomingEvents(Date.parse("2027-10-01T00:00:00Z"))).toHaveLength(2);
+    expect(upcomingEvents(Date.parse("2027-11-15T00:00:00Z")).map((e) => e.id)).toEqual(["rates-2027-11-16", "inflation-2027-11"]);
     expect(upcomingEvents(Date.parse("2028-01-01T00:00:00Z"))).toEqual([]);
   });
 });
