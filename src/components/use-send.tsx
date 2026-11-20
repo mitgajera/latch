@@ -11,7 +11,11 @@ export type SendState =
   | { status: "stopped"; message: string };
 
 // A build step returns the base64 transaction to sign, or a sentence explaining why there is nothing to sign.
-export type Build = () => Promise<{ transaction: string } | { reason: string }>;
+// With `submit`, the wallet only signs and `submit` hands the signed transaction to the server, which gets
+// it co-signed and broadcast; it returns the signature.
+export type Build = () => Promise<
+  { transaction: string; submit?: (signedTransaction: string) => Promise<string> } | { reason: string }
+>;
 
 // Wallet Standard and injected wallets report a user rejection as code 4001; Privy's own modal
 // reports the user leaving it. Anything else after signing may still have landed on chain.
@@ -44,7 +48,9 @@ export function useSend(onDone: () => void) {
         }
         setState({ status: "working", label: "Confirm in your wallet" });
         signing = true;
-        const signature = await wallet.signAndSend(built.transaction);
+        const signature = built.submit
+          ? await built.submit(await wallet.signOnly(built.transaction))
+          : await wallet.signAndSend(built.transaction);
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
