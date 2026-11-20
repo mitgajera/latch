@@ -168,7 +168,7 @@ export function Replay() {
               onChange={(event) => setAmount(event.target.value.replace(",", "."))}
               style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
               className="tabular min-w-0 bg-transparent text-right font-display text-[28px] font-medium tracking-[-0.03em] outline-none"
-              aria-invalid={lamports === null}
+              aria-invalid={lamports === null || lamports === 0n}
               aria-describedby={hint && !dayProblem ? "replay-hint" : undefined}
             />
             <span className="text-base text-muted">SOL</span>
