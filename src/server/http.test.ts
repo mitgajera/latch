@@ -4,7 +4,14 @@ import { UserError, asUserErrorAsync, requireTransaction } from "./http";
 describe("requireTransaction", () => {
   it("accepts base64 up to the size of the largest Solana transaction", () => {
     expect(requireTransaction("AQID", "transaction")).toBe("AQID");
-    expect(requireTransaction("A".repeat(1644), "transaction")).toHaveLength(1644);
+    const largest = Buffer.alloc(1232, 7).toString("base64");
+    expect(requireTransaction(largest, "transaction")).toBe(largest);
+  });
+
+  it("measures decoded bytes, so one byte over the limit is refused even unpadded", () => {
+    const tooBig = Buffer.alloc(1233, 7).toString("base64");
+    expect(() => requireTransaction(tooBig, "transaction")).toThrow(/larger than a Solana transaction/);
+    expect(() => requireTransaction(tooBig.replace(/=+$/, ""), "transaction")).toThrow(/larger than a Solana transaction/);
   });
 
   it("rejects anything that is not a plausible base64 transaction", () => {
