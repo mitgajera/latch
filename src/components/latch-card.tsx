@@ -458,6 +458,12 @@ function LatchDone({
   onContinue: () => void;
 }) {
   const quote = preview?.quote;
+  // The account read can trail the transaction, so say something while the screen catches up.
+  const [moving, setMoving] = useState(false);
+  const moveOn = () => {
+    setMoving(true);
+    onContinue();
+  };
   return (
     <FlowStep label="Latched" className="mt-[18px]">
       <StepHeading>{quote ? `You're latched at ${usd(quote.worstPriceMicroUsd)} per SOL` : "You're latched"}</StepHeading>
@@ -473,10 +479,11 @@ function LatchDone({
       <p className="mt-3.5 text-center text-sm text-forest">
         <SolscanLink signature={signature} />
       </p>
-      <button type="button" onClick={onContinue} className={`${primaryButton} mt-4 h-[58px] text-[17px]`}>
-        See your latch
-        <ArrowIcon />
+      <button type="button" onClick={moveOn} aria-busy={moving} className={`${primaryButton} mt-4 h-[58px] text-[17px]`}>
+        {moving ? "Opening your latch" : "See your latch"}
+        {!moving && <ArrowIcon />}
       </button>
+      <FlowStatus text={moving ? "Opening your latch" : null} />
     </FlowStep>
   );
 }

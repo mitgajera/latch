@@ -39,6 +39,12 @@ export function LatchedView({
   const [reviewing, setReviewing] = useState(false);
   // The plan on screen when the user confirmed, for the done step.
   const [sentPlan, setSentPlan] = useState<Plan | null>(null);
+  // The account read can trail the transaction, so say something while the screen catches up.
+  const [movingOn, setMovingOn] = useState(false);
+  const moveOn = () => {
+    setMovingOn(true);
+    onUnlatched();
+  };
 
   const unlatch = () => {
     const authority = wallet.address;
@@ -118,9 +124,10 @@ export function LatchedView({
             <p className="mt-3.5 text-sm text-forest">
               <SolscanLink signature={send.state.signature} />
             </p>
-            <button type="button" onClick={onUnlatched} className={`${primaryButton} mt-4 h-12 text-[15px]`}>
-              Done
+            <button type="button" onClick={moveOn} aria-busy={movingOn} className={`${primaryButton} mt-4 h-12 text-[15px]`}>
+              {movingOn ? "Updating your account" : "Done"}
             </button>
+            <FlowStatus text={movingOn ? "Updating your account" : null} />
           </FlowStep>
         ) : step === "review" ? (
           <FlowStep label="Review your unlatch" onEscape={closeReview} className="px-6 py-[22px]">
