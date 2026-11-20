@@ -1,4 +1,5 @@
 import {
+  PhoenixAuthError,
   PhoenixHttpError,
   SwapDirection,
   buildSwapNativeIx,
@@ -491,6 +492,19 @@ describe("planSettlement", () => {
         throw new PhoenixHttpError(status, `HTTP ${status}`);
       });
       await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementLoginRequired);
+    }
+    const { ctx } = fakeContext(async () => {
+      throw new PhoenixAuthError("Authenticated request requires a valid auth session", "no_auth_session");
+    });
+    await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementLoginRequired);
+  });
+
+  it("does not mistake an auth timeout or rate limit for a missing sign-in", async () => {
+    for (const code of ["timeout", "network_error", "rate_limited"]) {
+      const { ctx } = fakeContext(async () => {
+        throw new PhoenixAuthError("auth trouble", code);
+      });
+      await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(PhoenixAuthError);
     }
   });
 

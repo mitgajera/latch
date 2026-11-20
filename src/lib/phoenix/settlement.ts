@@ -362,7 +362,11 @@ async function userTokenAccount(owner: Authority, mint: string): Promise<Address
 }
 
 function isLoginRequired(error: unknown): boolean {
-  if (error instanceof PhoenixAuthError) return true;
+  // The SDK also raises PhoenixAuthError for timeouts, network errors and rate limits; those are not a
+  // missing sign-in.
+  if (error instanceof PhoenixAuthError) {
+    return error.code === "no_auth_session" || error.status === 401 || error.status === 403;
+  }
   return error instanceof PhoenixHttpError && (error.status === 401 || error.status === 403);
 }
 
