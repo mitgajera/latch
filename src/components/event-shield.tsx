@@ -288,7 +288,8 @@ const STEPS = [
   { title: "Unlatch after", body: "Once things settle, unlatch and your SOL moves with the market again." },
 ];
 
-export function EventShield() {
+// latched: the viewer has a latch on, so the intro speaks to deciding when to unlatch.
+export function EventShield({ latched = false }: { latched?: boolean }) {
   const now = useNow();
   const odds = useOdds();
   const reminders = useReminders();
@@ -308,7 +309,9 @@ export function EventShield() {
           Big moments ahead
         </h2>
         <p className="mt-3 max-w-[520px] text-base leading-relaxed text-muted">
-          A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land.
+          {latched
+            ? "Your latch is on. Here is what is ahead, so you can plan when to unlatch."
+            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land."}
         </p>
         {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
 
