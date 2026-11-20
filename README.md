@@ -1,5 +1,206 @@
 # Latch
 
-Lock the dollar value of your SOL with one tap. Earn while it is latched. Unlatch any time.
+**Lock the dollar value of your SOL. Keep the SOL.**
 
-Built on Solana with Phoenix perpetuals.
+Latch is for people who hold SOL and want to stop riding its price for a while without selling it. You pick an amount, press Latch, and that SOL keeps the same dollar value until you unlatch, whether SOL goes up or down. Your SOL stays in your own Phoenix account the whole time, and you can unlatch whenever you like.
+
+## How it works
+
+1. Latch deposits your SOL as collateral into **your own Phoenix perps trader account**.
+2. In the same transaction it opens a **1x SOL short of the same size** on Phoenix's SOL perpetual market.
+3. While latched, the short gains what the SOL loses and loses what the SOL gains, so the dollar value holds.
+4. **Funding:** while funding is positive, the short is paid funding every hour, so you earn while latched. When funding turns negative, you pay it instead. The latched screen shows which one is happening and how much per day.
+5. **Unlatch** closes the short and withdraws your SOL back to your wallet in one transaction. If closing leaves a small dollar debt (fees, or funding paid), Phoenix keeps a small SOL reserve until that debt is settled. Latch cannot settle that debt for you yet. Once it is cleared, you bring the reserve back with one more tap.
+
+```mermaid
+flowchart LR
+    W[Your wallet] -- "1. deposit SOL" --> A[Your Phoenix trader account]
+    A -- "2. open 1x SOL short, same size" --> M[Phoenix SOL perp market]
+    M -- "funding, hourly (+ or -)" --> A
+    A -- "3. unlatch: close short, withdraw SOL" --> W
+```
+
+**Non-custodial.** The Latch server builds each transaction unsigned; your wallet signs and sends it. The one exception is first-time setup, which your wallet signs and the Latch server relays to Phoenix for its co-signature. The Phoenix account belongs to your wallet. Latch holds no keys and cannot move your funds.
+
+## Features
+
+Everything below exists in `main` today.
+
+| Feature | What it does | Where |
+| --- | --- | --- |
+| Sign in | Privy login with email, or a Solana wallet: Phantom, Solflare, Backpack, or any detected Solana wallet | `src/components/wallet.tsx` |
+| First-time Phoenix setup | One transaction that creates your Phoenix trader account, with your own wallet as fee payer. Latch accepts only Phoenix setup instructions for your own trader account, plus a capped wallet priority fee, before relaying it | `src/lib/phoenix/onboarding.ts`, `src/app/api/onboard/*` |
+| Latch in SOL or USD | Enter the amount in SOL or in dollars, see a live quote (SOL deposited, dollar value locked, fee, liquidation price, safety, funding per day) | `src/components/latch-card.tsx`, `src/lib/latch/quote.ts` |
+| Price guard | The transaction is rebuilt at sign time and only signed if it deposits the same SOL, locks at least as much, and its worst price is no worse than the quote on screen. Otherwise you are asked to check the new amount | `quoteStillHolds` in `src/lib/client/api.ts` |
+| Latched view | Dollar value held, what the SOL would be worth unlatched, funding earned or paid per day and any funding waiting to settle, a safety meter with the liquidation price, and Unlatch | `src/components/latched-view.tsx` |
+| Returning the reserve | After an unlatch, any SOL left in the Phoenix account is shown with a button to bring it back to your wallet | `LeftoverNotice` in `src/components/latch-app.tsx` |
+| "If you had latched" replay | Pick a past date and amount, and see what latching then would have kept, using Phoenix SOL price candles over 7, 30 or 90 days | `src/components/replay.tsx`, `src/lib/latch/replay.ts` |
+| What-if simulator | Drag a future SOL price and compare your SOL latched vs not latched | `src/components/simulator.tsx` |
+| Share card and X preview | A 1200x630 card image of your latch, a share page whose X / Open Graph preview is that card, Share on X and copy link | `src/app/api/share/latch`, `src/app/share`, `src/lib/share.ts` |
+| Solana Blink | A Solana Action with "Latch 1 SOL", "Latch 5 SOL" and a custom amount; `actions.json` maps the home page to it so the site URL unfurls as a Blink | `src/app/api/actions/latch`, `src/app/actions.json` |
+| Activity page | A day-by-day timeline of your setup, latch, unlatch and returned-reserve transactions, read from your Phoenix trader account, with Solscan links | `src/app/activity`, `src/lib/phoenix/activity.ts` |
+| Region notice | A banner for visitors from the US, Canada and the UK, where Phoenix is not available | `src/components/region-notice.tsx`, `src/server/region.ts` |
+| Phone layout | Phone-width screens and a bottom tab bar for Overview and Activity | `src/components/bottom-nav.tsx` |
+
+**In progress (not in `main` yet):** an Event shield that uses Kalshi odds, one-approval settlement of the unlatch reserve, and review screens before latch and unlatch.
+
+## What is real and what is not
+
+- **Phoenix is mainnet only.** There is no devnet market, so every Latch transaction is a real mainnet transaction against the real Phoenix programs.
+- **Verified locally** by the owner, by running the real Phoenix programs in LiteSVM (that harness is not part of this repository):
+  - latch (deposit SOL and open the short)
+  - unlatch (close the short and withdraw SOL)
+  - a price spike against a latched position
+  - the liquidation price math against the program
+  - user-paid first-time setup followed by a latch
+- **Not yet verified on mainnet:**
+  - that Phoenix's API accepts the user's wallet as the setup fee payer
+  - the settlement swap that clears a post-unlatch debt (the request is built in `src/lib/phoenix/unlatch.ts` but not wired into the app yet)
+  - the Blink with real wallets and Blink clients
+  - the Activity page on a real latch
+- **Not audited.** No security audit has been done. Use small amounts.
+
+## Built before vs during the hackathon
+
+Dev3pack runs from 27 to 29 Nov 2026. **Everything in the repository today was built on 19 and 20 Nov 2026, before the Dev3pack window.** Dates come from `git log --format="%ad %s" --date=short main`.
+
+### Before the hackathon (19 to 20 Nov 2026)
+
+| Date | Area | What was built |
+| --- | --- | --- |
+| 19 Nov | Project setup | Next.js, Tailwind and TypeScript scaffold; Phoenix SDK, Solana Kit and Vitest |
+| 19 Nov | Math engine | Integer money helpers, latch quote with slippage floor, liquidation price and safety level, unlatch settlement quote, funding rate conversion, SOL withdrawal plan around unlatch debt |
+| 19 Nov | Phoenix adapter | Latch and close transactions, unlatch with SOL withdrawal and settlement swap request, trader onboarding, live SOL market parameters, live short and dollar balance, positions read through Phoenix's Hawkeye view |
+| 19 Nov | Server and API | Latch service with env config, market, latch, unlatch, account, price history and region routes |
+| 19 Nov | App UI | Design tokens and logo, latch home, simulator and latched screens, phone layout |
+| 19 Nov | Sign-in and sending | Privy sign-in, shared sign-and-send flow, latch and unlatch from the app, returning the reserve |
+| 20 Nov | Onboarding | User-paid Phoenix setup: plan with the user as fee payer, verify the signed transaction, relay it, rate limits, setup offer in the latch card |
+| 20 Nov | Latch in dollars | Typed dollar amounts converted to SOL |
+| 20 Nov | Replay | 7, 30 and 90 day price history and the "If you had latched" replay |
+| 20 Nov | Share and Blink | Share card image, share page with X preview, Solana Blink |
+| 20 Nov | Activity | Activity classification from trader account transactions, activity route and page, top bar and phone tab bar links |
+
+### During the hackathon (27 to 29 Nov 2026)
+
+- _To be filled in by the team._
+
+## Tech stack
+
+| Part | Package | Version |
+| --- | --- | --- |
+| Framework | `next` | 16.4.6 |
+| UI | `react`, `react-dom` | 19.3.0 |
+| Styling | `tailwindcss`, `@tailwindcss/turbopack` | 4.3.3 |
+| Language | `typescript` | 5.9.3 |
+| Phoenix SDK | `@ellipsis-labs/rise` | 0.8.2 |
+| Solana | `@solana/kit` | 8.6.0 |
+| Solana program clients (Privy peer dependencies) | `@solana-program/system`, `@solana-program/memo` | 0.16.0 |
+| | `@solana-program/token` | 0.18.0 |
+| Sign-in | `@privy-io/react-auth` | 3.51.3 |
+| Tests | `vitest` | 5.1.1 |
+| Lint | `eslint`, `eslint-config-next` | 9.39.5, 16.4.6 |
+| Compiler | `babel-plugin-react-compiler` | 1.0.0 |
+| Package manager | `pnpm` | 10.22.0 |
+
+## Run locally
+
+You need Node.js and pnpm 10.
+
+```bash
+git clone https://github.com/mitgajera/latch.git
+```
+
+```bash
+cd latch
+```
+
+```bash
+pnpm install
+```
+
+Copy `.env.example` to `.env.local` and fill it in:
+
+| Variable | What it is |
+| --- | --- |
+| `SOLANA_RPC_URL` | Solana mainnet RPC URL. Required. The public endpoint works for trying it out; use a private RPC for real use. |
+| `LATCH_BUILDER_FEE_BPS` | Latch's own fee on top of Phoenix's taker fee, in basis points. Default `0`. |
+| `LATCH_SLIPPAGE_BPS` | Worst price the latch or unlatch order may fill at, in basis points from the mark price. Default `50` (0.5%). |
+| `LATCH_RESERVE_BUFFER_BPS` | Extra SOL kept back after an unlatch with a dollar debt, on top of the minimum Phoenix requires, in basis points. Default `2000` (20%). |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Your public Privy app id from dashboard.privy.io. Without it the app runs read-only. |
+| `LATCH_CLIENT_IP_HEADER` | The request header your host sets with the client IP, used for rate limits. `x-real-ip` on Vercel and most proxies, `cf-connecting-ip` behind Cloudflare. Default `x-real-ip`. |
+| `NEXT_PUBLIC_APP_URL` | Public URL of the app, used in share links and Blink icons. Falls back to the request origin. |
+
+Then:
+
+```bash
+pnpm dev
+```
+
+```bash
+pnpm test
+```
+
+```bash
+pnpm build
+```
+
+`pnpm lint` and `pnpm typecheck` are also available. `pnpm measure:tx` prints the size of the latch and unlatch transactions.
+
+## Project structure
+
+```
+src/
+  lib/latch/      Math engine: exact integer math for quotes, fees, slippage, funding,
+                  liquidation price, safety level, unlatch and withdrawal plans, replay
+  lib/phoenix/    Phoenix adapter: live market and account reads, latch, unlatch and
+                  reserve transactions, onboarding, settlement swap request, activity
+  lib/client/     Browser API client and number formatting
+  lib/share*.ts   Share links, card text and share page metadata
+  server/         Latch service, env config, rate limits, region check, Blink helpers,
+                  share card font and mark
+  app/api/        API routes (below)
+  app/activity/   Activity page
+  app/share/      Share page with the card as its preview image
+  components/     Latch card, latched view, simulator, replay, wallet, navigation
+scripts/          Transaction size measurement
+```
+
+API routes:
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/api/market` | GET | Live SOL price, funding rate, fees, minimum size, exchange headroom |
+| `/api/history` | GET | SOL price history for 7, 30 or 90 days |
+| `/api/region` | GET | Visitor country and whether Phoenix is restricted there |
+| `/api/account` | POST | A wallet's latch status, earnings, safety and unlatch plan |
+| `/api/latch/preview` | POST | Quote for a latch amount |
+| `/api/latch/transaction` | POST | Unsigned latch transaction |
+| `/api/unlatch/transaction` | POST | Unsigned unlatch or return-reserve transaction |
+| `/api/onboard/transaction` | POST | Unsigned first-time Phoenix setup transaction |
+| `/api/onboard/submit` | POST | Verify and relay the signed setup transaction |
+| `/api/activity` | POST | A wallet's latch history from its Phoenix trader account |
+| `/api/share/latch` | GET | Share card image |
+| `/api/actions/latch` | GET, OPTIONS, POST | Solana Action (Blink) for latching |
+| `/api/actions/latch/icon` | GET | Blink icon |
+| `/actions.json` | GET, OPTIONS | Maps the site to the Blink |
+
+## Safety and limits
+
+- **Price guard.** The latch is rebuilt at sign time and only signed if it still matches the quote you saw (see Features).
+- **Slippage.** Every order carries a price limit: the short may not fill below the mark price minus `LATCH_SLIPPAGE_BPS`, and the unlatch may not fill above the mark price plus it. Orders must fill in full or not at all.
+- **Phoenix caps.** Phoenix limits SOL collateral per trader and across the exchange; today that is 1,000 SOL per user and 50,000 SOL exchange-wide. Latch reads the live limits from Phoenix and deposits no more than the room left.
+- **Wallet buffer.** Latch keeps about 0.0004 SOL in your wallet for network fees and rent.
+- **Region.** Phoenix's terms exclude the US, Canada and the UK. Visitors from those countries see a notice in the app, and the Blink refuses them. The country comes from the host's geo header (Vercel or Cloudflare); other hosts report no country.
+- **Rate limits** per IP on setup, Blink, share card and activity requests, and per wallet on setup submission and Blink transactions.
+
+Risks in plain words:
+
+- **Liquidation.** The short is backed by your SOL. If SOL rises far enough, the position can be liquidated and you lose part of the SOL. The latched screen shows the liquidation price and a safety level.
+- **Funding can cost you.** When funding turns negative, you pay it, and your dollar value slowly shrinks.
+- **Fees.** Phoenix charges a taker fee to open and to close, so a latch costs a little.
+- **Leftover reserve.** If unlatching leaves a dollar debt, part of your SOL stays in your Phoenix account until the debt is settled.
+- **Smart contract and platform risk.** Your funds sit in Phoenix. Latch is unaudited, and its code could have bugs.
+
+## License
+
+License to be decided.
