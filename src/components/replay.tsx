@@ -57,7 +57,8 @@ function usePriceHistory(range: HistoryRange) {
 export function Replay() {
   const wide = useWide();
   const [choice, setChoice] = useState<Choice>("30d");
-  const [day, setDay] = useState("");
+  // null until the user edits the date, so a cleared field stays cleared.
+  const [day, setDay] = useState<string | null>(null);
   const [amount, setAmount] = useState("10");
   const range: HistoryRange = choice === "date" ? "90d" : choice;
   const { points, failed, retry } = usePriceHistory(range);
@@ -66,13 +67,16 @@ export function Replay() {
   const firstDay = points?.length ? localDay(points[0][0]) : undefined;
   const lastDay = points?.length ? localDay(points[points.length - 1][0]) : undefined;
   // Until the user picks a day, start two weeks before the latest price.
-  const pickedDay = day || (points?.length ? localDay(points[points.length - 1][0] - DEFAULT_PICK_DAYS * DAY_MS) : "");
+  const pickedDay = day ?? (points?.length ? localDay(points[points.length - 1][0] - DEFAULT_PICK_DAYS * DAY_MS) : "");
   const dayStart = localDayStart(pickedDay);
-  const latchAt = points?.length
-    ? choice === "date" && dayStart !== null
-      ? pointIndexAt(points, dayStart)
-      : 0
-    : -1;
+  const firstStart = firstDay ? localDayStart(firstDay) : null;
+  const lastStart = lastDay ? localDayStart(lastDay) : null;
+  const dayInRange = dayStart !== null && firstStart !== null && lastStart !== null && dayStart >= firstStart && dayStart <= lastStart;
+  const dayProblem =
+    choice === "date" && points?.length && !dayInRange
+      ? `Pick a day between ${dayFormat.format(points[0][0])} and ${dayFormat.format(points[points.length - 1][0])}.`
+      : null;
+  const latchAt = points?.length && !dayProblem ? (choice === "date" && dayStart !== null ? pointIndexAt(points, dayStart) : 0) : -1;
 
   // When picking a date, show some of the days before it so the latch point has context.
   const start = choice === "date" && latchAt > 0 ? Math.max(0, latchAt - Math.max(6, Math.round((points!.length - latchAt) / 3))) : 0;
@@ -184,6 +188,8 @@ export function Replay() {
                 SOL was {usd(then[1])} on {thenLabel} and is {usd(now[1])} now ({result.changeBps < 0n ? "down" : "up"} {percent(result.changeBps)}). Before fees and earnings.
               </p>
             </>
+          ) : dayProblem ? (
+            <p className="mt-4 text-sm text-amber-ink">{dayProblem}</p>
           ) : points && lamports === null ? (
             <p className="mt-4 text-sm text-muted">Enter an amount of SOL, like 10 or 2.5.</p>
           ) : points && !result ? (
@@ -213,9 +219,9 @@ export function Replay() {
               formatAxis={axis}
             />
           </div>
-        ) : points && shown.length > 1 ? (
+        ) : points && (dayProblem || shown.length > 1) ? (
           <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
-            Enter an amount to replay your latch.
+            {dayProblem ? "Pick a day to replay your latch." : "Enter an amount to replay your latch."}
           </div>
         ) : points ? (
           <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
