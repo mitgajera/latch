@@ -65,7 +65,8 @@ export function Replay() {
 
   const lamports = solToLamports(amount);
   const firstDay = points?.length ? localDay(points[0][0]) : undefined;
-  const lastDay = points?.length ? localDay(points[points.length - 1][0]) : undefined;
+  // The latest day to pick is yesterday, so the chart always has some time after the latch.
+  const lastDay = points?.length ? localDay(points[points.length - 1][0] - DAY_MS) : undefined;
   // Until the user picks a day, start two weeks before the latest price.
   const pickedDay = day ?? (points?.length ? localDay(points[points.length - 1][0] - DEFAULT_PICK_DAYS * DAY_MS) : "");
   const dayStart = localDayStart(pickedDay);
@@ -74,7 +75,7 @@ export function Replay() {
   const dayInRange = dayStart !== null && firstStart !== null && lastStart !== null && dayStart >= firstStart && dayStart <= lastStart;
   const dayProblem =
     choice === "date" && points?.length && !dayInRange
-      ? `Pick a day between ${dayFormat.format(points[0][0])} and ${dayFormat.format(points[points.length - 1][0])}.`
+      ? `Pick a day between ${dayFormat.format(points[0][0])} and ${dayFormat.format(lastStart ?? points[points.length - 1][0] - DAY_MS)}.`
       : null;
   const latchAt = points?.length && !dayProblem ? (choice === "date" && dayStart !== null ? pointIndexAt(points, dayStart) : 0) : -1;
 
