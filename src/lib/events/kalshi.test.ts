@@ -117,6 +117,13 @@ describe("pickSolMarket", () => {
     expect(pickSolMarket({ markets: [odd] }, 73n * USD, NOW)!.url).toBe("https://kalshi.com/markets/kxsold");
   });
 
+  it("never reads an open market as 0% or 100%", () => {
+    const high = pickSolMarket({ markets: [solMarket(60.9999, "0.9950", "0.9990")] }, 61n * USD, NOW)!;
+    expect(high.probabilityPercent).toBe(99);
+    const low = pickSolMarket({ markets: [solMarket(90.9999, "0.0001", "0.0060")] }, 91n * USD, NOW)!;
+    expect(low.probabilityPercent).toBe(1);
+  });
+
   it("skips closed, past, non-greater and malformed markets", () => {
     const markets = {
       markets: [

@@ -64,8 +64,9 @@ export function quoteOf(market: Raw): Quote | null {
   return { bidBps, askBps, midBps: (bidBps + askBps) / 2 };
 }
 
+// Whole percent, kept between 1 and 99: an open market is never a certainty either way.
 function percent(midBps: number): number {
-  return Math.round(midBps / 100);
+  return Math.min(99, Math.max(1, Math.round(midBps / 100)));
 }
 
 function isOpen(market: Raw): boolean {
