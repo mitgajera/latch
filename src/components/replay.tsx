@@ -111,7 +111,6 @@ export function Replay() {
     : (dayProblem ??
       (lamports === null ? "Enter an amount of SOL, like 10 or 2.5." : lamports === 0n ? "Enter an amount above zero." : null));
 
-
   return (
     <section aria-labelledby="replay-title" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-6">
       <div className="lg:col-start-1 lg:row-start-1">
