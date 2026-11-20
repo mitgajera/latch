@@ -49,7 +49,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   const send = useSend(onChanged);
   let text: string;
   if (account.status === "settling") {
-    text = `Your last unlatch is finishing. ${usd(account.debtMicroUsd)} in fees is settling, then the rest of your SOL comes back to your wallet.`;
+    text = `Your last unlatch has one step left: ${usd(account.debtMicroUsd)} in fees to settle from your SOL, then the rest comes back to your wallet.`;
   } else if (account.status === "reserve") {
     text = `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
   } else if (account.status === "cash") {
@@ -64,6 +64,9 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
     void send.run(async () => {
       const built = await api.unlatchTransaction(authority);
       if (built.step === "sign") return { transaction: built.transaction };
+      if (built.step === "login-needed") {
+        return { reason: "Phoenix asked for a sign-in to finish this, which Latch does not support yet. Your SOL stays safe in your Phoenix account." };
+      }
       if (built.step === "settle") return { reason: "The last fee is still settling. Try again in a moment." };
       return { reason: "There is nothing left to bring back." };
     });
@@ -72,14 +75,18 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   return (
     <div role="status" className="tabular flex flex-wrap items-center gap-x-4 gap-y-2 bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
       <span>{text}</span>
-      {account.status === "reserve" && wallet.canSign && send.state.status !== "done" && (
+      {(account.status === "reserve" || account.status === "settling") && wallet.canSign && send.state.status !== "done" && (
         <button
           type="button"
           onClick={bringBack}
           disabled={send.locked}
-          className="rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
+          className="shrink-0 rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
         >
-          {send.state.status === "working" ? send.state.label : "Bring it back"}
+          {send.state.status === "working"
+            ? send.state.label
+            : account.status === "settling"
+              ? "Finish and bring it back"
+              : "Bring it back"}
         </button>
       )}
       {send.state.status === "done" && (

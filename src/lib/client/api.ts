@@ -112,9 +112,13 @@ export function quoteStillHolds(shown: LatchPreview["quote"], fresh: LatchPrevie
 
 export type OnboardTransaction = { step: "ready" } | ({ step: "sign" } & UnsignedTransaction);
 
+// A leftover fee is now settled by a "sign" transaction too. "settle" is no longer sent by the server and
+// stays only until every caller stops checking for it. "login-needed": Phoenix wants a signed-in session
+// before it builds the settlement swap, which Latch does not support yet.
 export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
+  | { step: "login-needed" }
   | ({ step: "sign" } & UnsignedTransaction);
 
 export const api = {
