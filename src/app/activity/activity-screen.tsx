@@ -148,7 +148,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
         href={`https://solscan.io/tx/${entry.signature}`}
         target="_blank"
         rel="noreferrer"
-        aria-label={`View ${labelOf(entry.kind).toLowerCase()} on Solscan`}
+        aria-label={`${labelOf(entry.kind)}${entry.time === null ? "" : ` at ${timeLabel(entry.time)}`}${amount ? `, ${amount}` : ""}: view on Solscan`}
         className="flex size-9 flex-none items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink"
       >
         <Glyph>
@@ -161,7 +161,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
 
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading your activity" className="mt-6">
+    <div role="status" aria-busy="true" aria-label="Loading your activity" className="mt-6">
       <div className="h-4 w-20 animate-pulse rounded bg-card" />
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-4 py-3.5">
