@@ -35,9 +35,9 @@ describe("dayLabel", () => {
 describe("groupByDay", () => {
   it("keeps order and starts a new group each time the day changes", () => {
     const groups = groupByDay([entry("unlatch", at(0, 14)), entry("latch", at(0, 9)), entry("setup", at(5))], now);
-    expect(groups.map((g) => [g.day === "Today" ? "Today" : "earlier", g.entries.length])).toEqual([
-      ["Today", 2],
-      ["earlier", 1],
+    expect(groups.map((g) => [g.day === "Today" ? "Today" : "earlier", g.entries.map((e) => e.kind)])).toEqual([
+      ["Today", ["unlatch", "latch"]],
+      ["earlier", ["setup"]],
     ]);
   });
 });
