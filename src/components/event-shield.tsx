@@ -107,7 +107,10 @@ function localDay(ms: number): string {
 function whenCloses(closesAt: number, now: number): string {
   const time = clockFormat.format(closesAt);
   if (localDay(closesAt) === localDay(now)) return `at ${time} today`;
-  if (localDay(closesAt) === localDay(now + 24 * 60 * MINUTE)) return `at ${time} tomorrow`;
+  // Tomorrow by the calendar, not now plus 24 hours, which misses on a 23 or 25 hour day.
+  const today = new Date(now);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+  if (localDay(closesAt) === localDay(tomorrow)) return `at ${time} tomorrow`;
   return `at ${time} on ${shortDayFormat.format(closesAt)}`;
 }
 
