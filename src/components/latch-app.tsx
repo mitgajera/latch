@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LatchCard } from "./latch-card";
 import { LatchedView } from "./latched-view";
 import { RegionNotice } from "./region-notice";
+import { Replay } from "./replay";
 import { Simulator } from "./simulator";
 import { TopBar } from "./top-bar";
 import { useSend } from "./use-send";
@@ -194,6 +195,9 @@ function Screen() {
             ) : (
               <div className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]" aria-label="Loading prices" />
             )}
+          </div>
+          <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-3 lg:mt-6 lg:pt-14">
+            <Replay />
           </div>
         </main>
       )}
