@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowIcon, ShieldIcon } from "./icons";
 import { usd } from "@/lib/client/format";
 import { chance, fetchOdds, type EventOddsJson, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
@@ -174,14 +174,23 @@ function EventRow({
   onForget: () => void;
 }) {
   const titleId = `event-${event.id}`;
+  const when = `${dayFormat.format(event.at)}, ${timeFormat.format(event.at)}`;
+  // Setting or removing a reminder swaps one button for another. Focus follows to the new one so a
+  // keyboard user is not dropped back at the top of the page.
+  const toggled = useRef(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const remindButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    (reminded ? removeButton : remindButton).current?.focus();
+  }, [reminded]);
   return (
     <li aria-labelledby={titleId} className="border-t border-line py-5 first:border-t-0 first:pt-1 last:pb-1">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="tabular text-[13px] text-muted">
-            <time dateTime={new Date(event.at).toISOString()}>
-              {dayFormat.format(event.at)}, {timeFormat.format(event.at)}
-            </time>
+            <time dateTime={new Date(event.at).toISOString()}>{when}</time>
           </div>
           <h3 id={titleId} className="mt-1 font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
             {event.title}
@@ -210,18 +219,38 @@ function EventRow({
               <CheckIcon />
               We will remind you here to unlatch after this.
             </span>
-            <button type="button" onClick={onForget} className="text-[13px] underline underline-offset-2">
+            <button
+              ref={removeButton}
+              type="button"
+              onClick={() => {
+                toggled.current = true;
+                onForget();
+              }}
+              className="text-[13px] underline underline-offset-2"
+            >
               Remove reminder
+              <span className="sr-only">
+                {" "}
+                for the {event.title}, {when}
+              </span>
             </button>
           </div>
         ) : (
           <button
+            ref={remindButton}
             type="button"
-            onClick={onRemind}
+            onClick={() => {
+              toggled.current = true;
+              onRemind();
+            }}
             className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-colors hover:bg-ink-2"
           >
             <BellIcon />
             Remind me to unlatch after
+            <span className="sr-only">
+              {" "}
+              the {event.title}, {when}
+            </span>
           </button>
         ))}
     </li>
