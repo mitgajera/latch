@@ -5,7 +5,18 @@ import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { ApiError, api, quoteStillHolds, type LatchPreview } from "@/lib/client/api";
-import { abs, hasPrice, sol, solToLamports, usd } from "@/lib/client/format";
+import {
+  abs,
+  hasPrice,
+  lamportsToSolInput,
+  lamportsToUsd,
+  microToUsdInput,
+  sol,
+  solToLamports,
+  usd,
+  usdToLamports,
+  usdToMicro,
+} from "@/lib/client/format";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const SHARES = [25n, 50n, 75n, 100n];
@@ -17,14 +28,19 @@ const SETUP_GIVE_UP_MS = 15_000;
 const SHARE_MIN_LAMPORTS = 40_000_000n;
 
 type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
+type Unit = "sol" | "usd";
+// After a unit switch the rewritten text keeps the exact lamports it came from, until the user edits it.
+type Carried = { unit: Unit; text: string; lamports: bigint };
 
 export function LatchCard({
   walletLamports,
+  priceMicroUsd,
   slippageBps,
   onPreview,
   onLatched,
 }: {
   walletLamports: bigint | null;
+  priceMicroUsd: string | null;
   slippageBps: string | null;
   onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
   onLatched: () => void;
@@ -32,6 +48,9 @@ export function LatchCard({
   const wallet = useWallet();
   const send = useSend(onLatched);
   const [amount, setAmount] = useState("5");
+  const [unit, setUnit] = useState<Unit>("sol");
+  const [carried, setCarried] = useState<Carried | null>(null);
+  const price = hasPrice(priceMicroUsd) ? BigInt(priceMicroUsd) : null;
   const [result, setResult] = useState<PreviewResult | null>(null);
   // Bumped after setup so the quote reloads and stops asking for setup. Phoenix can trail the
   // confirmed transaction slightly, so it reloads once more a few seconds later.
@@ -51,19 +70,46 @@ export function LatchCard({
   // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
   const changeAmount = (next: string) => {
     setAmount(next);
+    setCarried(null);
     if (send.state.status === "done") send.reset();
   };
 
-  const lamports = solToLamports(amount);
+  const usdMicro = unit === "usd" ? usdToMicro(amount) : null;
+  const parsed =
+    unit === "usd" ? (usdMicro !== null && price ? usdToLamports(usdMicro, price) : null) : solToLamports(amount);
+  const lamports = carried && carried.unit === unit && carried.text === amount ? carried.lamports : parsed;
   const valid = lamports !== null && lamports > 0n;
   const key = valid ? `${lamports}:${wallet.address ?? ""}:${quoteRound}` : null;
   const current = key && result?.key === key ? result : null;
   const preview = current?.preview ?? null;
   const loading = valid && !current;
-  const error = valid ? (current?.error ?? null) : amount.trim() ? "Enter an amount like 2.5" : null;
+  const invalidText =
+    unit === "sol"
+      ? "Enter an amount like 2.5"
+      : price
+        ? "Enter dollars like 500"
+        : "The SOL price is not loaded yet, so dollars cannot be worked out.";
+  const error = valid ? (current?.error ?? null) : amount.trim() ? invalidText : null;
   const usable =
     walletLamports === null ? null : walletLamports > FEE_BUFFER_LAMPORTS ? walletLamports - FEE_BUFFER_LAMPORTS : 0n;
   const overBalance = valid && usable !== null && lamports > usable;
+
+  // Switching units rewrites the text in the other unit and keeps the same lamports underneath.
+  const switchUnit = (next: Unit) => {
+    if (next === unit || (next === "usd" && !price)) return;
+    setUnit(next);
+    if (!valid || !lamports) {
+      setCarried(null);
+      return;
+    }
+    const text = next === "usd" && price ? microToUsdInput(lamportsToUsd(lamports, price)) : lamportsToSolInput(lamports);
+    setAmount(text);
+    setCarried({ unit: next, text, lamports });
+  };
+  const shareText = (shareLamports: bigint) =>
+    unit === "usd" && price
+      ? microToUsdInput(lamportsToUsd(shareLamports, price))
+      : sol(shareLamports, 2).replaceAll(",", "");
 
   useEffect(() => {
     if (!key || lamports === null) return;
@@ -172,19 +218,54 @@ export function LatchCard({
 
       <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
         <label htmlFor="latch-amount" className="sr-only">
-          Amount of SOL to latch
+          {unit === "usd" ? "Amount to latch, in dollars" : "Amount of SOL to latch"}
         </label>
         <div className="flex items-baseline gap-1.5">
+          {unit === "usd" && (
+            <span className="font-display text-[40px] font-medium tracking-[-0.04em] text-muted sm:text-[46px]" aria-hidden>
+              $
+            </span>
+          )}
           <input
             id="latch-amount"
             inputMode="decimal"
             value={amount}
-            onChange={(event) => changeAmount(event.target.value.replace(",", "."))}
+            onChange={(event) =>
+              changeAmount(
+                unit === "usd" ? event.target.value.replace(/^\s*\$/, "") : event.target.value.replace(",", "."),
+              )
+            }
             style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
             className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
             aria-invalid={Boolean(error) || overBalance}
+            aria-describedby="latch-amount-note"
           />
-          <span className="text-lg text-muted">SOL</span>
+          {unit === "sol" && <span className="text-lg text-muted">SOL</span>}
+        </div>
+        <div className="mt-1 flex min-h-[34px] items-center justify-between gap-3">
+          <p id="latch-amount-note" className="tabular min-w-0 text-[13px] text-muted">
+            {unit === "usd"
+              ? valid
+                ? `about ${sol(lamports, lamports < 10_000_000n ? 4 : 2)} SOL`
+                : null
+              : price
+                ? null
+                : "Dollar entry opens once the live SOL price loads."}
+          </p>
+          <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px]">
+            {(["sol", "usd"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => switchUnit(option)}
+                aria-pressed={unit === option}
+                disabled={option === "usd" && !price}
+                className="h-7 rounded-full px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+              >
+                {option === "sol" ? "SOL" : "USD"}
+              </button>
+            ))}
+          </div>
         </div>
         {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
           <div className="mt-3 flex gap-1.5">
@@ -192,7 +273,7 @@ export function LatchCard({
               <button
                 key={share.toString()}
                 type="button"
-                onClick={() => changeAmount(sol((usable * share) / 100n, 2).replaceAll(",", ""))}
+                onClick={() => changeAmount(shareText((usable * share) / 100n))}
                 className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
               >
                 {share === 100n ? "Max" : `${share}%`}

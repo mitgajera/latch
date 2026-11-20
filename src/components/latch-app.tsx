@@ -179,6 +179,7 @@ function Screen() {
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <LatchCard
               walletLamports={account ? BigInt(account.walletLamports) : null}
+              priceMicroUsd={price}
               slippageBps={market?.slippageBps ?? null}
               onPreview={onPreview}
               onLatched={afterSend}
