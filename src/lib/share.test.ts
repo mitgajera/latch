@@ -35,6 +35,13 @@ describe("parseShareCard", () => {
     expect(parseShareCard(params("sol=5&price=148.20&value=740"))).not.toBeNull();
   });
 
+  it("keeps tiny accepted amounts visible on the card", () => {
+    const card = parseShareCard(params("sol=0.00005&price=9000"));
+    expect(card).not.toBeNull();
+    expect(solLabel(card!.lamports)).toBe("0.00005");
+    expect(valueLabel(card!.valueMicroUsd)).toBe("$0.45");
+  });
+
   it("rejects unknown and repeated keys", () => {
     expect(parseShareCard(params("sol=5&price=148.20&x=1"))).toBeNull();
     expect(parseShareCard(params("sol=5&sol=6&price=148.20"))).toBeNull();
@@ -57,7 +64,10 @@ describe("labels and links", () => {
   it("formats amounts for the card", () => {
     expect(solLabel(5_000_000_000n)).toBe("5");
     expect(solLabel(2_500_000_000n)).toBe("2.5");
-    expect(solLabel(1_234_567_890_000n)).toBe("1,234.5678");
+    expect(solLabel(1_234_567_890_000n)).toBe("1,234.56789");
+    expect(solLabel(50_000n)).toBe("0.00005");
+    expect(solLabel(1n)).toBe("0.000000001");
+    expect(solLabel(100_000_000_000n)).toBe("100");
     expect(valueLabel(741_000_000n)).toBe("$741");
     expect(valueLabel(741_500_000n)).toBe("$741.50");
   });

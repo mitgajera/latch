@@ -56,8 +56,9 @@ function trimZeros(text: string): string {
   return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
 }
 
+// Exact to the lamport so a tiny amount never reads as "0 SOL", with trailing zeros trimmed.
 export function solLabel(lamports: bigint): string {
-  return trimZeros(sol(lamports, 4));
+  return trimZeros(sol(lamports, 9));
 }
 
 // "$741" for whole dollars, "$741.50" otherwise.
