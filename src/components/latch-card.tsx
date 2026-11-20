@@ -12,6 +12,7 @@ const SHARES = [25n, 50n, 75n, 100n];
 const FEE_BUFFER_LAMPORTS = 400_000n;
 const QUOTE_REFRESH_MS = 15_000;
 const SETUP_READ_DELAY_MS = 4_000;
+const SETUP_GIVE_UP_MS = 15_000;
 // Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
 const SHARE_MIN_LAMPORTS = 40_000_000n;
 
@@ -41,6 +42,8 @@ export function LatchCard({
     onLatched();
   }, [onLatched]);
   const setup = useSend(afterSetup);
+  const setupDone = setup.state.status === "done";
+  const resetSetup = setup.reset;
 
   // Editing the amount after a confirmed latch is a deliberate new latch, so it unlocks the button.
   const changeAmount = (next: string) => {
@@ -92,6 +95,14 @@ export function LatchCard({
   const signedOut = !wallet.address;
   const disconnected = Boolean(wallet.address) && !wallet.canSign;
   const needsSetup = Boolean(wallet.canSign && preview?.needsOnboarding);
+
+  // Phoenix can answer with a signature for a setup that never lands. If the account is still missing
+  // after a while, offer setup again instead of leaving the button stuck on "Finishing setup".
+  useEffect(() => {
+    if (!setupDone || !needsSetup) return;
+    const timer = setTimeout(resetSetup, SETUP_GIVE_UP_MS);
+    return () => clearTimeout(timer);
+  }, [setupDone, needsSetup, resetSetup]);
   let action = "Sign in to latch";
   if (!wallet.configured) action = "Wallet sign-in is not configured";
   else if (!wallet.ready) action = "Loading your wallet";
