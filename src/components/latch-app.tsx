@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LatchCard } from "./latch-card";
 import { LatchedView } from "./latched-view";
 import { RegionNotice } from "./region-notice";
@@ -109,20 +109,39 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
 
 type AccountState = { address: string; account: Account | null; error: string | null };
 
-function useAccount(address: string | null) {
+// `held` pauses the background refresh, so a done step the user is reading is not switched away when
+// the account flips to latched or unlatched. An explicit refresh still loads.
+function useAccount(address: string | null, held: boolean) {
   const [state, setState] = useState<AccountState | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const heldRef = useRef(held);
+  // Bumped when a hold starts, so a background poll already in flight when the done step appeared is
+  // dropped when it lands instead of switching the screen.
+  const pollRound = useRef(0);
+  useEffect(() => {
+    heldRef.current = held;
+    if (held) pollRound.current += 1;
+  }, [held]);
   useEffect(() => {
     if (!address) return;
     let alive = true;
-    const load = () =>
-      api
+    const load = (background: boolean) => {
+      const round = pollRound.current;
+      const stale = () => !alive || (background && (heldRef.current || round !== pollRound.current));
+      return api
         .account(address)
-        .then((account) => alive && setState({ address, account, error: null }))
-        .catch((e: Error) => alive && setState((prev) => ({ address, account: prev?.address === address ? prev.account : null, error: e.message })));
-    load();
-    const timer = setInterval(load, ACCOUNT_REFRESH_MS);
+        .then((account) => {
+          if (!stale()) setState({ address, account, error: null });
+        })
+        .catch((e: Error) => {
+          if (!stale()) setState((prev) => ({ address, account: prev?.address === address ? prev.account : null, error: e.message }));
+        });
+    };
+    void load(false);
+    const timer = setInterval(() => {
+      if (!heldRef.current) void load(true);
+    }, ACCOUNT_REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -135,7 +154,9 @@ function useAccount(address: string | null) {
 function Screen() {
   const wallet = useWallet();
   const { market, prices, marketDown } = useMarketData();
-  const { account, error, loading, refresh } = useAccount(wallet.address);
+  // True while a latch or unlatch done step is on screen.
+  const [holding, setHolding] = useState(false);
+  const { account, error, loading, refresh } = useAccount(wallet.address, holding);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
   const onPreview = useCallback((preview: LatchPreview | null, lamports: bigint | null) => {
@@ -148,6 +169,7 @@ function Screen() {
 
   // Phoenix state can trail confirmation slightly, so read the account again a few seconds later too.
   const afterSend = useCallback(() => {
+    setHolding(false);
     refresh();
     setTimeout(refresh, SETTLE_READ_DELAY_MS);
   }, [refresh]);
@@ -171,7 +193,13 @@ function Screen() {
         </main>
       ) : latched && price ? (
         <>
-          <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} onUnlatched={afterSend} />
+          <LatchedView
+            summary={latched}
+            pricesUsd={prices}
+            priceMicroUsd={price}
+            onUnlatched={afterSend}
+            onHoldChange={setHolding}
+          />
           <div className="px-5 pb-10 lg:px-14 lg:pb-11">
             <div className="border-t border-line pt-10 lg:pt-14">
               <EventShield latched />
@@ -199,6 +227,7 @@ function Screen() {
               slippageBps={market?.slippageBps ?? null}
               onPreview={onPreview}
               onLatched={afterSend}
+              onHoldChange={setHolding}
             />
           </div>
           <div className="lg:col-start-1 lg:row-start-2">

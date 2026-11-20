@@ -28,11 +28,13 @@ export function LatchedView({
   pricesUsd,
   priceMicroUsd,
   onUnlatched,
+  onHoldChange,
 }: {
   summary: Latched;
   pricesUsd: number[];
   priceMicroUsd: string;
   onUnlatched: () => void;
+  onHoldChange?: (holding: boolean) => void;
 }) {
   const wallet = useWallet();
   const send = useSend(LATER);
@@ -54,6 +56,12 @@ export function LatchedView({
       const built = await api.unlatchTransaction(authority);
       if (built.step === "sign") return { transaction: built.transaction };
       if (built.step === "settle") return { reason: "A fee from earlier is still settling. Try again in a moment." };
+      if (built.step === "login-needed") {
+        return {
+          reason:
+            "Phoenix asked for a sign-in to finish this, which Latch does not support yet. Your SOL stays safe in your Phoenix account.",
+        };
+      }
       return { reason: "There is nothing to unlatch." };
     });
   };
@@ -69,6 +77,12 @@ export function LatchedView({
   const costing = BigInt(summary.fundingPerDayMicroUsd) < 0n;
   const step = send.state.status === "done" ? "done" : reviewing ? "review" : "position";
   const unlatchButton = useReturnFocus<HTMLButtonElement>(step === "review");
+  // While the done step is up, the page holds its background account refresh so this screen stays.
+  const showingDone = step === "done";
+  useEffect(() => {
+    onHoldChange?.(showingDone);
+  }, [showingDone, onHoldChange]);
+  useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
   const openReview = () => {
     send.reset();
     setReviewing(true);

@@ -43,12 +43,14 @@ export function LatchCard({
   slippageBps,
   onPreview,
   onLatched,
+  onHoldChange,
 }: {
   walletLamports: bigint | null;
   priceMicroUsd: string | null;
   slippageBps: string | null;
   onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
   onLatched: () => void;
+  onHoldChange?: (holding: boolean) => void;
 }) {
   const wallet = useWallet();
   const send = useSend(LATER);
@@ -248,6 +250,12 @@ export function LatchCard({
   const reviewing = reviewKey !== null && reviewKey === key;
   const step = send.state.status === "done" ? "done" : reviewing && quote && !needsSetup ? "review" : "amount";
   const actionButton = useReturnFocus<HTMLButtonElement>(step === "review");
+  // While the done step is up, the page holds its background account refresh so this screen stays.
+  const showingDone = step === "done";
+  useEffect(() => {
+    onHoldChange?.(showingDone);
+  }, [showingDone, onHoldChange]);
+  useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
