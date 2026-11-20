@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -36,11 +36,14 @@ export function LatchCard({
   // Bumped after setup so the quote reloads and stops asking for setup. Phoenix can trail the
   // confirmed transaction slightly, so it reloads once more a few seconds later.
   const [quoteRound, setQuoteRound] = useState(0);
+  const setupReread = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const afterSetup = useCallback(() => {
     setQuoteRound((n) => n + 1);
-    setTimeout(() => setQuoteRound((n) => n + 1), SETUP_READ_DELAY_MS);
+    clearTimeout(setupReread.current);
+    setupReread.current = setTimeout(() => setQuoteRound((n) => n + 1), SETUP_READ_DELAY_MS);
     onLatched();
   }, [onLatched]);
+  useEffect(() => () => clearTimeout(setupReread.current), []);
   const setup = useSend(afterSetup);
   const setupDone = setup.state.status === "done";
   const resetSetup = setup.reset;
