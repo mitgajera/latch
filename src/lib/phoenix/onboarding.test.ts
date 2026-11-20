@@ -21,7 +21,10 @@ import {
 } from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { LatchPhoenixContext } from "./client";
+import { createHash } from "node:crypto";
 import {
+  MAX_SETUP_INSTRUCTIONS,
+  SETUP_INSTRUCTIONS,
   assertOnboardingInstructions,
   assertSignedOnboarding,
   planOnboarding,
@@ -29,15 +32,20 @@ import {
   type ApiInstruction,
 } from "./onboarding";
 
+const phoenixId = (name: string) => Array.from(createHash("sha256").update(`global:${name}`).digest().subarray(0, 8));
+
 const PROGRAM = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 const WALLET = "92SNriFKWWvsrTutgrkXpz6SXxYJpQdJqGGH5KZ3RCYL";
 const SYSTEM = "11111111111111111111111111111111";
 const ONBOARDER = "Vote111111111111111111111111111111111111111";
 const STRANGER = "Stake11111111111111111111111111111111111111";
 
+// register_trader: id, max positions 128 (u32), preference bits 0 (u32), pda index 0, subaccount 0.
+const REGISTER_DATA = [75, 243, 224, 167, 1, 5, 51, 32, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
 const sample: ApiInstruction = {
   programId: PROGRAM,
-  data: [75, 243, 224, 167, 1, 5, 51, 32, 128, 0],
+  data: REGISTER_DATA,
   keys: [
     { pubkey: PROGRAM, isSigner: false, isWritable: false },
     { pubkey: WALLET, isSigner: true, isWritable: true },
@@ -70,6 +78,31 @@ describe("assertOnboardingInstructions", () => {
     const extra: ApiInstruction = { ...sample, keys: [...sample.keys, { pubkey: STRANGER, isSigner: true, isWritable: false }] };
     expect(() => assertOnboardingInstructions([extra], program, trader, WALLET, signers)).toThrow(/unexpected signer/);
   });
+
+  it("rejects Phoenix instructions that are not account setup, such as a deposit", () => {
+    const deposit: ApiInstruction = { ...sample, data: [...phoenixId("deposit_funds"), 1, 2, 3] };
+    expect(() => assertOnboardingInstructions([deposit], program, trader, WALLET, signers)).toThrow(/not account setup/);
+  });
+
+  it("rejects a setup instruction that does not involve the user's trader account", () => {
+    const elsewhere: ApiInstruction = { ...sample, keys: sample.keys.filter((key) => key.pubkey !== WALLET) };
+    expect(() => assertOnboardingInstructions([elsewhere], program, trader, WALLET, signers)).toThrow(/trader account/);
+  });
+
+  it("rejects an account larger than 128 positions, which would raise the user's rent", () => {
+    const big: ApiInstruction = { ...sample, data: [...REGISTER_DATA.slice(0, 8), 129, 0, 0, 0, ...REGISTER_DATA.slice(12)] };
+    expect(() => assertOnboardingInstructions([big], program, trader, WALLET, signers)).toThrow(/larger account/);
+  });
+
+  it("rejects an empty or oversized set of instructions", () => {
+    expect(() => assertOnboardingInstructions([], program, trader, WALLET, signers)).toThrow(/0 onboarding/);
+    const many = Array.from({ length: MAX_SETUP_INSTRUCTIONS + 1 }, () => sample);
+    expect(() => assertOnboardingInstructions(many, program, trader, WALLET, signers)).toThrow(/onboarding instructions/);
+  });
+
+  it("knows each setup instruction by its real Phoenix id", () => {
+    for (const [name, id] of Object.entries(SETUP_INSTRUCTIONS)) expect(id).toEqual(phoenixId(name));
+  });
 });
 
 describe("planOnboarding", () => {
@@ -89,7 +122,7 @@ describe("planOnboarding", () => {
             buildRegisterIxs: async (request: unknown) => {
               requests.push(request);
               return {
-                instructions: [sample],
+                instructions: [{ ...sample, keys: [...sample.keys, { pubkey: traderPda, isSigner: false, isWritable: true }] }],
                 traderPda,
                 traderOnboarder: ONBOARDER,
                 txFeePayer: WALLET,
@@ -116,6 +149,11 @@ describe("planOnboarding", () => {
   it("refuses a response that names a different fee payer", async () => {
     const { ctx } = await fakeContext({ txFeePayer: STRANGER });
     await expect(planOnboarding(ctx, WALLET as Authority)).rejects.toThrow(/different fee payer/);
+  });
+
+  it("refuses a response asking for a larger account than 128 positions", async () => {
+    const { ctx } = await fakeContext({ maxPositions: 256 });
+    await expect(planOnboarding(ctx, WALLET as Authority)).rejects.toThrow(/larger account/);
   });
 
   it("reports when the account is already set up", async () => {

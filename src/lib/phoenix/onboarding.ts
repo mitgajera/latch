@@ -46,9 +46,36 @@ export function toKitInstruction(ix: ApiInstruction): Instruction {
   };
 }
 
-// The user's wallet signs these, so only Phoenix-program instructions for the expected trader
-// account are accepted, and no instruction may need a signer other than the user and Phoenix's
-// onboarder (which co-signs when Phoenix submits the transaction).
+// Phoenix instruction ids are the first 8 bytes of sha256("global:<name>"). Only account setup
+// instructions are allowed in onboarding; none of them can move funds.
+export const SETUP_INSTRUCTIONS: Record<string, readonly number[]> = {
+  register_trader: [75, 243, 224, 167, 1, 5, 51, 32],
+  set_trader_capabilities: [62, 229, 116, 154, 147, 69, 49, 46],
+  set_trader_capabilities_delegated: [207, 170, 17, 21, 53, 35, 88, 151],
+  update_trader_preference_bits: [3, 249, 117, 158, 237, 31, 90, 153],
+  onboard_trader: [179, 241, 173, 225, 143, 230, 2, 142],
+  onboard_trader_delegated: [255, 230, 93, 95, 134, 32, 49, 103],
+};
+export const MAX_SETUP_INSTRUCTIONS = 6;
+// Account size, and with it the rent the user pays, grows with max positions.
+export const MAX_SETUP_POSITIONS = 128;
+
+function setupInstructionName(data: readonly number[]): string | null {
+  for (const [name, id] of Object.entries(SETUP_INSTRUCTIONS)) {
+    if (id.every((byte, i) => data[i] === byte)) return name;
+  }
+  return null;
+}
+
+// register_trader data: id (8 bytes), then max positions as a little-endian u32.
+function registeredMaxPositions(data: readonly number[]): number {
+  if (data.length < 12) throw new Error("register_trader data is too short");
+  return (data[8] | (data[9] << 8) | (data[10] << 16) | (data[11] << 24)) >>> 0;
+}
+
+// The user's wallet signs these, so only known Phoenix account-setup instructions that involve the
+// user's own trader account are accepted, and no instruction may need a signer other than the user
+// and Phoenix's onboarder (which co-signs when Phoenix submits the transaction).
 export function assertOnboardingInstructions(
   instructions: ApiInstruction[],
   phoenixProgram: Address,
@@ -59,9 +86,20 @@ export function assertOnboardingInstructions(
   if (apiTrader !== expectedTrader) {
     throw new Error("Phoenix returned an unexpected trader account");
   }
+  if (instructions.length === 0 || instructions.length > MAX_SETUP_INSTRUCTIONS) {
+    throw new Error(`Phoenix returned ${instructions.length} onboarding instructions`);
+  }
   for (const ix of instructions) {
     if (ix.programId !== phoenixProgram) {
       throw new Error(`onboarding instruction targets an unexpected program: ${ix.programId}`);
+    }
+    const name = setupInstructionName(ix.data);
+    if (!name) throw new Error("onboarding contains an instruction that is not account setup");
+    if (!ix.keys.some((key) => key.pubkey === expectedTrader)) {
+      throw new Error(`onboarding ${name} does not involve the user's trader account`);
+    }
+    if (name === "register_trader" && registeredMaxPositions(ix.data) > MAX_SETUP_POSITIONS) {
+      throw new Error("onboarding registers a larger account than expected");
     }
     const stranger = ix.keys.find((key) => key.isSigner && !allowedSigners.includes(key.pubkey));
     if (stranger) throw new Error(`onboarding instruction needs an unexpected signer: ${stranger.pubkey}`);
@@ -83,6 +121,9 @@ export async function planOnboarding(ctx: LatchPhoenixContext, authority: Author
   ]);
   if (response.txFeePayer !== authority) {
     throw new Error("Phoenix returned an onboarding transaction for a different fee payer");
+  }
+  if (response.maxPositions > MAX_SETUP_POSITIONS) {
+    throw new Error("Phoenix returned a larger account than expected");
   }
   assertOnboardingInstructions(response.instructions, phoenixProgram, expectedTrader, response.traderPda, [
     authority,
