@@ -99,6 +99,8 @@ export function LatchCard({
     if (next === unit || (next === "usd" && !price)) return;
     setUnit(next);
     if (!valid || !lamports) {
+      // Text that was not an amount in one unit should not quietly become one in the other.
+      setAmount("");
       setCarried(null);
       return;
     }
