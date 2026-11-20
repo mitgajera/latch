@@ -165,16 +165,30 @@ describe("planOnboarding", () => {
 
 describe("assertSignedOnboarding", () => {
   async function signedSetup(
-    options: { payer?: KeyPairSigner; programId?: string; sign?: boolean; walletAdds?: number[][] } = {},
+    options: {
+      payer?: KeyPairSigner;
+      programId?: string;
+      sign?: boolean;
+      walletAdds?: number[][];
+      data?: number[];
+      otherTrader?: boolean;
+    } = {},
   ) {
     const user = await generateKeyPairSigner();
     const payer = options.payer ?? user;
+    const trader = await getPhoenixTraderSubaccountAddress({
+      authority: (options.otherTrader ? STRANGER : user.address) as Authority,
+      traderPdaIndex: 0,
+      subaccountIndex: 0,
+      phoenixProgramAddress: address(PROGRAM) as PhoenixProgramAddress,
+    });
     const instruction = toKitInstruction({
       programId: options.programId ?? PROGRAM,
-      data: [1, 2, 3],
+      data: options.data ?? REGISTER_DATA,
       keys: [
         { pubkey: user.address, isSigner: true, isWritable: true },
         { pubkey: ONBOARDER, isSigner: true, isWritable: false },
+        { pubkey: trader, isSigner: false, isWritable: true },
       ],
     });
     const compiled = compileTransaction(
@@ -213,7 +227,17 @@ describe("assertSignedOnboarding", () => {
 
   it("refuses an instruction for another program", async () => {
     const { user, base64 } = await signedSetup({ programId: SYSTEM });
-    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/wallet changed/);
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/was changed/);
+  });
+
+  it("refuses a signed Phoenix instruction that is not account setup, such as a deposit", async () => {
+    const { user, base64 } = await signedSetup({ data: [...phoenixId("deposit_funds"), 0, 0, 0, 0] });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/was changed/);
+  });
+
+  it("refuses a signed setup for someone else's trader account", async () => {
+    const { user, base64 } = await signedSetup({ otherTrader: true });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/was changed/);
   });
 
   it("accepts a priority fee a wallet adds, within the caps", async () => {
@@ -229,7 +253,7 @@ describe("assertSignedOnboarding", () => {
     const heap = [1, 0, 0, 1, 0]; // RequestHeapFrame
     for (const add of [pricey, heap]) {
       const { user, base64 } = await signedSetup({ walletAdds: [add] });
-      await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/wallet changed/);
+      await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/was changed/);
     }
   });
 

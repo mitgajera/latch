@@ -1,4 +1,4 @@
-import { getPhoenixTraderSubaccountAddress, type Authority } from "@ellipsis-labs/rise";
+import { getPhoenixTraderSubaccountAddress, type Authority, type PhoenixProgramAddress } from "@ellipsis-labs/rise";
 import {
   AccountRole,
   address,
@@ -69,9 +69,22 @@ function setupInstructionName(data: readonly number[]): string | null {
 }
 
 // register_trader data: id (8 bytes), then max positions as a little-endian u32.
-function registeredMaxPositions(data: readonly number[]): number {
-  if (data.length < 12) throw new Error("register_trader data is too short");
+function registeredMaxPositions(data: ArrayLike<number>): number | null {
+  if (data.length < 12) return null;
   return (data[8] | (data[9] << 8) | (data[10] << 16) | (data[11] << 24)) >>> 0;
+}
+
+// Why a Phoenix instruction is not acceptable as onboarding, or null when it is: it must be a known
+// account-setup instruction, involve the user's own trader account, and not register an oversized account.
+function setupProblem(data: ArrayLike<number>, accounts: readonly string[], expectedTrader: string): string | null {
+  const name = setupInstructionName(Array.from(data));
+  if (!name) return "an instruction that is not account setup";
+  if (!accounts.includes(expectedTrader)) return `${name} for another trader account`;
+  if (name === "register_trader") {
+    const positions = registeredMaxPositions(data);
+    if (positions === null || positions > MAX_SETUP_POSITIONS) return "a larger account than expected";
+  }
+  return null;
 }
 
 // The user's wallet signs these, so only known Phoenix account-setup instructions that involve the
@@ -94,14 +107,12 @@ export function assertOnboardingInstructions(
     if (ix.programId !== phoenixProgram) {
       throw new Error(`onboarding instruction targets an unexpected program: ${ix.programId}`);
     }
-    const name = setupInstructionName(ix.data);
-    if (!name) throw new Error("onboarding contains an instruction that is not account setup");
-    if (!ix.keys.some((key) => key.pubkey === expectedTrader)) {
-      throw new Error(`onboarding ${name} does not involve the user's trader account`);
-    }
-    if (name === "register_trader" && registeredMaxPositions(ix.data) > MAX_SETUP_POSITIONS) {
-      throw new Error("onboarding registers a larger account than expected");
-    }
+    const problem = setupProblem(
+      ix.data,
+      ix.keys.map((key) => key.pubkey),
+      expectedTrader,
+    );
+    if (problem) throw new Error(`onboarding contains ${problem}`);
     const stranger = ix.keys.find((key) => key.isSigner && !allowedSigners.includes(key.pubkey));
     if (stranger) throw new Error(`onboarding instruction needs an unexpected signer: ${stranger.pubkey}`);
   }
@@ -152,8 +163,9 @@ function isAllowedComputeBudget(data: ReadonlyUint8Array | undefined): boolean {
   return false;
 }
 
-// Before relaying a signed onboarding transaction to Phoenix, check it is what we built: it decodes,
-// the user pays, every instruction targets Phoenix, and the user's signature is valid.
+// Before relaying a signed onboarding transaction to Phoenix, check it holds only what onboarding may
+// contain: it decodes, the user pays, every Phoenix instruction passes the same setup rules as the plan,
+// any extra is a capped wallet priority fee, and the user's signature is valid.
 export async function assertSignedOnboarding(
   signedTransactionBase64: string,
   authority: Address,
@@ -176,11 +188,24 @@ export async function assertSignedOnboarding(
   if (message.addressTableLookups?.length) {
     throw new RangeError("The setup transaction contains unexpected account lookups.");
   }
+  const expectedTrader = await getPhoenixTraderSubaccountAddress({
+    authority: authority as Authority,
+    traderPdaIndex: 0,
+    subaccountIndex: 0,
+    phoenixProgramAddress: phoenixProgram as PhoenixProgramAddress,
+  });
+  let setupCount = 0;
   for (const ix of message.instructions) {
     const program = message.staticAccounts[ix.programAddressIndex];
-    if (program === phoenixProgram) continue;
     if (program === COMPUTE_BUDGET_PROGRAM && isAllowedComputeBudget(ix.data)) continue;
-    throw new RangeError("Your wallet changed the setup transaction, so it was not sent. Try again.");
+    const accounts = (ix.accountIndices ?? []).map((i) => message.staticAccounts[i]);
+    if (program !== phoenixProgram || setupProblem(ix.data ?? [], accounts, expectedTrader)) {
+      throw new RangeError("The setup transaction was changed, so it was not sent. Try again.");
+    }
+    setupCount += 1;
+  }
+  if (setupCount === 0 || setupCount > MAX_SETUP_INSTRUCTIONS) {
+    throw new RangeError("The setup transaction was changed, so it was not sent. Try again.");
   }
   const signature = transaction.signatures[authority];
   const key = await getPublicKeyFromAddress(authority);
