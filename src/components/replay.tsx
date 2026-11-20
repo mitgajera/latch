@@ -97,6 +97,10 @@ export function Replay() {
   const market = shown.map(([, p]) => (Number(p) / 1e6) * solAmount);
   const heldValue = result ? Number(result.latchedMicroUsd) / 1e6 : 0;
   const thenLabel = then ? dayFormat.format(then[0]) : "";
+  const hint = result
+    ? null
+    : (dayProblem ??
+      (lamports === null ? "Enter an amount of SOL, like 10 or 2.5." : lamports === 0n ? "Enter an amount above zero." : null));
 
 
   return (
@@ -157,12 +161,13 @@ export function Replay() {
               style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
               className="tabular min-w-0 bg-transparent text-right font-display text-[28px] font-medium tracking-[-0.03em] outline-none"
               aria-invalid={lamports === null}
+              aria-describedby={hint && !dayProblem ? "replay-hint" : undefined}
             />
             <span className="text-base text-muted">SOL</span>
           </span>
         </div>
 
-        <div aria-live="polite">
+        <div>
           {result && then && now ? (
             <>
               <dl className="tabular mt-4 text-sm">
@@ -179,6 +184,8 @@ export function Replay() {
                 className={`mt-2 rounded-[18px] px-[18px] pt-4 pb-3.5 ${
                   result.outcome === "latch" ? "bg-forest text-paper" : result.outcome === "hold" ? "bg-amber text-amber-ink" : "bg-card text-ink"
                 }`}
+                aria-live="polite"
+                aria-atomic="true"
               >
                 {result.outcome === "latch" ? (
                   <>
@@ -199,12 +206,10 @@ export function Replay() {
                 SOL was {usd(then[1])} on {thenLabel} and is {usd(now[1])} now ({result.changeBps < 0n ? "down" : "up"} {percent(result.changeBps)}). Before fees and earnings.
               </p>
             </>
-          ) : dayProblem ? (
-            <p className="mt-4 text-sm text-amber-ink">{dayProblem}</p>
-          ) : points && lamports === null ? (
-            <p className="mt-4 text-sm text-muted">Enter an amount of SOL, like 10 or 2.5.</p>
-          ) : points && !result ? (
-            <p className="mt-4 text-sm text-muted">Enter an amount above zero.</p>
+          ) : hint ? (
+            <p id="replay-hint" role="status" className={`mt-4 text-sm ${dayProblem ? "text-amber-ink" : "text-muted"}`}>
+              {hint}
+            </p>
           ) : null}
         </div>
       </div>
@@ -241,7 +246,9 @@ export function Replay() {
             Not enough price history yet.
           </div>
         ) : (
-          <div className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]" aria-label="Loading prices" />
+          <div role="status" className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]">
+            <span className="sr-only">Loading prices</span>
+          </div>
         )}
       </div>
     </section>
