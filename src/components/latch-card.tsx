@@ -136,6 +136,9 @@ export function LatchCard({
   const setUp = () => {
     const authority = wallet.address;
     if (!authority) return;
+    // Clear a stale latch message (such as "needs a one-time Phoenix setup first") so setup's own
+    // result is the one on screen.
+    send.reset();
     void setup.run(async () => {
       const built = await api.onboardTransaction(authority);
       if (built.step === "ready") {
