@@ -41,6 +41,43 @@ export function solToLamports(input: string): bigint | null {
   return BigInt(whole || "0") * LAMPORTS + BigInt(fraction.padEnd(9, "0"));
 }
 
+// Dollars as a user types them: optional "$", whole dollars with or without correct thousands
+// commas, and at most two decimals (cents). Anything else is null.
+export function usdToMicro(input: string): bigint | null {
+  const match = /^\$?(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d{0,2}))?$/.exec(input.trim());
+  if (!match) return null;
+  const [, grouped, fraction = ""] = match;
+  const whole = grouped.replaceAll(",", "");
+  if (!whole && !fraction) return null;
+  if (whole.length > 12) return null;
+  return BigInt(whole || "0") * MICRO + BigInt(fraction.padEnd(6, "0"));
+}
+
+// Plain editable dollars, cents rounded down: "500" or "500.25". No "$" and no commas.
+export function microToUsdInput(microUsd: bigint): string {
+  const cents = microUsd > 0n ? microUsd / 10_000n : 0n;
+  const fraction = cents % 100n;
+  return fraction === 0n ? `${cents / 100n}` : `${cents / 100n}.${fraction.toString().padStart(2, "0")}`;
+}
+
+// Plain editable SOL at full precision without trailing zeros: "6.7234".
+export function lamportsToSolInput(lamports: bigint): string {
+  const value = lamports > 0n ? lamports : 0n;
+  const fraction = (value % LAMPORTS).toString().padStart(9, "0").replace(/0+$/, "");
+  return fraction ? `${value / LAMPORTS}.${fraction}` : `${value / LAMPORTS}`;
+}
+
+// SOL bought by a dollar amount at a price, rounded down. Null without a usable price.
+export function usdToLamports(usdMicro: bigint, priceMicroUsd: bigint): bigint | null {
+  if (priceMicroUsd <= 0n) return null;
+  return (usdMicro * LAMPORTS) / priceMicroUsd;
+}
+
+// Dollar value of SOL at a price, rounded down.
+export function lamportsToUsd(lamports: bigint, priceMicroUsd: bigint): bigint {
+  return (lamports * priceMicroUsd) / LAMPORTS;
+}
+
 export function abs(value: bigint | string): bigint {
   const n = BigInt(value);
   return n < 0n ? -n : n;
