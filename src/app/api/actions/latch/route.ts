@@ -2,7 +2,7 @@ import type { Authority } from "@ellipsis-labs/rise";
 import { appOrigin, solLabel } from "@/lib/share";
 import { solToLamports, usd } from "@/lib/client/format";
 import { actionError, actionJson, handleActionError } from "@/server/actions";
-import { actionsByIp } from "@/server/action-limits";
+import { actionsByIp, actionsByWallet } from "@/server/action-limits";
 import { UserError, readBody, requireAddress, requireLamports } from "@/server/http";
 import { latchTransaction } from "@/server/latch-service";
 import { clientIp, enforce } from "@/server/rate-limit";
@@ -60,6 +60,7 @@ export async function POST(request: Request) {
     const lamports = requireSolAmount(new URL(request.url).searchParams.get("amount"));
     const body = await readBody(request);
     const authority = requireAddress(body.account, "account") as Authority;
+    enforce(actionsByWallet, `wallet:${authority}`);
 
     const built = await latchTransaction(authority, lamports);
     if (built.step === "onboard") {

@@ -1,14 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "@/server/http";
+import { RateLimiter } from "@/server/rate-limit";
 
 const latchTransaction = vi.hoisted(() => vi.fn());
 vi.mock("@/server/latch-service", () => ({ latchTransaction }));
+
+// Fresh limiters for every test, with the production limits.
+const limits = vi.hoisted(() => ({ ip: null as unknown, wallet: null as unknown }));
+vi.mock("@/server/action-limits", async (original) => {
+  const real = await original<typeof import("@/server/action-limits")>();
+  return {
+    get actionsByIp() {
+      return limits.ip ?? real.actionsByIp;
+    },
+    get actionsByWallet() {
+      return limits.wallet ?? real.actionsByWallet;
+    },
+  };
+});
 
 const { GET, OPTIONS, POST } = await import("./route");
 const actionsJson = await import("../../../actions.json/route");
 
 const ACCOUNT = "7LprvF5Rn78Cdb9WsyfyGg9K6Vq3Q9366YJoip1iajVX";
 let ip = 0;
+const WALLETS = [
+  ACCOUNT,
+  "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T",
+  "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+];
 
 function post(query: string, body: unknown = { account: ACCOUNT }, headers: Record<string, string> = {}) {
   ip += 1; // a fresh client per request so the rate limit does not interfere
@@ -31,6 +51,8 @@ function expectActionHeaders(response: Response) {
 }
 
 beforeEach(() => {
+  limits.ip = new RateLimiter(120, 60_000);
+  limits.wallet = new RateLimiter(10, 60_000);
   latchTransaction.mockReset();
   vi.unstubAllEnvs();
 });
@@ -144,20 +166,29 @@ describe("POST /api/actions/latch", () => {
     expect(latchTransaction).not.toHaveBeenCalled();
   });
 
-  it("rate limits one client", async () => {
+  it("rate limits one wallet even across many IPs", async () => {
     latchTransaction.mockResolvedValue({ step: "onboard" });
-    const request = () =>
+    const statuses = [];
+    for (let i = 0; i < 11; i += 1) statuses.push((await post("?amount=1")).status);
+    expect(statuses.slice(0, 10).every((s) => s === 422)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+
+  it("rate limits one IP across wallets", async () => {
+    latchTransaction.mockResolvedValue({ step: "onboard" });
+    const request = (account: string) =>
       POST(
         new Request("http://localhost:3003/api/actions/latch?amount=1", {
           method: "POST",
           headers: { "x-real-ip": "192.168.9.9" },
-          body: JSON.stringify({ account: ACCOUNT }),
+          body: JSON.stringify({ account }),
         }),
       );
+    // A small IP limit keeps the test short; production allows 120 a minute.
+    limits.ip = new RateLimiter(3, 60_000);
     const statuses = [];
-    for (let i = 0; i < 31; i += 1) statuses.push((await request()).status);
-    expect(statuses.slice(0, 30).every((s) => s === 422)).toBe(true);
-    expect(statuses[30]).toBe(429);
+    for (const account of [...WALLETS, ACCOUNT]) statuses.push((await request(account)).status);
+    expect(statuses).toEqual([422, 422, 422, 429]);
   });
 });
 
