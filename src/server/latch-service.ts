@@ -97,7 +97,8 @@ async function loadHistory(range: HistoryRange): Promise<[number, bigint][]> {
   const { ctx } = await session();
   const { timeframe, limit } = HISTORY_RANGES[range];
   const points = toPricePoints(await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe, limit }));
-  if (points.length > 0) cachedHistory.set(range, { points, at: Date.now() });
+  // An empty answer is cached too, so a quiet market does not send every request to Phoenix.
+  cachedHistory.set(range, { points, at: Date.now() });
   return points;
 }
 
