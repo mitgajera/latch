@@ -11,6 +11,7 @@ export interface ApiInstruction {
 export interface OnboardingPlan {
   needed: boolean;
   traderAccount: string;
+  onboarder: string;
   instructions: Instruction[];
 }
 
@@ -33,13 +34,15 @@ export function toKitInstruction(ix: ApiInstruction): Instruction {
   };
 }
 
-// Our fee payer signs these, so only Phoenix-program instructions for the
-// expected trader account are accepted from the API.
+// The user's wallet signs these, so only Phoenix-program instructions for the expected trader
+// account are accepted, and no instruction may need a signer other than the user and Phoenix's
+// onboarder (which co-signs when Phoenix submits the transaction).
 export function assertOnboardingInstructions(
   instructions: ApiInstruction[],
   phoenixProgram: Address,
   expectedTrader: Address,
   apiTrader: string,
+  allowedSigners: readonly string[],
 ): void {
   if (apiTrader !== expectedTrader) {
     throw new Error("Phoenix returned an unexpected trader account");
@@ -48,19 +51,17 @@ export function assertOnboardingInstructions(
     if (ix.programId !== phoenixProgram) {
       throw new Error(`onboarding instruction targets an unexpected program: ${ix.programId}`);
     }
+    const stranger = ix.keys.find((key) => key.isSigner && !allowedSigners.includes(key.pubkey));
+    if (stranger) throw new Error(`onboarding instruction needs an unexpected signer: ${stranger.pubkey}`);
   }
 }
 
-// Phoenix's builder onboarding route: the user's wallet does not sign; our fee
-// payer signs and Phoenix's onboarder co-signs when the transaction is submitted.
-export async function planOnboarding(
-  ctx: LatchPhoenixContext,
-  authority: Authority,
-  feePayer: Authority,
-): Promise<OnboardingPlan> {
+// Phoenix's onboarding route with the user's own wallet as fee payer: the user signs first, then
+// Phoenix's onboarder co-signs and broadcasts when the transaction is submitted back to Phoenix.
+export async function planOnboarding(ctx: LatchPhoenixContext, authority: Authority): Promise<OnboardingPlan> {
   const phoenixProgram = ctx.instructions.addresses.phoenixProgramAddress;
   const [response, expectedTrader] = await Promise.all([
-    ctx.phoenix.api.exchange().buildRegisterIxs({ traderAuthority: authority, txFeePayer: feePayer }),
+    ctx.phoenix.api.exchange().buildRegisterIxs({ traderAuthority: authority, txFeePayer: authority }),
     getPhoenixTraderSubaccountAddress({
       authority,
       traderPdaIndex: 0,
@@ -68,10 +69,17 @@ export async function planOnboarding(
       phoenixProgramAddress: phoenixProgram,
     }),
   ]);
-  assertOnboardingInstructions(response.instructions, phoenixProgram, expectedTrader, response.traderPda);
+  if (response.txFeePayer !== authority) {
+    throw new Error("Phoenix returned an onboarding transaction for a different fee payer");
+  }
+  assertOnboardingInstructions(response.instructions, phoenixProgram, expectedTrader, response.traderPda, [
+    authority,
+    response.traderOnboarder,
+  ]);
   return {
     needed: response.includeRegisterTrader,
     traderAccount: response.traderPda,
+    onboarder: response.traderOnboarder,
     instructions: response.instructions.map(toKitInstruction),
   };
 }
@@ -79,13 +87,12 @@ export async function planOnboarding(
 export async function submitOnboarding(
   ctx: LatchPhoenixContext,
   authority: Authority,
-  feePayer: Authority,
   signedTransactionBase64: string,
 ): Promise<string> {
   const response = await ctx.phoenix.api.exchange().sendRegisterIxs({
     transaction: signedTransactionBase64,
     traderAuthority: authority,
-    txFeePayer: feePayer,
+    txFeePayer: authority,
   });
   return response.signature;
 }

@@ -1,10 +1,19 @@
+import {
+  getPhoenixTraderSubaccountAddress,
+  type Authority,
+  type BuildRegisterIxsResponse,
+  type PhoenixProgramAddress,
+} from "@ellipsis-labs/rise";
 import { AccountRole, address } from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { assertOnboardingInstructions, toKitInstruction, type ApiInstruction } from "./onboarding";
+import type { LatchPhoenixContext } from "./client";
+import { assertOnboardingInstructions, planOnboarding, toKitInstruction, type ApiInstruction } from "./onboarding";
 
 const PROGRAM = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 const WALLET = "92SNriFKWWvsrTutgrkXpz6SXxYJpQdJqGGH5KZ3RCYL";
 const SYSTEM = "11111111111111111111111111111111";
+const ONBOARDER = "Vote111111111111111111111111111111111111111";
+const STRANGER = "Stake11111111111111111111111111111111111111";
 
 const sample: ApiInstruction = {
   programId: PROGRAM,
@@ -20,18 +29,78 @@ const sample: ApiInstruction = {
 describe("assertOnboardingInstructions", () => {
   const program = address(PROGRAM);
   const trader = address(WALLET);
+  const signers = [WALLET, ONBOARDER];
 
   it("accepts Phoenix-only instructions for the expected trader", () => {
-    expect(() => assertOnboardingInstructions([sample], program, trader, WALLET)).not.toThrow();
+    expect(() => assertOnboardingInstructions([sample], program, trader, WALLET, signers)).not.toThrow();
   });
 
   it("rejects an instruction for any other program, such as a System transfer", () => {
     const transfer: ApiInstruction = { ...sample, programId: SYSTEM };
-    expect(() => assertOnboardingInstructions([sample, transfer], program, trader, WALLET)).toThrow(/unexpected program/);
+    expect(() => assertOnboardingInstructions([sample, transfer], program, trader, WALLET, signers)).toThrow(
+      /unexpected program/,
+    );
   });
 
   it("rejects a trader account that differs from the locally derived one", () => {
-    expect(() => assertOnboardingInstructions([sample], program, trader, SYSTEM)).toThrow(/unexpected trader/);
+    expect(() => assertOnboardingInstructions([sample], program, trader, SYSTEM, signers)).toThrow(/unexpected trader/);
+  });
+
+  it("rejects an instruction that needs a signer other than the user and Phoenix's onboarder", () => {
+    const extra: ApiInstruction = { ...sample, keys: [...sample.keys, { pubkey: STRANGER, isSigner: true, isWritable: false }] };
+    expect(() => assertOnboardingInstructions([extra], program, trader, WALLET, signers)).toThrow(/unexpected signer/);
+  });
+});
+
+describe("planOnboarding", () => {
+  async function fakeContext(response: Partial<BuildRegisterIxsResponse>) {
+    const traderPda = await getPhoenixTraderSubaccountAddress({
+      authority: WALLET as Authority,
+      traderPdaIndex: 0,
+      subaccountIndex: 0,
+      phoenixProgramAddress: address(PROGRAM) as PhoenixProgramAddress,
+    });
+    const requests: unknown[] = [];
+    const ctx = {
+      instructions: { addresses: { phoenixProgramAddress: address(PROGRAM) } },
+      phoenix: {
+        api: {
+          exchange: () => ({
+            buildRegisterIxs: async (request: unknown) => {
+              requests.push(request);
+              return {
+                instructions: [sample],
+                traderPda,
+                traderOnboarder: ONBOARDER,
+                txFeePayer: WALLET,
+                maxPositions: 128,
+                includeRegisterTrader: true,
+                ...response,
+              };
+            },
+          }),
+        },
+      },
+    } as unknown as LatchPhoenixContext;
+    return { ctx, requests, traderPda };
+  }
+
+  it("asks Phoenix for a transaction paid by the user's own wallet", async () => {
+    const { ctx, requests, traderPda } = await fakeContext({});
+    const plan = await planOnboarding(ctx, WALLET as Authority);
+    expect(requests).toEqual([{ traderAuthority: WALLET, txFeePayer: WALLET }]);
+    expect(plan).toMatchObject({ needed: true, traderAccount: traderPda, onboarder: ONBOARDER });
+    expect(plan.instructions).toHaveLength(1);
+  });
+
+  it("refuses a response that names a different fee payer", async () => {
+    const { ctx } = await fakeContext({ txFeePayer: STRANGER });
+    await expect(planOnboarding(ctx, WALLET as Authority)).rejects.toThrow(/different fee payer/);
+  });
+
+  it("reports when the account is already set up", async () => {
+    const { ctx } = await fakeContext({ includeRegisterTrader: false });
+    await expect(planOnboarding(ctx, WALLET as Authority)).resolves.toMatchObject({ needed: false });
   });
 });
 
