@@ -22,6 +22,12 @@ const DAY_MS = 86_400_000;
 const HISTORY_REFRESH_MS = 60_000;
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const dayYearFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+// "Oct 21", with the year added when it is not the year of the latest price.
+function formatDay(ms: number, latestMs: number): string {
+  return new Date(ms).getFullYear() === new Date(latestMs).getFullYear() ? dayFormat.format(ms) : dayYearFormat.format(ms);
+}
 
 function axis(value: number): string {
   return `$${Math.round(value).toLocaleString("en-US")}`;
@@ -74,6 +80,7 @@ export function Replay() {
   const { points, failed, retry } = usePriceHistory(range);
 
   const lamports = solToLamports(amount);
+  const latestMs = points?.length ? points[points.length - 1][0] : 0;
   const firstDay = points?.length ? localDay(points[0][0]) : undefined;
   // The latest day to pick is yesterday, so the chart always has some time after the latch.
   const lastDay = points?.length ? localDay(points[points.length - 1][0] - DAY_MS) : undefined;
@@ -85,7 +92,7 @@ export function Replay() {
   const dayInRange = dayStart !== null && firstStart !== null && lastStart !== null && dayStart >= firstStart && dayStart <= lastStart;
   const dayProblem =
     choice === "date" && points?.length && !dayInRange
-      ? `Pick a day between ${dayFormat.format(points[0][0])} and ${dayFormat.format(lastStart ?? points[points.length - 1][0] - DAY_MS)}.`
+      ? `Pick a day between ${formatDay(points[0][0], latestMs)} and ${formatDay(lastStart ?? latestMs - DAY_MS, latestMs)}.`
       : null;
   const latchAt = points?.length && !dayProblem ? (choice === "date" && dayStart !== null ? pointIndexAt(points, dayStart) : 0) : -1;
 
@@ -98,7 +105,7 @@ export function Replay() {
   const solAmount = lamports ? Number(lamports) / 1e9 : 0;
   const market = shown.map(([, p]) => (Number(p) / 1e6) * solAmount);
   const heldValue = result ? Number(result.latchedMicroUsd) / 1e6 : 0;
-  const thenLabel = then ? dayFormat.format(then[0]) : "";
+  const thenLabel = then ? formatDay(then[0], latestMs) : "";
   const hint = result
     ? null
     : (dayProblem ??
