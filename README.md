@@ -189,7 +189,7 @@ API routes:
 - **Phoenix caps.** Phoenix limits SOL collateral per trader and across the exchange; today that is 1,000 SOL per user and 50,000 SOL exchange-wide. Latch reads the live limits from Phoenix and deposits no more than the room left.
 - **Wallet buffer.** Latch keeps about 0.0004 SOL in your wallet for network fees and rent.
 - **Region.** Phoenix's terms exclude the US, Canada and the UK. Visitors from those countries see a notice in the app, and the Blink refuses them. The country comes from the host's geo header (Vercel or Cloudflare); other hosts report no country.
-- **Rate limits** on setup and Blink requests per IP and per wallet, and on share card and activity requests per IP.
+- **Rate limits** per IP on setup, Blink, share card and activity requests, and per wallet on setup submission and Blink transactions.
 
 Risks in plain words:
 
