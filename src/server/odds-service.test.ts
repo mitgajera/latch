@@ -69,6 +69,27 @@ describe("marketOdds", () => {
     for (const [url] of fetch.mock.calls) expect(url).toMatch(/^https:\/\/api\.elections\.kalshi\.com\/trade-api\/v2\//);
   });
 
+  it("tries the next SOL event when one fails to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/events")) {
+          return answer({
+            events: [
+              { event_ticker: "KXSOLD-26NOV2013", strike_date: "2026-11-20T18:00:00Z" },
+              { event_ticker: "KXSOLD-26NOV2017", strike_date: "2026-11-20T22:00:00Z" },
+            ],
+          });
+        }
+        if (url.includes("KXSOLD-26NOV2013")) return answer({ error: "busy" }, 503);
+        return kalshiStub(url);
+      }),
+    );
+    const { marketOdds } = await freshService();
+    const odds = await marketOdds();
+    expect(odds.available && odds.sol?.ticker).toBe("KXSOLD-26NOV2017-T72.9999");
+  });
+
   it("serves a cached answer within a minute", async () => {
     const fetch = vi.fn(async (url: string) => kalshiStub(url));
     vi.stubGlobal("fetch", fetch);

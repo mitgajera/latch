@@ -59,11 +59,17 @@ async function solOdds(now: number): Promise<SolOdds | null> {
     kalshi("/events", { series_ticker: SOL_SERIES, status: "open", limit: "50" }),
     currentPrice(),
   ]);
+  let failure: unknown = null;
   for (const ticker of solEventTickers(events, now).slice(0, SOL_EVENT_TRIES)) {
-    const markets = await kalshi("/markets", { event_ticker: ticker, limit: "1000" });
-    const odds = pickSolMarket(markets, price, now);
-    if (odds) return odds;
+    try {
+      const odds = pickSolMarket(await kalshi("/markets", { event_ticker: ticker, limit: "1000" }), price, now);
+      if (odds) return odds;
+    } catch (error) {
+      // One event failing to load should not hide the next one.
+      failure = error;
+    }
   }
+  if (failure) throw failure;
   return null;
 }
 
