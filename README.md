@@ -10,7 +10,7 @@ Latch is for people who hold SOL and want to stop riding its price for a while w
 2. In the same transaction it opens a **1x SOL short of the same size** on Phoenix's SOL perpetual market.
 3. While latched, the short gains what the SOL loses and loses what the SOL gains, so the dollar value holds.
 4. **Funding:** while funding is positive, the short is paid funding every hour, so you earn while latched. When funding turns negative, you pay it instead. The latched screen shows which one is happening and how much per day.
-5. **Unlatch** closes the short and withdraws your SOL back to your wallet in one transaction. If closing leaves a small dollar debt (fees, or funding paid), Phoenix keeps a small SOL reserve until that debt is settled; you then bring the reserve back with one more tap.
+5. **Unlatch** closes the short and withdraws your SOL back to your wallet in one transaction. If closing leaves a small dollar debt (fees, or funding paid), Phoenix keeps a small SOL reserve until that debt is settled. Latch cannot settle that debt for you yet. Once it is cleared, you bring the reserve back with one more tap.
 
 ```mermaid
 flowchart LR
