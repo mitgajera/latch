@@ -26,7 +26,8 @@ export interface ActivityPage {
   nextBefore: string | null;
 }
 
-const cache = new Map<string, { page: ActivityPage; at: number }>();
+// Holds the pending load too, so simultaneous requests for one page share a single set of RPC calls.
+const cache = new Map<string, { page: Promise<ActivityPage>; at: number }>();
 
 function isRateLimited(error: unknown): boolean {
   const context = (error as { context?: { statusCode?: unknown } } | null)?.context;
@@ -72,13 +73,19 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
   );
 
   const entries = await mapLimited(signatures, FETCH_CONCURRENCY, async (info): Promise<ActivityEntry> => {
-    const raw = await withRetry(() =>
-      rpc
-        .getTransaction(info.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" })
-        .send(),
-    );
+    let raw = null;
+    try {
+      raw = await withRetry(() =>
+        rpc
+          .getTransaction(info.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" })
+          .send(),
+      );
+    } catch (error) {
+      // One unreadable transaction should not hide the rest of the page.
+      console.error(error);
+    }
     if (raw) return classifyTransaction(raw as unknown as RawTransaction, phoenixProgramAddress, trader);
-    // Listed but not yet readable: show it plainly rather than drop it.
+    // Listed but not readable right now: show it plainly rather than drop it.
     return {
       signature: info.signature,
       kind: "other",
@@ -95,14 +102,18 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
 }
 
 // Read only: it lists and reads transactions, and never signs or sends one.
-export async function activityPage(authority: Authority, before: Signature | null): Promise<ActivityPage> {
+export function activityPage(authority: Authority, before: Signature | null): Promise<ActivityPage> {
   const key = `${authority}:${before ?? ""}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.page;
 
-  const page = await loadPage(authority, before);
+  const page = loadPage(authority, before);
   cache.delete(key);
   cache.set(key, { page, at: Date.now() });
   if (cache.size > CACHE_MAX_KEYS) cache.delete(cache.keys().next().value as string);
+  // A failed load is not kept, so the next request tries again.
+  page.catch(() => {
+    if (cache.get(key)?.page === page) cache.delete(key);
+  });
   return page;
 }
