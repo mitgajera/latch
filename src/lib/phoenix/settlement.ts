@@ -1,0 +1,418 @@
+import {
+  DISCRIMINANTS,
+  PhoenixAuthError,
+  PhoenixHttpError,
+  SwapDirection,
+  type Authority,
+  type BuildSwapTransactionResponse,
+} from "@ellipsis-labs/rise";
+import {
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
+  createSolanaRpc,
+  createTransactionMessage,
+  fetchAddressesForLookupTables,
+  getBase64EncodedWireTransaction,
+  getBase64Encoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Address,
+  type Instruction,
+} from "@solana/kit";
+import { worstSellPrice } from "@/lib/latch/quote";
+import { BPS, LAMPORTS_PER_SOL, divCeil } from "@/lib/latch/units";
+import type { LatchPhoenixContext } from "./client";
+import { toKitInstruction, type ApiInstruction } from "./onboarding";
+import { buildWithdrawSolInstructions, type LiveAccount } from "./unlatch";
+
+// Settlement sells just enough of the SOL left in the user's Phoenix account to clear the USDC debt the
+// unlatch left behind, then withdraws the rest of the SOL to the wallet, all in one transaction.
+//
+// Phoenix's swap route (/v1/ix/swap) returns a SwapNative instruction: Phoenix withdraws the SOL to the
+// user's wallet, runs venue instructions packed inside its data, deposits the quote that comes out and
+// checks the margin did not worsen. Its minAmountOut is the only price protection, so it is decoded from
+// the instruction bytes and must cover the whole debt.
+
+export type RpcClient = ReturnType<typeof createSolanaRpc>;
+
+// Extra SOL sold beyond the debt at the worst accepted price, so a slightly worse fill still clears it.
+// Whatever is left over stays in the Phoenix account as dollars.
+export const SETTLE_BUFFER_BPS = 50n;
+// Compute added to Phoenix's own estimate for the withdraw that follows the swap.
+export const WITHDRAW_COMPUTE_UNITS = 100_000;
+export const MAX_COMPUTE_UNITS = 1_400_000;
+// Same cap as onboarding: at most 1 lamport per compute unit, about 0.0014 SOL in all.
+export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000_000n;
+// The most the wallet may end up short of "balance before + SOL withdrawn" when the transaction is
+// simulated: network fee, the priority fee above and token account rent fit well inside it.
+export const MAX_WALLET_COST_LAMPORTS = 10_000_000n;
+const MAX_TRANSACTION_BYTES = 1232;
+const MAX_ATA_INSTRUCTIONS = 2;
+
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const SWAP_NATIVE_ID: readonly number[] = Array.from(DISCRIMINANTS.SWAP_NATIVE);
+
+// SwapNative's fixed accounts, before the index arenas and then the venue's accounts.
+const SWAP_PROGRAM = 0;
+const SWAP_GLOBAL_CONFIG = 2;
+const SWAP_PERP_ASSET_MAP = 3;
+const SWAP_GLOBAL_VAULT = 4;
+const SWAP_SIGNER = 8;
+const SWAP_TRADER = 10;
+const SWAP_WITHDRAW_QUEUE = 11;
+const SWAP_FIXED_ACCOUNTS = 12;
+
+export class SettlementLoginRequired extends Error {
+  constructor() {
+    super("Phoenix asked for a signed-in session to build the settlement swap");
+  }
+}
+
+export interface PackedVenueInstruction {
+  programIdIndex: number;
+  data: Uint8Array;
+  accounts: { index: number; isSigner: boolean; isWritable: boolean }[];
+}
+
+export interface SwapNativeData {
+  direction: number;
+  amountIn: bigint;
+  minAmountOut: bigint;
+  venue: PackedVenueInstruction[];
+}
+
+// Layout from the Rise SDK's encodeSwapNative: id (8), direction (u8), amount in (u64), min out (u64),
+// then a u32 count of venue instructions, each: program index (u8), data length (u32), data, account
+// count (u32), one byte per account: index << 2 | signer << 1 | writable.
+export function decodeSwapNative(bytes: ArrayLike<number>): SwapNativeData {
+  const data = Uint8Array.from(Array.from(bytes));
+  const view = new DataView(data.buffer);
+  let at = 0;
+  const need = (n: number) => {
+    if (at + n > data.length) throw new Error("settlement swap data is truncated");
+  };
+  const u8 = () => (need(1), data[at++]);
+  const u32 = () => (need(4), (at += 4), view.getUint32(at - 4, true));
+  const u64 = () => (need(8), (at += 8), view.getBigUint64(at - 8, true));
+
+  need(8);
+  if (!SWAP_NATIVE_ID.every((byte, i) => data[i] === byte)) throw new Error("settlement instruction is not a swap");
+  at = 8;
+  const direction = u8();
+  const amountIn = u64();
+  const minAmountOut = u64();
+  const count = u32();
+  if (count > 64) throw new Error("settlement swap has too many venue instructions");
+  const venue: PackedVenueInstruction[] = [];
+  for (let n = 0; n < count; n += 1) {
+    const programIdIndex = u8();
+    const length = u32();
+    need(length);
+    const ixData = data.slice(at, at + length);
+    at += length;
+    const metas = u32();
+    need(metas);
+    const accounts = Array.from(data.slice(at, at + metas), (state) => ({
+      index: state >> 2,
+      isSigner: (state & 0b10) !== 0,
+      isWritable: (state & 0b01) !== 0,
+    }));
+    at += metas;
+    venue.push({ programIdIndex, data: ixData, accounts });
+  }
+  if (at !== data.length) throw new Error("settlement swap data has trailing bytes");
+  return { direction, amountIn, minAmountOut, venue };
+}
+
+// Lamports to sell so that, even at the worst accepted price, the quote received covers the debt plus
+// a small buffer.
+export function settlementLamports(debtMicroUsd: bigint, priceMicroUsd: bigint, slippageBps: bigint): bigint {
+  if (debtMicroUsd <= 0n) throw new RangeError("there is no debt to settle");
+  if (priceMicroUsd <= 0n) throw new RangeError("price must be positive");
+  const salePrice = worstSellPrice(priceMicroUsd, slippageBps);
+  if (salePrice <= 0n) throw new RangeError("slippage too large");
+  return divCeil(debtMicroUsd * (BPS + SETTLE_BUFFER_BPS) * LAMPORTS_PER_SOL, salePrice * BPS);
+}
+
+export interface SettlementExpectation {
+  authority: string;
+  phoenixProgram: string;
+  traderAccount: string;
+  globalConfig: string;
+  perpAssetMap: string;
+  globalVault: string;
+  withdrawQueue: string;
+  arenas: readonly string[];
+  maxLamportsIn: bigint;
+  debtMicroUsd: bigint;
+}
+
+export interface ValidatedSwap {
+  instructions: Instruction[];
+  amountIn: bigint;
+  minQuoteOut: bigint;
+  computeUnitLimit: number | null;
+  microLamportsPerUnit: bigint | null;
+}
+
+function readComputeBudget(data: readonly number[]): { limit?: number; price?: bigint } {
+  const bytes = Uint8Array.from(data);
+  const view = new DataView(bytes.buffer);
+  if (bytes[0] === 2 && bytes.length === 5) return { limit: view.getUint32(1, true) };
+  if (bytes[0] === 3 && bytes.length === 9) return { price: view.getBigUint64(1, true) };
+  throw new Error("settlement contains an unexpected compute budget instruction");
+}
+
+function assertAssociatedTokenCreate(ix: ApiInstruction, authority: string): void {
+  // Create (no data) or CreateIdempotent ([1]): payer, token account, owner, mint, system, token program.
+  const kind = ix.data.length === 0 ? 0 : ix.data.length === 1 ? ix.data[0] : -1;
+  if (kind !== 0 && kind !== 1) throw new Error("settlement contains an unexpected token account instruction");
+  if (ix.keys[0]?.pubkey !== authority || ix.keys[2]?.pubkey !== authority) {
+    throw new Error("settlement creates a token account that is not the user's");
+  }
+}
+
+function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation): SwapNativeData {
+  const keys = ix.keys.map((key) => key.pubkey);
+  const fixed: [number, string, string][] = [
+    [SWAP_PROGRAM, expected.phoenixProgram, "program"],
+    [SWAP_GLOBAL_CONFIG, expected.globalConfig, "global configuration"],
+    [SWAP_PERP_ASSET_MAP, expected.perpAssetMap, "asset map"],
+    [SWAP_GLOBAL_VAULT, expected.globalVault, "vault"],
+    [SWAP_SIGNER, expected.authority, "signer"],
+    [SWAP_TRADER, expected.traderAccount, "trader account"],
+    [SWAP_WITHDRAW_QUEUE, expected.withdrawQueue, "withdraw queue"],
+  ];
+  for (const [index, want, name] of fixed) {
+    if (keys[index] !== want) throw new Error(`settlement swap uses an unexpected ${name}`);
+  }
+  expected.arenas.forEach((arena, i) => {
+    if (keys[SWAP_FIXED_ACCOUNTS + i] !== arena) throw new Error("settlement swap uses an unexpected trader index");
+  });
+
+  const swap = decodeSwapNative(ix.data);
+  if (swap.direction !== SwapDirection.Sell) throw new Error("settlement swap does not sell SOL");
+  if (swap.amountIn <= 0n || swap.amountIn > expected.maxLamportsIn) {
+    throw new Error("settlement swap sells more SOL than the debt needs");
+  }
+  if (swap.minAmountOut < expected.debtMicroUsd) {
+    throw new Error("settlement swap would not clear the debt at its worst price");
+  }
+
+  const venueAccounts = keys.slice(SWAP_FIXED_ACCOUNTS + expected.arenas.length);
+  for (const venueIx of swap.venue) {
+    const program = venueAccounts[venueIx.programIdIndex];
+    if (!program) throw new Error("settlement venue instruction points past its accounts");
+    if (program === expected.phoenixProgram) throw new Error("settlement venue calls back into Phoenix");
+    for (const meta of venueIx.accounts) {
+      const account = venueAccounts[meta.index];
+      if (!account) throw new Error("settlement venue instruction points past its accounts");
+      if (meta.isSigner && account !== expected.authority) {
+        throw new Error("settlement venue instruction needs an unexpected signer");
+      }
+    }
+  }
+  return swap;
+}
+
+// The user's wallet signs this, so only these are accepted: compute budget settings (replaced later),
+// creating the user's own token account, and exactly one Phoenix SwapNative that sells at most the SOL
+// asked for, guarantees at least the debt back, and runs only on the user's accounts. No instruction may
+// need a signer other than the user.
+export function assertSettlementSwap(instructions: ApiInstruction[], expected: SettlementExpectation): ValidatedSwap {
+  let swap: SwapNativeData | null = null;
+  let computeUnitLimit: number | null = null;
+  let microLamportsPerUnit: bigint | null = null;
+  let ataCount = 0;
+  const kept: Instruction[] = [];
+
+  for (const ix of instructions) {
+    const stranger = ix.keys.find((key) => key.isSigner && key.pubkey !== expected.authority);
+    if (stranger) throw new Error(`settlement needs an unexpected signer: ${stranger.pubkey}`);
+
+    if (ix.programId === COMPUTE_BUDGET_PROGRAM) {
+      const setting = readComputeBudget(ix.data);
+      if (setting.limit !== undefined) computeUnitLimit = setting.limit;
+      if (setting.price !== undefined) microLamportsPerUnit = setting.price;
+      continue;
+    }
+    if (ix.programId === ASSOCIATED_TOKEN_PROGRAM) {
+      assertAssociatedTokenCreate(ix, expected.authority);
+      ataCount += 1;
+      if (ataCount > MAX_ATA_INSTRUCTIONS) throw new Error("settlement creates too many token accounts");
+      if (swap) throw new Error("settlement creates a token account after the swap");
+      kept.push(toKitInstruction(ix));
+      continue;
+    }
+    if (ix.programId === expected.phoenixProgram) {
+      if (swap) throw new Error("settlement contains more than one swap");
+      swap = assertSwapNative(ix, expected);
+      kept.push(toKitInstruction(ix));
+      continue;
+    }
+    throw new Error(`settlement instruction targets an unexpected program: ${ix.programId}`);
+  }
+
+  if (!swap) throw new Error("settlement contains no swap");
+  return { instructions: kept, amountIn: swap.amountIn, minQuoteOut: swap.minAmountOut, computeUnitLimit, microLamportsPerUnit };
+}
+
+function u32le(value: number): number[] {
+  return [value & 0xff, (value >>> 8) & 0xff, (value >>> 16) & 0xff, (value >>> 24) & 0xff];
+}
+
+function u64le(value: bigint): number[] {
+  return Array.from({ length: 8 }, (_, i) => Number((value >> BigInt(8 * i)) & 0xffn));
+}
+
+// Phoenix's estimate covers only the swap, so the withdraw's compute is added and Phoenix's priority
+// price is kept, capped.
+export function computeBudgetInstructions(swapUnits: number | null, microLamportsPerUnit: bigint | null): Instruction[] {
+  const program = address(COMPUTE_BUDGET_PROGRAM);
+  const out: Instruction[] = [];
+  if (swapUnits && swapUnits > 0) {
+    const units = Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS);
+    out.push({ programAddress: program, data: Uint8Array.from([2, ...u32le(units)]) });
+  }
+  if (microLamportsPerUnit && microLamportsPerUnit > 0n) {
+    const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
+    out.push({ programAddress: program, data: Uint8Array.from([3, ...u64le(price)]) });
+  }
+  return out;
+}
+
+export interface SettlementPlan {
+  instructions: Instruction[];
+  lookupTables: Address[];
+  lamportsIn: bigint;
+  minQuoteOut: bigint;
+  withdrawLamports: bigint;
+}
+
+function isLoginRequired(error: unknown): boolean {
+  if (error instanceof PhoenixAuthError) return true;
+  return error instanceof PhoenixHttpError && (error.status === 401 || error.status === 403);
+}
+
+// Asks Phoenix's swap route for the swap, validates it, and appends the withdraw of every lamport the
+// swap does not sell. Phoenix's own unsigned transaction is not used: the swap and withdraw are signed
+// together so the SOL comes back with one approval.
+export async function planSettlement(
+  ctx: LatchPhoenixContext,
+  authority: Authority,
+  live: LiveAccount,
+  priceMicroUsd: bigint,
+  slippageBps: bigint,
+): Promise<SettlementPlan> {
+  const lamports = settlementLamports(live.debtMicroUsd, priceMicroUsd, slippageBps);
+  if (lamports > live.nativeSolLamports) {
+    throw new RangeError("The SOL left in your Phoenix account is worth less than the fee owed, so it cannot be settled here.");
+  }
+  if (lamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("swap amount too large");
+
+  let response: BuildSwapTransactionResponse;
+  try {
+    response = await ctx.phoenix.api.collateral().buildSwapTransaction({
+      authority,
+      assetIn: "sol",
+      assetOut: "quote",
+      amountAtoms: Number(lamports),
+      slippageBps: Number(slippageBps),
+      traderSubaccountIndex: 0,
+      feePayer: authority,
+      transactionVersion: 0,
+    });
+  } catch (error) {
+    if (isLoginRequired(error)) throw new SettlementLoginRequired();
+    throw error;
+  }
+
+  const { exchange } = await ctx.phoenix.exchange.ready();
+  const { phoenixProgramAddress, globalConfigurationAddress } = ctx.instructions.addresses;
+  const swap = assertSettlementSwap(response.instructions, {
+    authority,
+    phoenixProgram: phoenixProgramAddress,
+    traderAccount: live.traderAccount,
+    globalConfig: globalConfigurationAddress,
+    perpAssetMap: exchange.perpAssetMap,
+    globalVault: exchange.globalVault,
+    withdrawQueue: exchange.withdrawQueue,
+    arenas: [...exchange.globalTraderIndex, ...exchange.activeTraderBuffer],
+    maxLamportsIn: lamports,
+    debtMicroUsd: live.debtMicroUsd,
+  });
+
+  const withdrawLamports = live.nativeSolLamports - swap.amountIn;
+  const withdraw = await buildWithdrawSolInstructions(ctx, authority, withdrawLamports);
+  const budget = computeBudgetInstructions(swap.computeUnitLimit ?? response.computeUnitLimit, swap.microLamportsPerUnit);
+  return {
+    instructions: [...budget, ...swap.instructions, ...withdraw],
+    lookupTables: response.addressLookupTableAddresses.map((table) => address(table)),
+    lamportsIn: swap.amountIn,
+    minQuoteOut: swap.minQuoteOut,
+    withdrawLamports,
+  };
+}
+
+export class SettlementTooLarge extends Error {
+  constructor(readonly bytes: number) {
+    super(`settlement transaction is ${bytes} of ${MAX_TRANSACTION_BYTES} bytes`);
+  }
+}
+
+// Compiles the settlement for the user's wallet, compressing accounts through Phoenix's lookup tables,
+// and refuses a transaction too large for Solana.
+export async function compileSettlement(rpc: RpcClient, feePayer: Authority, plan: SettlementPlan) {
+  const [{ value: blockhash }, tables] = await Promise.all([
+    rpc.getLatestBlockhash().send(),
+    plan.lookupTables.length ? fetchAddressesForLookupTables(plan.lookupTables, rpc) : Promise.resolve({}),
+  ]);
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(feePayer, m),
+    (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
+    (m) => appendTransactionMessageInstructions(plan.instructions, m),
+  );
+  const transaction = getBase64EncodedWireTransaction(
+    compileTransaction(compressTransactionMessageUsingAddressLookupTables(message, tables)),
+  );
+  const bytes = getBase64Encoder().encode(transaction).length;
+  if (bytes > MAX_TRANSACTION_BYTES) throw new SettlementTooLarge(bytes);
+  return { transaction, lastValidBlockHeight: blockhash.lastValidBlockHeight };
+}
+
+export class SettlementRejected extends Error {}
+
+// The venue instructions inside the swap come from Phoenix and can spend anything the user's wallet
+// signs for, so before the user is asked to sign, the whole transaction is simulated: it must succeed
+// and leave the wallet with at least its balance plus the SOL withdrawn, less a small fee allowance.
+export async function assertSettlementSimulation(
+  rpc: RpcClient,
+  authority: Authority,
+  transaction: string,
+  withdrawLamports: bigint,
+): Promise<void> {
+  const { value: before } = await rpc.getBalance(authority, { commitment: "confirmed" }).send();
+  const { value } = await rpc
+    .simulateTransaction(transaction as Parameters<RpcClient["simulateTransaction"]>[0], {
+      encoding: "base64",
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+      commitment: "confirmed",
+      accounts: { addresses: [authority], encoding: "base64" },
+    })
+    .send();
+  if (value.err) {
+    console.error("settlement simulation failed", value.err, value.logs?.slice(-10));
+    throw new SettlementRejected("settlement transaction failed in simulation");
+  }
+  const after = value.accounts?.[0]?.lamports;
+  if (after === undefined || after === null) throw new SettlementRejected("simulation did not report the wallet");
+  if (BigInt(after) < BigInt(before) + withdrawLamports - MAX_WALLET_COST_LAMPORTS) {
+    throw new SettlementRejected("settlement would take more SOL from the wallet than expected");
+  }
+}

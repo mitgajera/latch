@@ -11,9 +11,7 @@ import {
   type WithdrawQueueAddress,
 } from "@ellipsis-labs/rise";
 import type { Instruction } from "@solana/kit";
-import { worstSellPrice } from "@/lib/latch/quote";
 import { debtMicroUsd, type UnlatchQuote, type WithdrawPlan } from "@/lib/latch/unlatch";
-import { LAMPORTS_PER_SOL, divCeil } from "@/lib/latch/units";
 import type { LatchPhoenixContext } from "./client";
 import { viewSolPosition, type PositionView } from "./hawkeye";
 import { buildCloseInstructions } from "./transactions";
@@ -28,13 +26,6 @@ export interface LiveAccount {
   quoteBalanceMicroUsd: bigint;
   debtMicroUsd: bigint;
   position: PositionView;
-}
-
-export interface SettlementSwap {
-  transactionBase64: string;
-  lamportsIn: bigint;
-  minQuoteOut: bigint;
-  debtMicroUsd: bigint;
 }
 
 function traderAddress(ctx: LatchPhoenixContext, authority: Authority) {
@@ -102,47 +93,6 @@ export async function buildUnlatchInstructions(
     buildWithdrawSolInstructions(ctx, authority, plan.withdrawNowLamports),
   ]);
   return [...close, ...withdraw];
-}
-
-// Asks Phoenix's API (authenticated session required) for a swap that sells
-// collateral SOL for quote lots, sized from the live debt after the close.
-export async function requestSettlementSwap(
-  ctx: LatchPhoenixContext,
-  authority: Authority,
-  priceMicroUsd: bigint,
-  slippageBps: number,
-): Promise<SettlementSwap | null> {
-  if (priceMicroUsd <= 0n) throw new RangeError("price must be positive");
-  const live = await readLiveAccount(ctx, authority);
-  if (live.debtMicroUsd === 0n) return null;
-
-  const salePrice = worstSellPrice(priceMicroUsd, BigInt(slippageBps));
-  if (salePrice <= 0n) throw new RangeError("slippage too large");
-  const needed = divCeil(live.debtMicroUsd * LAMPORTS_PER_SOL, salePrice);
-  if (needed > live.nativeSolLamports) {
-    throw new Error("not enough SOL collateral left to settle the debt");
-  }
-  if (needed > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("swap amount too large");
-
-  const response = await ctx.phoenix.api.collateral().buildSwapTransaction({
-    authority,
-    assetIn: "sol",
-    assetOut: "quote",
-    amountAtoms: Number(needed),
-    slippageBps,
-    traderSubaccountIndex: 0,
-  });
-
-  const minQuoteOut = BigInt(response.minAmountOutAtoms);
-  if (minQuoteOut < live.debtMicroUsd) {
-    throw new Error("settlement swap would not clear the debt at its worst price");
-  }
-  return {
-    transactionBase64: response.transaction,
-    lamportsIn: BigInt(response.swapNativeAmountInAtoms),
-    minQuoteOut,
-    debtMicroUsd: live.debtMicroUsd,
-  };
 }
 
 export async function buildReleaseReserveInstructions(
