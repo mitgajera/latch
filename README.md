@@ -29,7 +29,7 @@ Everything below exists in `main` today.
 | Feature | What it does | Where |
 | --- | --- | --- |
 | Sign in | Privy login with email, or a Solana wallet: Phantom, Solflare, Backpack, or any detected Solana wallet | `src/components/wallet.tsx` |
-| First-time Phoenix setup | One transaction that creates your Phoenix trader account, with your own wallet as fee payer. Latch accepts only Phoenix setup instructions for your own trader account before relaying it | `src/lib/phoenix/onboarding.ts`, `src/app/api/onboard/*` |
+| First-time Phoenix setup | One transaction that creates your Phoenix trader account, with your own wallet as fee payer. Latch accepts only Phoenix setup instructions for your own trader account, plus a capped wallet priority fee, before relaying it | `src/lib/phoenix/onboarding.ts`, `src/app/api/onboard/*` |
 | Latch in SOL or USD | Enter the amount in SOL or in dollars, see a live quote (SOL deposited, dollar value locked, fee, liquidation price, safety, funding per day) | `src/components/latch-card.tsx`, `src/lib/latch/quote.ts` |
 | Price guard | The transaction is rebuilt at sign time and only signed if it deposits the same SOL, locks at least as much, and its worst price is no worse than the quote on screen. Otherwise you are asked to check the new amount | `quoteStillHolds` in `src/lib/client/api.ts` |
 | Latched view | Dollar value held, what the SOL would be worth unlatched, funding earned or paid per day and any funding waiting to settle, a safety meter with the liquidation price, and Unlatch | `src/components/latched-view.tsx` |
