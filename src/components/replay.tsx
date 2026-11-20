@@ -37,9 +37,11 @@ function labelsWouldOverlap(market: number[], held: number): boolean {
   return gap < 0.14;
 }
 
-function percent(bps: bigint): string {
+// A price change in words, to one decimal place. Under 0.1% either way reads as flat.
+function movement(bps: bigint): string {
   const abs = bps < 0n ? -bps : bps;
-  return `${abs / 100n}.${(abs % 100n) / 10n}%`;
+  if (abs < 10n) return "about flat";
+  return `${bps < 0n ? "down" : "up"} ${abs / 100n}.${(abs % 100n) / 10n}%`;
 }
 
 function usePriceHistory(range: HistoryRange) {
@@ -203,7 +205,7 @@ export function Replay() {
                 )}
               </div>
               <p className="tabular mt-3 text-xs leading-relaxed text-muted">
-                SOL was {usd(then[1])} on {thenLabel} and is {usd(now[1])} now ({result.changeBps < 0n ? "down" : "up"} {percent(result.changeBps)}). Before fees and earnings.
+                SOL was {usd(then[1])} on {thenLabel} and is {usd(now[1])} now ({movement(result.changeBps)}). Before fees and earnings.
               </p>
             </>
           ) : hint ? (
