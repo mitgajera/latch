@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LatchCard } from "./latch-card";
 import { LatchedView } from "./latched-view";
 import { RegionNotice } from "./region-notice";
+import { EventShield } from "./event-shield";
 import { Replay } from "./replay";
 import { Simulator } from "./simulator";
 import { TopBar } from "./top-bar";
@@ -162,7 +163,14 @@ function Screen() {
           <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
         </main>
       ) : latched && price ? (
-        <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} onUnlatched={afterSend} />
+        <>
+          <LatchedView summary={latched} pricesUsd={prices} priceMicroUsd={price} onUnlatched={afterSend} />
+          <div className="px-5 pb-10 lg:px-14 lg:pb-11">
+            <div className="border-t border-line pt-10 lg:pt-14">
+              <EventShield latched />
+            </div>
+          </div>
+        </>
       ) : (
         <main className="grid flex-1 grid-cols-1 gap-8 px-5 pt-8 pb-10 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8 lg:px-14 lg:pt-[52px] lg:pb-11">
           <div className="lg:col-start-1 lg:row-start-1">
@@ -199,6 +207,9 @@ function Screen() {
           </div>
           <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-3 lg:mt-6 lg:pt-14">
             <Replay />
+          </div>
+          <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-4 lg:mt-6 lg:pt-14">
+            <EventShield />
           </div>
         </main>
       )}
