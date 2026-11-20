@@ -24,6 +24,7 @@ import {
   SettlementLoginRequired,
   SettlementRejected,
   SettlementTooLarge,
+  assertNoOtherUserTokenAccounts,
   assertSettlementSimulation,
   compileSettlement,
   planSettlement,
@@ -294,8 +295,16 @@ async function settlementTransaction(
       409,
     );
     const rpc = createSolanaRpc(config.rpcUrl);
+    await assertNoOtherUserTokenAccounts(rpc, authority, plan.writableAccounts);
     const built = await compileSettlement(rpc, authority, plan);
-    await assertSettlementSimulation(rpc, authority, built.transaction, plan.withdrawLamports, plan.tokenAccounts);
+    await assertSettlementSimulation(
+      rpc,
+      authority,
+      built.transaction,
+      plan.withdrawLamports,
+      plan.tokenAccounts,
+      plan.writableAccounts,
+    );
     return { step: "sign" as const, ...built };
   } catch (error) {
     if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };

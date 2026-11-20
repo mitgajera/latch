@@ -41,6 +41,7 @@ import {
   SettlementRejected,
   SettlementTooLarge,
   WITHDRAW_COMPUTE_UNITS,
+  assertNoOtherUserTokenAccounts,
   assertSettlementSimulation,
   assertSettlementSwap,
   compileSettlement,
@@ -57,6 +58,7 @@ import type { LiveAccount } from "./unlatch";
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGQPVA5DmrudmhSRAwKG4pM";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SYSTEM = "11111111111111111111111111111111";
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
 
@@ -478,6 +480,12 @@ describe("planSettlement", () => {
     expect(plan.withdrawLamports).toBe(NATIVE_SOL - lamports);
     expect(plan.lookupTables).toEqual([w.pool]);
     expect(plan.tokenAccounts).toEqual([w.quoteAccount, w.wrappedSol]);
+    // Everything else the transaction writes, for the token account checks: never the wallet or the two ATAs.
+    expect(plan.writableAccounts).toContain(w.pool);
+    expect(plan.writableAccounts).toContain(w.trader);
+    expect(plan.writableAccounts).not.toContain(w.wallet);
+    expect(plan.writableAccounts).not.toContain(w.quoteAccount);
+    expect(plan.writableAccounts).not.toContain(w.wrappedSol);
     // Compute limit, compute price is absent, token account, swap, then the withdraw.
     expect(plan.instructions.map((ix) => ix.programAddress)).toEqual([COMPUTE_BUDGET, ATA_PROGRAM, w.program, w.program]);
     expect(new DataView(plan.instructions[0].data!.buffer).getUint32(1, true)).toBe(250_000 + WITHDRAW_COMPUTE_UNITS);
@@ -586,7 +594,7 @@ describe("compileSettlement", () => {
       accounts: [{ address: w.wallet, role: AccountRole.WRITABLE_SIGNER }, ...keys.map((key) => ({ address: key, role: AccountRole.WRITABLE }))],
       data: new Uint8Array(40),
     };
-    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n, tokenAccounts: [], venue: "test" }, keys };
+    return { plan: { instructions: [ix], lookupTables, lamportsIn: 1n, minQuoteOut: 1n, withdrawLamports: 1n, tokenAccounts: [], writableAccounts: [], venue: "test" }, keys };
   }
 
   it("compiles a small settlement for the user's wallet as fee payer", async () => {
@@ -619,9 +627,9 @@ describe("assertSettlementSimulation", () => {
   const WITHDRAW = 20_000_000n;
   const RENT = 2_039_280n;
 
-  function tokenAccount(amount: bigint, delegate?: string): string {
+  function tokenAccount(amount: bigint, delegate?: string, owner: string = w.wallet): string {
     const data = new Uint8Array(165);
-    data.set(getAddressEncoder().encode(w.wallet), 32);
+    data.set(getAddressEncoder().encode(address(owner)), 32);
     new DataView(data.buffer).setBigUint64(64, amount, true);
     if (delegate) {
       data[72] = 1;
@@ -630,9 +638,13 @@ describe("assertSettlementSimulation", () => {
     return Buffer.from(data).toString("base64");
   }
 
-  type Raw = { lamports: bigint; data: [string, "base64"] } | null;
-  const wallet = (lamports: bigint): Raw => ({ lamports, data: ["", "base64"] });
-  const token = (amount: bigint, delegate?: string): Raw => ({ lamports: RENT, data: [tokenAccount(amount, delegate), "base64"] });
+  type Raw = { lamports: bigint; owner: string; data: [string, "base64"] } | null;
+  const wallet = (lamports: bigint): Raw => ({ lamports, owner: SYSTEM, data: ["", "base64"] });
+  const token = (amount: bigint, delegate?: string, owner?: string): Raw => ({
+    lamports: RENT,
+    owner: TOKEN_PROGRAM,
+    data: [tokenAccount(amount, delegate, owner), "base64"],
+  });
 
   function fakeRpc(pre: Raw[], post: Raw[] | null, err: unknown = null) {
     const calls: unknown[] = [];
@@ -684,11 +696,82 @@ describe("assertSettlementSimulation", () => {
     await expect(run(closed)).rejects.toThrow(/closes/);
   });
 
+  it("rejects a venue draining another token account of the user's that it writes to", async () => {
+    const other = await fresh();
+    const runWith = (rpc: RpcClient) =>
+      assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol], [other, w.wallet]);
+    const ok = wallet(BEFORE + WITHDRAW);
+    const { rpc: drained, calls } = fakeRpc([wallet(BEFORE), null, null, token(500n)], [ok, null, null, token(0n)]);
+    await expect(runWith(drained)).rejects.toThrow(/takes tokens/);
+    expect(calls[0]).toMatchObject({ accounts: { addresses: [w.wallet, w.quoteAccount, w.wrappedSol, other] } });
+    const { rpc: delegated } = fakeRpc([wallet(BEFORE), null, null, token(500n)], [ok, null, null, token(500n, w.stranger)]);
+    await expect(runWith(delegated)).rejects.toThrow(/who controls/);
+    // A pool's token account belongs to someone else, and the swap moving its tokens is expected.
+    const { rpc: pool } = fakeRpc([wallet(BEFORE), null, null, token(500n, undefined, w.stranger)], [ok, null, null, token(0n, undefined, w.stranger)]);
+    await expect(runWith(pool)).resolves.toBeUndefined();
+  });
+
   it("requires a closed wrapped SOL account's SOL to come back to the wallet", async () => {
     const pre = [wallet(BEFORE), null, token(3_000_000n)];
     const { rpc: back } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT), null, null]);
     await expect(run(back)).resolves.toBeUndefined();
     const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW - MAX_WALLET_COST_LAMPORTS + RENT - 1n), null, null]);
     await expect(run(lost)).rejects.toThrow(/more SOL/);
+  });
+});
+
+describe("assertNoOtherUserTokenAccounts", () => {
+  const RENT = 2_039_280n;
+
+  function account(owner: string, program = TOKEN_PROGRAM, delegate?: string) {
+    const data = new Uint8Array(165);
+    data.set(getAddressEncoder().encode(address(owner)), 32);
+    if (delegate) {
+      data[72] = 1;
+      data.set(getAddressEncoder().encode(address(delegate)), 76);
+    }
+    return { lamports: RENT, owner: program, data: [Buffer.from(data).toString("base64"), "base64"] };
+  }
+
+  const rpcWith = (accounts: unknown[]) =>
+    ({ getMultipleAccounts: () => ({ send: async () => ({ context: { slot: 1n }, value: accounts }) }) }) as unknown as RpcClient;
+
+  it("refuses a venue instruction that writes to another token account the user owns", async () => {
+    const userUsdt = await fresh();
+    const venue = venueInstructions([
+      {
+        programAddress: w.venueProgram,
+        accounts: [
+          { address: w.wallet, role: AccountRole.WRITABLE_SIGNER },
+          { address: userUsdt, role: AccountRole.WRITABLE },
+        ],
+        data: Uint8Array.from([7]),
+      },
+    ]);
+    // The swap itself passes the instruction checks: only the account's owner shows the problem.
+    const swap = assertSettlementSwap([await swapIx({ venue })], expectation());
+    expect(swap.amountIn).toBe(2_000_000n);
+    await expect(assertNoOtherUserTokenAccounts(rpcWith([null, account(w.wallet)]), w.wallet, [w.pool, userUsdt])).rejects.toThrow(
+      /another of the user's token accounts/,
+    );
+  });
+
+  it("refuses Token-2022 accounts and accounts the user is delegate for", async () => {
+    await expect(assertNoOtherUserTokenAccounts(rpcWith([account(w.wallet, TOKEN_2022_PROGRAM)]), w.wallet, [w.pool])).rejects.toBeInstanceOf(
+      SettlementRejected,
+    );
+    await expect(assertNoOtherUserTokenAccounts(rpcWith([account(w.stranger, TOKEN_PROGRAM, w.wallet)]), w.wallet, [w.pool])).rejects.toBeInstanceOf(
+      SettlementRejected,
+    );
+  });
+
+  it("accepts pools, missing accounts and non-token accounts that hold the user's key", async () => {
+    const accounts = [account(w.stranger), null, account(w.wallet, w.venueProgram)];
+    await expect(assertNoOtherUserTokenAccounts(rpcWith(accounts), w.wallet, [w.pool, w.stranger, w.trader])).resolves.toBeUndefined();
+  });
+
+  it("refuses a transaction that touches more accounts than can be checked", async () => {
+    const many = Array.from({ length: 101 }, () => w.pool);
+    await expect(assertNoOtherUserTokenAccounts(rpcWith([]), w.wallet, many)).rejects.toThrow(/too many accounts/);
   });
 });

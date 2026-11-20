@@ -8,6 +8,7 @@ import {
 } from "@ellipsis-labs/rise";
 import {
   address,
+  AccountRole,
   appendTransactionMessageInstructions,
   compileTransaction,
   compressTransactionMessageUsingAddressLookupTables,
@@ -15,6 +16,7 @@ import {
   createTransactionMessage,
   fetchAddressesForLookupTables,
   getBase64EncodedWireTransaction,
+  getAddressEncoder,
   getBase64Encoder,
   pipe,
   setTransactionMessageFeePayer,
@@ -353,7 +355,20 @@ export interface SettlementPlan {
   withdrawLamports: bigint;
   // Token accounts whose balance and authorities the simulation checks: quote first, then wrapped SOL.
   tokenAccounts: Address[];
+  // Every other account the transaction can write to. None may be a token account the user controls.
+  writableAccounts: Address[];
   venue: string;
+}
+
+function writableAccountsOf(instructions: Instruction[], skip: readonly string[]): Address[] {
+  const out = new Set<Address>();
+  for (const ix of instructions) {
+    for (const meta of ix.accounts ?? []) {
+      const writable = meta.role === AccountRole.WRITABLE || meta.role === AccountRole.WRITABLE_SIGNER;
+      if (writable && !skip.includes(meta.address)) out.add(meta.address);
+    }
+  }
+  return [...out];
 }
 
 async function userTokenAccount(owner: Authority, mint: string): Promise<Address> {
@@ -440,13 +455,15 @@ export async function planSettlement(
   const withdrawLamports = live.nativeSolLamports - swap.amountIn;
   const withdraw = await buildWithdrawSolInstructions(ctx, authority, withdrawLamports);
   const budget = computeBudgetInstructions(swap.computeUnitLimit ?? response.computeUnitLimit, swap.microLamportsPerUnit);
+  const instructions = [...budget, ...swap.otherBudget, ...swap.instructions, ...withdraw];
   return {
-    instructions: [...budget, ...swap.otherBudget, ...swap.instructions, ...withdraw],
+    instructions,
     lookupTables,
     lamportsIn: swap.amountIn,
     minQuoteOut: swap.minQuoteOut,
     withdrawLamports,
     tokenAccounts: [quoteAccount, wrappedSolAccount],
+    writableAccounts: writableAccountsOf(instructions, [authority, quoteAccount, wrappedSolAccount]),
     venue: response.venue,
   };
 }
@@ -481,24 +498,31 @@ export async function compileSettlement(rpc: RpcClient, feePayer: Authority, pla
 export class SettlementRejected extends Error {}
 
 // SPL token account layout: owner at 32..64, amount at 64, delegate option at 72..108, close authority
-// option at 129..165.
+// option at 129..165. Token-2022 accounts share this base layout.
 const TOKEN_OWNER = [32, 64] as const;
 const TOKEN_AMOUNT = 64;
 const TOKEN_DELEGATE = [72, 108] as const;
 const TOKEN_CLOSE_AUTHORITY = [129, 165] as const;
 const TOKEN_ACCOUNT_BYTES = 165;
+// getMultipleAccounts and the simulation's account list take at most 100 addresses.
+const MAX_WATCHED_ACCOUNTS = 100;
 
 interface AccountState {
   lamports: bigint;
+  owner: string;
   data: Uint8Array;
 }
 
-type RpcAccount = { lamports: bigint | number; data: unknown } | null | undefined;
+type RpcAccount = { lamports: bigint | number; owner?: string; data: unknown } | null | undefined;
 
 function readState(account: RpcAccount): AccountState | null {
   if (!account) return null;
   const encoded = Array.isArray(account.data) ? String(account.data[0]) : "";
-  return { lamports: BigInt(account.lamports), data: Uint8Array.from(getBase64Encoder().encode(encoded)) };
+  return {
+    lamports: BigInt(account.lamports),
+    owner: String(account.owner ?? ""),
+    data: Uint8Array.from(getBase64Encoder().encode(encoded)),
+  };
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array, [from, to]: readonly [number, number]): boolean {
@@ -511,21 +535,66 @@ function tokenAmount(state: AccountState): bigint {
   return new DataView(state.data.buffer, state.data.byteOffset).getBigUint64(TOKEN_AMOUNT, true);
 }
 
+function holds(data: Uint8Array, at: number, key: Uint8Array): boolean {
+  for (let i = 0; i < key.length; i += 1) if (data[at + i] !== key[i]) return false;
+  return true;
+}
+
+// A token account the user's signature can spend, delegate or close: the user owns it, is its delegate,
+// or is its close authority.
+function userControlsToken(state: AccountState, authority: Address): boolean {
+  if (state.owner !== TOKEN_PROGRAM && state.owner !== TOKEN_2022_PROGRAM) return false;
+  if (state.data.length < TOKEN_ACCOUNT_BYTES) return false;
+  const key = Uint8Array.from(getAddressEncoder().encode(authority));
+  const optionSet = (at: number) => state.data[at] === 1 && state.data[at + 1] === 0 && state.data[at + 2] === 0 && state.data[at + 3] === 0;
+  return (
+    holds(state.data, TOKEN_OWNER[0], key) ||
+    (optionSet(TOKEN_DELEGATE[0]) && holds(state.data, TOKEN_DELEGATE[0] + 4, key)) ||
+    (optionSet(TOKEN_CLOSE_AUTHORITY[0]) && holds(state.data, TOKEN_CLOSE_AUTHORITY[0] + 4, key))
+  );
+}
+
+async function readAccounts(rpc: RpcClient, addresses: readonly Address[]) {
+  if (addresses.length > MAX_WATCHED_ACCOUNTS) throw new SettlementRejected("settlement touches too many accounts to check");
+  return rpc.getMultipleAccounts([...addresses], { encoding: "base64", commitment: "confirmed" }).send();
+}
+
+// The venue's own program runs with the user's signature, and only the user's quote and wrapped SOL token
+// accounts have any reason to be written. So the transaction may not write to any other token account the
+// user controls: the venue could otherwise spend it, and no balance check would be looking.
+export async function assertNoOtherUserTokenAccounts(
+  rpc: RpcClient,
+  authority: Address,
+  writableAccounts: readonly Address[],
+): Promise<void> {
+  if (writableAccounts.length === 0) return;
+  const { value } = await readAccounts(rpc, writableAccounts);
+  value.forEach((account, i) => {
+    const state = readState(account as RpcAccount);
+    if (state && userControlsToken(state, authority)) {
+      throw new SettlementRejected(`settlement writes to another of the user's token accounts: ${writableAccounts[i]}`);
+    }
+  });
+}
+
 // The venue instructions inside the swap come from Phoenix and run with the user's signature, so before
 // the user is asked to sign, the whole transaction is simulated against state no older than the balances
 // it is compared with. It must succeed; the wallet must end with at least its balance plus the SOL
 // withdrawn (plus the SOL of any watched token account that was closed), less a small fee allowance; and
-// the user's quote and wrapped SOL token accounts must not lose tokens or change owner, delegate or close
-// authority. tokenAccounts lists the quote account first.
+// no token account of the user's that the transaction can write to may lose tokens or change owner,
+// delegate or close authority. tokenAccounts lists the quote account first, then wrapped SOL; the other
+// writable accounts are checked whenever they turn out to be the user's.
 export async function assertSettlementSimulation(
   rpc: RpcClient,
   authority: Authority,
   transaction: string,
   withdrawLamports: bigint,
   tokenAccounts: readonly Address[],
+  writableAccounts: readonly Address[] = [],
 ): Promise<void> {
-  const watched = [authority, ...tokenAccounts];
-  const before = await rpc.getMultipleAccounts(watched, { encoding: "base64", commitment: "confirmed" }).send();
+  const others = writableAccounts.filter((account) => account !== authority && !tokenAccounts.includes(account));
+  const watched = [authority, ...tokenAccounts, ...others];
+  const before = await readAccounts(rpc, watched);
   const { value } = await rpc
     .simulateTransaction(transaction as Parameters<RpcClient["simulateTransaction"]>[0], {
       encoding: "base64",
@@ -547,15 +616,17 @@ export async function assertSettlementSimulation(
   if (!walletBefore || !walletAfter) throw new SettlementRejected("simulation did not report the wallet");
 
   let refunded = 0n;
-  tokenAccounts.forEach((_, i) => {
-    const was = pre[i + 1];
-    const now = post[i + 1];
-    if (!was) return;
+  for (let i = 1; i < watched.length; i += 1) {
+    const was = pre[i];
+    const now = post[i];
+    if (!was) continue;
+    const known = i <= tokenAccounts.length;
+    if (!known && !userControlsToken(was, authority)) continue;
     if (!now) {
-      if (i === 0) throw new SettlementRejected("settlement closes the user's quote token account");
-      // A closed wrapped SOL account must pay its SOL back to the wallet, which the check below requires.
+      if (i === 1) throw new SettlementRejected("settlement closes the user's quote token account");
+      // A closed token account must pay its SOL back to the wallet, which the check below requires.
       refunded += was.lamports;
-      return;
+      continue;
     }
     if (tokenAmount(now) < tokenAmount(was)) throw new SettlementRejected("settlement takes tokens from the user");
     for (const range of [TOKEN_OWNER, TOKEN_DELEGATE, TOKEN_CLOSE_AUTHORITY]) {
@@ -563,7 +634,7 @@ export async function assertSettlementSimulation(
         throw new SettlementRejected("settlement changes who controls the user's token account");
       }
     }
-  });
+  }
 
   if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - MAX_WALLET_COST_LAMPORTS) {
     throw new SettlementRejected("settlement would take more SOL from the wallet than expected");
