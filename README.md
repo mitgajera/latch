@@ -94,7 +94,7 @@ Dev3pack runs from 27 to 29 Nov 2026. **Everything in the repository today was b
 | Language | `typescript` | 5.9.3 |
 | Phoenix SDK | `@ellipsis-labs/rise` | 0.8.2 |
 | Solana | `@solana/kit` | 8.6.0 |
-| Solana programs | `@solana-program/system`, `@solana-program/memo` | 0.16.0 |
+| Solana program clients (Privy peer dependencies) | `@solana-program/system`, `@solana-program/memo` | 0.16.0 |
 | | `@solana-program/token` | 0.18.0 |
 | Sign-in | `@privy-io/react-auth` | 3.51.3 |
 | Tests | `vitest` | 5.1.1 |
