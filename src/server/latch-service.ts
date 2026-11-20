@@ -19,6 +19,7 @@ import { floorScaled } from "@/lib/latch/units";
 import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
+import { assertSignedOnboarding, planOnboarding, submitOnboarding } from "@/lib/phoenix/onboarding";
 import { buildLatchInstructions } from "@/lib/phoenix/transactions";
 import {
   buildReleaseReserveInstructions,
@@ -27,7 +28,9 @@ import {
   type LiveAccount,
 } from "@/lib/phoenix/unlatch";
 import { serverConfig, type ServerConfig } from "./env";
-import { UserError, asUserError } from "./http";
+import { UserError, asUserError, asUserErrorAsync } from "./http";
+import { onboardByWallet } from "./onboard-limits";
+import { enforce } from "./rate-limit";
 
 const MARKET_TTL_MS = 5_000;
 const HISTORY_TTL_MS = 60_000;
@@ -157,6 +160,34 @@ export async function previewLatch(authority: Authority | null, lamports: bigint
   const { ctx, live } = await session();
   const account = authority ? await tryReadAccount(ctx, authority) : null;
   return latchPreview(live, account, lamports);
+}
+
+// First-time setup of the user's Phoenix account, paid by the user. Phoenix co-signs on submit.
+export async function onboardingTransaction(authority: Authority) {
+  const { config, ctx } = await session();
+  if (await tryReadAccount(ctx, authority)) return { step: "ready" as const };
+  const plan = await planOnboarding(ctx, authority);
+  if (!plan.needed) return { step: "ready" as const };
+  return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, plan.instructions)) };
+}
+
+export async function submitOnboardingTransaction(authority: Authority, signedTransaction: string) {
+  const { ctx } = await session();
+  await asUserErrorAsync(() =>
+    assertSignedOnboarding(signedTransaction, authority, ctx.instructions.addresses.phoenixProgramAddress),
+  );
+  // Only now is it proven this wallet asked, so only now does it spend that wallet's allowance.
+  enforce(onboardByWallet, `wallet:${authority}`);
+  try {
+    return { signature: await submitOnboarding(ctx, authority, signedTransaction) };
+  } catch (error) {
+    // Phoenix may have broadcast before failing to answer, so a retry could pay for setup twice.
+    console.error(error);
+    throw new UserError(
+      "Phoenix did not confirm your setup. It may still go through, so wait a minute and reload before trying again.",
+      502,
+    );
+  }
 }
 
 export async function latchTransaction(authority: Authority, lamports: bigint) {
