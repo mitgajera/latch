@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dailyLine, riskLine } from "./flow-copy";
+import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -26,6 +28,9 @@ const SETUP_READ_DELAY_MS = 4_000;
 const SETUP_GIVE_UP_MS = 15_000;
 // Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
 const SHARE_MIN_LAMPORTS = 40_000_000n;
+// The account refresh that moves the screen to the latched view waits for "See your latch", so the
+// done step stays on screen until the user moves on.
+const LATER = () => {};
 
 type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
 type Unit = "sol" | "usd";
@@ -46,7 +51,10 @@ export function LatchCard({
   onLatched: () => void;
 }) {
   const wallet = useWallet();
-  const send = useSend(onLatched);
+  const send = useSend(LATER);
+  const [reviewing, setReviewing] = useState(false);
+  // The quote the signed transaction was built from, for the done step.
+  const [signed, setSigned] = useState<LatchPreview | null>(null);
   const [amount, setAmount] = useState("5");
   const [unit, setUnit] = useState<Unit>("sol");
   const [carried, setCarried] = useState<Carried | null>(null);
@@ -188,12 +196,14 @@ export function LatchCard({
       const built = await api.latchTransaction(authority, lamports);
       if (built.step === "onboard") {
         setQuoteRound((n) => n + 1);
+        setReviewing(false);
         return { reason: "This wallet needs a one-time Phoenix setup first." };
       }
       if (!quoteStillHolds(shown, built.preview.quote)) {
         setResult({ key, preview: built.preview, error: null });
-        return { reason: "The price moved. Check the new amount you lock, then press Latch again." };
+        return { reason: "The price moved. Check the new amount you lock, then confirm again." };
       }
+      setSigned(built.preview);
       return { transaction: built.transaction };
     });
   };
@@ -204,6 +214,7 @@ export function LatchCard({
     // Clear a stale latch message (such as "needs a one-time Phoenix setup first") so setup's own
     // result is the one on screen.
     send.reset();
+    setReviewing(false);
     void setup.run(async () => {
       const built = await api.onboardTransaction(authority);
       if (built.step === "ready") {
@@ -217,11 +228,23 @@ export function LatchCard({
     });
   };
 
-  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : needsSetup ? setUp : latch;
+  const openReview = () => {
+    send.reset();
+    setReviewing(true);
+  };
+  const closeReview = () => {
+    if (send.busy) return;
+    send.reset();
+    setReviewing(false);
+  };
+  const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : needsSetup ? setUp : openReview;
   const actionEnabled =
     wallet.configured &&
     wallet.ready &&
     (signedOut || disconnected || (needsSetup ? !setup.locked && !send.locked : canLatch));
+
+  const step = send.state.status === "done" ? "done" : reviewing && quote && !needsSetup ? "review" : "amount";
+  const actionButton = useReturnFocus<HTMLButtonElement>(step === "review");
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
@@ -232,129 +255,182 @@ export function LatchCard({
         )}
       </div>
 
-      <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
-        <label htmlFor="latch-amount" className="sr-only">
-          {unit === "usd" ? "Amount to latch, in dollars" : "Amount of SOL to latch"}
-        </label>
-        <div className="flex items-baseline gap-1.5">
-          {unit === "usd" && (
-            <span className="font-display text-[40px] font-medium tracking-[-0.04em] text-muted sm:text-[46px]" aria-hidden>
-              $
-            </span>
-          )}
-          <input
-            id="latch-amount"
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) =>
-              unit === "usd" ? typeDollars(event.target.value.replace(/^\s*\$/, "")) : changeAmount(event.target.value.replace(",", "."))
-            }
-            style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
-            className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
-            aria-invalid={Boolean(error) || overBalance}
-            aria-describedby="latch-amount-note"
-          />
-          {unit === "sol" && <span className="text-lg text-muted">SOL</span>}
-        </div>
-        <div className="mt-1 flex min-h-[34px] items-center justify-between gap-3">
-          <p id="latch-amount-note" className="tabular min-w-0 text-[13px] text-muted">
-            {unit === "usd"
-              ? valid
-                ? `about ${sol(lamports, lamports < 10_000_000n ? 4 : 2)} SOL`
-                : null
-              : price
-                ? null
-                : "Dollar entry opens once the live SOL price loads."}
+      {step === "done" && send.state.status === "done" ? (
+        <LatchDone
+          preview={signed ?? preview}
+          signature={send.state.signature}
+          onContinue={onLatched}
+        />
+      ) : step === "review" && preview && quote ? (
+        <FlowStep label="Review your latch" onEscape={closeReview} className="mt-[18px]">
+          <StepHeading>Review your latch</StepHeading>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            Latch moves your SOL into your own Phoenix account and holds its dollar value steady until you unlatch.
           </p>
-          <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px]">
-            {(["sol", "usd"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => switchUnit(option)}
-                aria-pressed={unit === option}
-                disabled={option === "usd" && !price}
-                aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                className="h-7 rounded-full px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
-              >
-                {option === "sol" ? "SOL" : "USD"}
-              </button>
-            ))}
+          <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
+            <div className="text-[13px] text-forest-soft">You lock at least</div>
+            <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
+              {usd(quote.lockedValueMicroUsd)}
+            </div>
+            <div className="tabular text-[13px] text-forest-soft">for {sol(quote.depositLamports)} SOL</div>
+          </div>
+          <ReviewList className="mt-4">
+            <ReviewRow label="Worst price per SOL" value={`${usd(quote.worstPriceMicroUsd)}, within ${slippage}`} />
+            <ReviewRow label="Fee" value={usd(quote.feeMicroUsd)} />
+            <ReviewRow label={dailyLine(preview.fundingPerDayMicroUsd).label} value={dailyLine(preview.fundingPerDayMicroUsd).value} />
+            <ReviewRow label="At risk" value={riskLine(preview.liquidationPriceMicroUsd, SAFETY_TEXT[preview.safety])} />
+          </ReviewList>
+          <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
+          <SendNote state={send.state} done="Latched." />
+          <div className="mt-3 grid gap-2.5">
+            <button
+              type="button"
+              onClick={disconnected ? wallet.reconnect : latch}
+              disabled={!(disconnected || canLatch)}
+              aria-busy={send.busy}
+              className={`${primaryButton} h-[58px] text-[17px]`}
+            >
+              {send.state.status === "working"
+                ? send.state.label
+                : disconnected
+                  ? "Reconnect your wallet"
+                  : canLatch
+                    ? "Confirm latch"
+                    : action}
+            </button>
+            <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-12 text-[15px]`}>
+              Back
+            </button>
+          </div>
+        </FlowStep>
+      ) : (
+        <>
+        <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
+          <label htmlFor="latch-amount" className="sr-only">
+            {unit === "usd" ? "Amount to latch, in dollars" : "Amount of SOL to latch"}
+          </label>
+          <div className="flex items-baseline gap-1.5">
+            {unit === "usd" && (
+              <span className="font-display text-[40px] font-medium tracking-[-0.04em] text-muted sm:text-[46px]" aria-hidden>
+                $
+              </span>
+            )}
+            <input
+              id="latch-amount"
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) =>
+                unit === "usd" ? typeDollars(event.target.value.replace(/^\s*\$/, "")) : changeAmount(event.target.value.replace(",", "."))
+              }
+              style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
+              className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
+              aria-invalid={Boolean(error) || overBalance}
+              aria-describedby="latch-amount-note"
+            />
+            {unit === "sol" && <span className="text-lg text-muted">SOL</span>}
+          </div>
+          <div className="mt-1 flex min-h-[34px] items-center justify-between gap-3">
+            <p id="latch-amount-note" className="tabular min-w-0 text-[13px] text-muted">
+              {unit === "usd"
+                ? valid
+                  ? `about ${sol(lamports, lamports < 10_000_000n ? 4 : 2)} SOL`
+                  : null
+                : price
+                  ? null
+                  : "Dollar entry opens once the live SOL price loads."}
+            </p>
+            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px]">
+              {(["sol", "usd"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => switchUnit(option)}
+                  aria-pressed={unit === option}
+                  disabled={option === "usd" && !price}
+                  aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
+                  className="h-7 rounded-full px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                >
+                  {option === "sol" ? "SOL" : "USD"}
+                </button>
+              ))}
+            </div>
+          </div>
+          {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
+            <div className="mt-3 flex gap-1.5">
+              {SHARES.map((share) => (
+                <button
+                  key={share.toString()}
+                  type="button"
+                  onClick={() => fillShare((usable * share) / 100n)}
+                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
+                >
+                  {share === 100n ? "Max" : `${share}%`}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
+          <div className="text-[13px] text-forest-soft">You lock at least</div>
+          <div className={`tabular font-display text-[42px] font-medium sm:text-[50px] tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
+            {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
+          </div>
+          <div className="tabular text-[13px] text-forest-soft">
+            {quote ? `at ${usd(quote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}` : error ?? "Enter an amount to see your lock"}
           </div>
         </div>
-        {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
-          <div className="mt-3 flex gap-1.5">
-            {SHARES.map((share) => (
-              <button
-                key={share.toString()}
-                type="button"
-                onClick={() => fillShare((usable * share) / 100n)}
-                className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
-              >
-                {share === 100n ? "Max" : `${share}%`}
-              </button>
-            ))}
+
+        <dl className="tabular mt-4 text-sm">
+          <div className="flex justify-between py-[11px] text-muted">
+            <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
+            <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
           </div>
-        )}
-      </div>
-
-      <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
-        <div className="text-[13px] text-forest-soft">You lock at least</div>
-        <div className={`tabular font-display text-[42px] font-medium sm:text-[50px] tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
-          {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
-        </div>
-        <div className="tabular text-[13px] text-forest-soft">
-          {quote ? `at ${usd(quote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}` : error ?? "Enter an amount to see your lock"}
-        </div>
-      </div>
-
-      <dl className="tabular mt-4 text-sm">
-        <div className="flex justify-between py-[11px] text-muted">
-          <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
-          <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
-        </div>
-        <div className="flex justify-between border-t border-line py-[11px] text-muted">
-          <dt>Fee</dt>
-          <dd className="font-medium text-ink">{quote ? usd(quote.feeMicroUsd) : "‒"}</dd>
-        </div>
-        <div className="flex justify-between border-t border-line py-[11px] text-muted">
-          <dt>Safety</dt>
-          <dd className="font-medium text-ink">
-            {preview
-              ? hasPrice(preview.liquidationPriceMicroUsd)
-                ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
-                : SAFETY_TEXT[preview.safety]
-              : "‒"}
-          </dd>
-        </div>
-        {preview?.needsOnboarding && wallet.address && (
           <div className="flex justify-between border-t border-line py-[11px] text-muted">
-            <dt>First time</dt>
-            <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
+            <dt>Fee</dt>
+            <dd className="font-medium text-ink">{quote ? usd(quote.feeMicroUsd) : "‒"}</dd>
           </div>
-        )}
-      </dl>
+          <div className="flex justify-between border-t border-line py-[11px] text-muted">
+            <dt>Safety</dt>
+            <dd className="font-medium text-ink">
+              {preview
+                ? hasPrice(preview.liquidationPriceMicroUsd)
+                  ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
+                  : SAFETY_TEXT[preview.safety]
+                : "‒"}
+            </dd>
+          </div>
+          {preview?.needsOnboarding && wallet.address && (
+            <div className="flex justify-between border-t border-line py-[11px] text-muted">
+              <dt>First time</dt>
+              <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
+            </div>
+          )}
+        </dl>
 
-      <button
-        type="button"
-        onClick={onAction}
-        disabled={!actionEnabled}
-        aria-busy={send.busy || setup.busy}
-        className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
-      >
-        {send.state.status === "working"
-          ? send.state.label
-          : setup.state.status === "working"
-            ? setup.state.label
-            : canLatch && quote
-              ? `Latch ${sol(quote.depositLamports)} SOL`
-              : action}
-        {canLatch && <ArrowIcon />}
-      </button>
-      {send.state.status === "idle" && (
-        <SendNote state={setup.state} done="Your Phoenix account is ready. Now press Latch." />
+        <button
+          ref={actionButton}
+          type="button"
+          onClick={onAction}
+          disabled={!actionEnabled}
+          aria-busy={send.busy || setup.busy}
+          className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+        >
+          {send.state.status === "working"
+            ? send.state.label
+            : setup.state.status === "working"
+              ? setup.state.label
+              : canLatch && quote
+                ? `Latch ${sol(quote.depositLamports)} SOL`
+                : action}
+          {canLatch && <ArrowIcon />}
+        </button>
+        {send.state.status === "idle" && (
+          <SendNote state={setup.state} done="Your Phoenix account is ready. Now press Latch." />
+        )}
+        <SendNote state={send.state} done="Latched." />
+        </>
       )}
-      <SendNote state={send.state} done="Latched." />
       <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <KeyIcon className="size-3.5" />
@@ -366,5 +442,38 @@ export function LatchCard({
         </span>
       </div>
     </aside>
+  );
+}
+
+function LatchDone({
+  preview,
+  signature,
+  onContinue,
+}: {
+  preview: LatchPreview | null;
+  signature: string;
+  onContinue: () => void;
+}) {
+  const quote = preview?.quote;
+  return (
+    <FlowStep label="Latched" className="mt-[18px]">
+      <StepHeading>{quote ? `You're latched at ${usd(quote.worstPriceMicroUsd)} per SOL` : "You're latched"}</StepHeading>
+      {quote && <p className="tabular mt-1 text-sm text-muted">or better, for {sol(quote.depositLamports)} SOL.</p>}
+      {quote && (
+        <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
+          <div className="text-[13px] text-forest-soft">Locked value, at least</div>
+          <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
+            {usd(quote.lockedValueMicroUsd)}
+          </div>
+        </div>
+      )}
+      <p className="mt-3.5 text-center text-sm text-forest">
+        <SolscanLink signature={signature} />
+      </p>
+      <button type="button" onClick={onContinue} className={`${primaryButton} mt-4 h-[58px] text-[17px]`}>
+        See your latch
+        <ArrowIcon />
+      </button>
+    </FlowStep>
   );
 }
