@@ -186,17 +186,20 @@ function Panel({ children }: { children: ReactNode }) {
 }
 
 function Earned({ address }: { address: string }) {
-  const [account, setAccount] = useState<AccountSummary | null>(null);
+  // Kept with the address it was read for, so another wallet's earnings never show, even when
+  // the read for the new address fails.
+  const [loaded, setLoaded] = useState<{ address: string; account: AccountSummary } | null>(null);
   useEffect(() => {
     let alive = true;
     api
       .account(address)
-      .then((a) => alive && setAccount(a))
+      .then((account) => alive && setLoaded({ address, account }))
       .catch(() => {});
     return () => {
       alive = false;
     };
   }, [address]);
+  const account = loaded?.address === address ? loaded.account : null;
   if (account?.status !== "latched") return null;
   return (
     <div className="rounded-2xl bg-mint px-4 py-3 text-mint-ink">
