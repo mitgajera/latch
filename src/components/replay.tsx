@@ -133,14 +133,14 @@ export function Replay() {
           <label htmlFor="replay-amount" className="text-[13px] text-muted">
             Amount
           </label>
-          <span className="flex items-baseline gap-1.5">
+          <span className="flex min-w-0 items-baseline gap-1.5">
             <input
               id="replay-amount"
               inputMode="decimal"
               value={amount}
               onChange={(event) => setAmount(event.target.value.replace(",", "."))}
-              style={{ width: `${Math.min(Math.max(amount.length, 1), 12) + 0.4}ch` }}
-              className="tabular bg-transparent text-right font-display text-[28px] font-medium tracking-[-0.03em] outline-none"
+              style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
+              className="tabular min-w-0 bg-transparent text-right font-display text-[28px] font-medium tracking-[-0.03em] outline-none"
               aria-invalid={lamports === null}
             />
             <span className="text-base text-muted">SOL</span>
