@@ -263,7 +263,16 @@ describe("assertSettlementSwap", () => {
       ],
     };
     expect(() => assertSettlementSwap([transfer], expectation())).toThrow(/unexpected program/);
-    expect(() => assertSettlementSwap([budget([4, 0, 0, 0, 0])], expectation())).toThrow(/compute budget/);
+    expect(() => assertSettlementSwap([budget([5, 0, 0, 0, 0])], expectation())).toThrow(/compute budget/);
+  });
+
+  it("keeps a heap frame up to 256 KiB and a loaded-data limit as Phoenix sent them", async () => {
+    const result = assertSettlementSwap([budget([1, 0, 0, 4, 0]), budget([4, 0, 0, 0, 4]), await swapIx()], expectation());
+    expect(result.instructions).toHaveLength(1);
+    expect(result.otherBudget.map((ix) => Array.from(ix.data ?? []))).toEqual([[1, 0, 0, 4, 0], [4, 0, 0, 0, 4]]);
+    expect(result.computeUnitLimit).toBeNull();
+    const swap = await swapIx();
+    expect(() => assertSettlementSwap([budget([1, 0, 4, 4, 0]), swap], expectation())).toThrow(/compute budget/);
   });
 
   it("rejects a signer other than the user, anywhere", async () => {

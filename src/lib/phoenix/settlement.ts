@@ -170,13 +170,21 @@ export interface ValidatedSwap {
   minQuoteOut: bigint;
   computeUnitLimit: number | null;
   microLamportsPerUnit: bigint | null;
+  // Compute budget settings other than limit and price, kept as Phoenix sent them.
+  otherBudget: Instruction[];
 }
 
-function readComputeBudget(data: readonly number[]): { limit?: number; price?: bigint } {
+const MAX_HEAP_BYTES = 256 * 1024;
+
+function readComputeBudget(data: readonly number[]): { limit?: number; price?: bigint; keep?: boolean } {
   const bytes = Uint8Array.from(data);
   const view = new DataView(bytes.buffer);
   if (bytes[0] === 2 && bytes.length === 5) return { limit: view.getUint32(1, true) };
   if (bytes[0] === 3 && bytes.length === 9) return { price: view.getBigUint64(1, true) };
+  // A larger heap (capped at the network maximum) or a loaded-data limit is kept as Phoenix sent it: the
+  // swap may need it, and neither costs the user anything.
+  if (bytes[0] === 1 && bytes.length === 5 && view.getUint32(1, true) <= MAX_HEAP_BYTES) return { keep: true };
+  if (bytes[0] === 4 && bytes.length === 5) return { keep: true };
   throw new Error("settlement contains an unexpected compute budget instruction");
 }
 
@@ -272,6 +280,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
   let microLamportsPerUnit: bigint | null = null;
   let ataCount = 0;
   const kept: Instruction[] = [];
+  const otherBudget: Instruction[] = [];
 
   for (const ix of instructions) {
     const stranger = ix.keys.find((key) => key.isSigner && key.pubkey !== expected.authority);
@@ -281,6 +290,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
       const setting = readComputeBudget(ix.data);
       if (setting.limit !== undefined) computeUnitLimit = setting.limit;
       if (setting.price !== undefined) microLamportsPerUnit = setting.price;
+      if (setting.keep) otherBudget.push(toKitInstruction(ix));
       continue;
     }
     if (ix.programId === ASSOCIATED_TOKEN_PROGRAM) {
@@ -301,7 +311,14 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
   }
 
   if (!swap) throw new Error("settlement contains no swap");
-  return { instructions: kept, amountIn: swap.amountIn, minQuoteOut: swap.minAmountOut, computeUnitLimit, microLamportsPerUnit };
+  return {
+    instructions: kept,
+    amountIn: swap.amountIn,
+    minQuoteOut: swap.minAmountOut,
+    computeUnitLimit,
+    microLamportsPerUnit,
+    otherBudget,
+  };
 }
 
 function u32le(value: number): number[] {
@@ -420,7 +437,7 @@ export async function planSettlement(
   const withdraw = await buildWithdrawSolInstructions(ctx, authority, withdrawLamports);
   const budget = computeBudgetInstructions(swap.computeUnitLimit ?? response.computeUnitLimit, swap.microLamportsPerUnit);
   return {
-    instructions: [...budget, ...swap.instructions, ...withdraw],
+    instructions: [...budget, ...swap.otherBudget, ...swap.instructions, ...withdraw],
     lookupTables,
     lamportsIn: swap.amountIn,
     minQuoteOut: swap.minQuoteOut,
