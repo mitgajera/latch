@@ -6,6 +6,8 @@ import { useWallet } from "./wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
+import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
+import { useEffect, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 
@@ -61,6 +63,7 @@ export function LatchedView({
             ? "SOL is exactly where you latched it."
             : `Unlatched, it would be worth ${usd(marketNow)} right now, ${usd(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"}. Your value has not moved.`}
         </p>
+        <ShareActions summary={summary} />
       </div>
 
       {market.length > 1 && (
@@ -137,6 +140,60 @@ export function LatchedView({
           <SendNote state={send.state} done="Unlatched. Your SOL is on its way back." />
         </section>
       </aside>
+    </div>
+  );
+}
+
+// Builds the card from the latched position. The image route checks value against amount times
+// price, and held value is exactly that, so a card that fails to parse is simply not offered.
+function shareCardOf(summary: Latched): ShareCard | null {
+  const card = {
+    lamports: BigInt(summary.shortLamports),
+    priceMicroUsd: BigInt(summary.entryPriceMicroUsd),
+    valueMicroUsd: BigInt(summary.heldValueMicroUsd),
+  };
+  return parseShareCard(new URL(shareImagePath(card), "http://local").searchParams) ? card : null;
+}
+
+function ShareActions({ summary }: { summary: Latched }) {
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+  }, []);
+  const card = shareCardOf(summary);
+  if (!card) return null;
+
+  // Both actions share the card page, whose preview image is the card itself.
+  const pageUrl = () => `${appOrigin(window.location.href)}${sharePagePath(card)}`;
+  const postToX = () => {
+    window.open(xIntentUrl(shareText(card), pageUrl()), "_blank", "noopener,noreferrer");
+  };
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(pageUrl());
+      setCopied("copied");
+    } catch {
+      setCopied("failed");
+    }
+    // Restart the countdown on each click so an older timer cannot clear a newer label.
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setCopied("idle"), 2000);
+  };
+
+  const pill =
+    "h-10 rounded-full px-4 text-sm font-medium transition-[transform,background] duration-300 ease-out-expo active:scale-[.97]";
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-2.5">
+      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-[#164c3d]`}>
+        Share on X
+      </button>
+      <button type="button" onClick={copyLink} className={`${pill} bg-card text-ink hover:bg-line`}>
+        {copied === "copied" ? "Link copied" : copied === "failed" ? "Could not copy" : "Copy link"}
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {copied === "copied" ? "Link copied" : ""}
+      </span>
     </div>
   );
 }
