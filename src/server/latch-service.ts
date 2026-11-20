@@ -45,6 +45,7 @@ interface Session {
 let shared: { config: ServerConfig; ctx: LatchPhoenixContext } | null = null;
 let cachedMarket: { live: LiveMarket; at: number } | null = null;
 const cachedHistory = new Map<HistoryRange, { points: [number, bigint][]; at: number }>();
+const loadingHistory = new Map<HistoryRange, Promise<[number, bigint][]>>();
 
 async function session(): Promise<Session> {
   if (!shared) {
@@ -92,14 +93,24 @@ async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instruct
   };
 }
 
-export async function priceHistory(range: HistoryRange = DEFAULT_HISTORY_RANGE) {
-  const cached = cachedHistory.get(range);
-  if (cached && Date.now() - cached.at <= HISTORY_TTL_MS) return { points: cached.points };
+async function loadHistory(range: HistoryRange): Promise<[number, bigint][]> {
   const { ctx } = await session();
   const { timeframe, limit } = HISTORY_RANGES[range];
   const points = toPricePoints(await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe, limit }));
-  cachedHistory.set(range, { points, at: Date.now() });
-  return { points };
+  if (points.length > 0) cachedHistory.set(range, { points, at: Date.now() });
+  return points;
+}
+
+export async function priceHistory(range: HistoryRange = DEFAULT_HISTORY_RANGE) {
+  const cached = cachedHistory.get(range);
+  if (cached && Date.now() - cached.at <= HISTORY_TTL_MS) return { points: cached.points };
+  // Requests that arrive while Phoenix is being asked share that one answer.
+  let pending = loadingHistory.get(range);
+  if (!pending) {
+    pending = loadHistory(range).finally(() => loadingHistory.delete(range));
+    loadingHistory.set(range, pending);
+  }
+  return { points: await pending };
 }
 
 export async function marketSummary() {
