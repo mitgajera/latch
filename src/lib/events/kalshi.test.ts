@@ -153,6 +153,16 @@ describe("readFedDecision", () => {
     });
   });
 
+  it("shows nothing when the favourite has no quote and only long shots are left", () => {
+    const markets = {
+      markets: [
+        { ticker: "KXFEDDECISION-26DEC-H0", status: "active", yes_bid_dollars: "0.9900", yes_ask_dollars: "1.0000" },
+        { ticker: "KXFEDDECISION-26DEC-C25", status: "active", yes_bid_dollars: "0.0100", yes_ask_dollars: "0.0200" },
+      ],
+    };
+    expect(readFedDecision(markets, NOW)).toBeNull();
+  });
+
   it("returns null when nothing is quoted or the event is unknown", () => {
     expect(readFedDecision({ cursor: "", markets: [] }, NOW)).toBeNull();
     expect(readFedDecision({ markets: [{ ticker: "KXFEDDECISION-26DEC-X9", yes_bid_dollars: "0.5", yes_ask_dollars: "0.5" }] }, NOW)).toBeNull();

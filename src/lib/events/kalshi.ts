@@ -137,7 +137,9 @@ const FED_OUTCOMES: Record<string, string> = {
   C26: "a rate cut of more than 0.25 points",
 };
 
-// The likeliest outcome of one KXFEDDECISION event.
+// The likeliest outcome of one KXFEDDECISION event, shown only when traders favour it. A near-certain
+// outcome can lose its quote (nobody sells yes at $1), and the best of the rest would then headline
+// an unlikely outcome.
 export function readFedDecision(marketsJson: unknown, now: number): EventOdds | null {
   let best: { odds: EventOdds; midBps: number } | null = null;
   for (const market of list(marketsJson, "markets")) {
@@ -152,7 +154,7 @@ export function readFedDecision(marketsJson: unknown, now: number): EventOdds | 
       odds: { outcome, probabilityPercent: percent(quote.midBps), ticker, source: "Kalshi", url: marketUrl(market, "KXFEDDECISION") },
     };
   }
-  return best?.odds ?? null;
+  return best && best.midBps >= 5_000 ? best.odds : null;
 }
 
 function formatChange(value: number): string {
