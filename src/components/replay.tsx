@@ -19,6 +19,7 @@ const CHOICES: { id: Choice; label: string }[] = [
 
 const DEFAULT_PICK_DAYS = 14;
 const DAY_MS = 86_400_000;
+const HISTORY_REFRESH_MS = 60_000;
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
@@ -43,24 +44,21 @@ function percent(bps: bigint): string {
 
 function usePriceHistory(range: HistoryRange) {
   const [loaded, setLoaded] = useState<Partial<Record<HistoryRange, Point[] | "error">>>({});
+  const [attempt, setAttempt] = useState(0);
   const entry = loaded[range];
+  // Answers are kept per range, so one that lands after the user moved on is still worth keeping.
+  // A failed refresh keeps the prices already shown.
   useEffect(() => {
-    if (entry) return;
-    let alive = true;
-    api
-      .history(range)
-      .then((h) => alive && setLoaded((prev) => ({ ...prev, [range]: h.points.map(([t, p]): Point => [t, BigInt(p)]) })))
-      .catch(() => alive && setLoaded((prev) => ({ ...prev, [range]: "error" })));
-    return () => {
-      alive = false;
-    };
-  }, [range, entry]);
-  const retry = () =>
-    setLoaded((prev) => {
-      const next = { ...prev };
-      delete next[range];
-      return next;
-    });
+    const load = () =>
+      api
+        .history(range)
+        .then((h) => setLoaded((prev) => ({ ...prev, [range]: h.points.map(([t, p]): Point => [t, BigInt(p)]) })))
+        .catch(() => setLoaded((prev) => (Array.isArray(prev[range]) ? prev : { ...prev, [range]: "error" })));
+    load();
+    const timer = setInterval(load, HISTORY_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [range, attempt]);
+  const retry = () => setAttempt((n) => n + 1);
   return { points: entry === "error" ? null : (entry ?? null), failed: entry === "error", retry };
 }
 
