@@ -52,7 +52,9 @@ export function LatchCard({
 }) {
   const wallet = useWallet();
   const send = useSend(LATER);
-  const [reviewing, setReviewing] = useState(false);
+  // The quote key the review was opened for. A new amount, wallet or quote round closes the review,
+  // so it never reopens by itself once a fresh quote arrives.
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
   // The quote the signed transaction was built from, for the done step.
   const [signed, setSigned] = useState<LatchPreview | null>(null);
   const [amount, setAmount] = useState("5");
@@ -196,7 +198,7 @@ export function LatchCard({
       const built = await api.latchTransaction(authority, lamports);
       if (built.step === "onboard") {
         setQuoteRound((n) => n + 1);
-        setReviewing(false);
+        setReviewKey(null);
         return { reason: "This wallet needs a one-time Phoenix setup first." };
       }
       if (!quoteStillHolds(shown, built.preview.quote)) {
@@ -214,7 +216,7 @@ export function LatchCard({
     // Clear a stale latch message (such as "needs a one-time Phoenix setup first") so setup's own
     // result is the one on screen.
     send.reset();
-    setReviewing(false);
+    setReviewKey(null);
     void setup.run(async () => {
       const built = await api.onboardTransaction(authority);
       if (built.step === "ready") {
@@ -230,12 +232,12 @@ export function LatchCard({
 
   const openReview = () => {
     send.reset();
-    setReviewing(true);
+    setReviewKey(key);
   };
   const closeReview = () => {
     if (send.busy) return;
     send.reset();
-    setReviewing(false);
+    setReviewKey(null);
   };
   const onAction = signedOut ? wallet.login : disconnected ? wallet.reconnect : needsSetup ? setUp : openReview;
   const actionEnabled =
@@ -243,6 +245,7 @@ export function LatchCard({
     wallet.ready &&
     (signedOut || disconnected || (needsSetup ? !setup.locked && !send.locked : canLatch));
 
+  const reviewing = reviewKey !== null && reviewKey === key;
   const step = send.state.status === "done" ? "done" : reviewing && quote && !needsSetup ? "review" : "amount";
   const actionButton = useReturnFocus<HTMLButtonElement>(step === "review");
 
