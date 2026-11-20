@@ -26,6 +26,16 @@ function axis(value: number): string {
   return `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
+// FlatlineChart pads the value range by 18% each side and draws within about 80% of its height,
+// and a label pill is about 12% of the chart tall. Closer than that, the two pills would overlap.
+function labelsWouldOverlap(market: number[], held: number): boolean {
+  const values = market.concat(held);
+  const hi = Math.max(...values);
+  const span = Math.max(hi - Math.min(...values), hi * 0.04) * 1.36;
+  const gap = span > 0 ? (Math.abs(held - market[market.length - 1]) / span) * 0.8 : 0;
+  return gap < 0.14;
+}
+
 function percent(bps: bigint): string {
   const abs = bps < 0n ? -bps : bps;
   return `${abs / 100n}.${(abs % 100n) / 10n}%`;
@@ -86,6 +96,8 @@ export function Replay() {
   const now = points?.length ? points[points.length - 1] : null;
   const result = then && now && lamports && lamports > 0n ? replayLatch(lamports, then[1], now[1]) : null;
   const solAmount = lamports ? Number(lamports) / 1e9 : 0;
+  const market = shown.map(([, p]) => (Number(p) / 1e6) * solAmount);
+  const heldValue = result ? Number(result.latchedMicroUsd) / 1e6 : 0;
   const thenLabel = then ? dayFormat.format(then[0]) : "";
 
 
@@ -210,11 +222,13 @@ export function Replay() {
         ) : shown.length > 1 && then && now && result ? (
           <div className="h-[260px] lg:h-[352px]">
             <FlatlineChart
-              market={shown.map(([, p]) => (Number(p) / 1e6) * solAmount)}
-              heldValue={Number(result.latchedMicroUsd) / 1e6}
+              market={market}
+              heldValue={heldValue}
               latchIndex={latchAt - start}
               heldLabel={`Latched ${usd(result.latchedMicroUsd, { cents: false })}`}
-              marketLabel={`Not latched ${usd(result.notLatchedMicroUsd, { cents: false })}`}
+              marketLabel={
+                labelsWouldOverlap(market, heldValue) ? undefined : `Not latched ${usd(result.notLatchedMicroUsd, { cents: false })}`
+              }
               latchCaption={`Latch ${thenLabel}`}
               height={wide ? 352 : 260}
               formatAxis={axis}
