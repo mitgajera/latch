@@ -10,6 +10,8 @@ import { RateLimiter } from "@/server/rate-limit";
 
 export const PAGE_SIZE = 25;
 const CACHE_TTL_MS = 30_000;
+// The newest page is what a user checks right after a latch, so it goes stale sooner.
+const NEWEST_PAGE_TTL_MS = 10_000;
 const CACHE_MAX_KEYS = 500;
 // Fetching a page costs one RPC call per transaction, so fetch a few at a time and back off when
 // the RPC provider says to slow down.
@@ -105,7 +107,7 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
 export function activityPage(authority: Authority, before: Signature | null): Promise<ActivityPage> {
   const key = `${authority}:${before ?? ""}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.page;
+  if (hit && Date.now() - hit.at < (before ? CACHE_TTL_MS : NEWEST_PAGE_TTL_MS)) return hit.page;
 
   const page = loadPage(authority, before);
   cache.delete(key);
