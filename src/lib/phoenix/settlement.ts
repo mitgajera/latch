@@ -349,6 +349,14 @@ function isLoginRequired(error: unknown): boolean {
   return error instanceof PhoenixHttpError && (error.status === 401 || error.status === 403);
 }
 
+function rejectUnless<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    throw new SettlementRejected(error instanceof Error ? error.message : String(error), { cause: error });
+  }
+}
+
 // Asks Phoenix's swap route for the swap, validates it, and appends the withdraw of every lamport the
 // swap does not sell. Phoenix's own unsigned transaction is not used: the swap and withdraw are signed
 // together so the SOL comes back with one approval.
@@ -379,6 +387,9 @@ export async function planSettlement(
     });
   } catch (error) {
     if (isLoginRequired(error)) throw new SettlementLoginRequired();
+    if (error instanceof PhoenixHttpError) {
+      throw new SettlementRejected(`Phoenix's swap route answered HTTP ${error.status}`, { cause: error });
+    }
     throw error;
   }
 
@@ -388,7 +399,8 @@ export async function planSettlement(
     userTokenAccount(authority, exchange.canonicalMint),
     userTokenAccount(authority, WRAPPED_SOL_MINT),
   ]);
-  const swap = assertSettlementSwap(response.instructions, {
+  // Anything Phoenix returns that fails these checks is refused as a whole, never partly used.
+  const swap = rejectUnless(() => assertSettlementSwap(response.instructions, {
     authority,
     phoenixProgram: phoenixProgramAddress,
     traderAccount: live.traderAccount,
@@ -401,14 +413,15 @@ export async function planSettlement(
     arenas: [...exchange.globalTraderIndex, ...exchange.activeTraderBuffer],
     maxLamportsIn: lamports,
     debtMicroUsd: live.debtMicroUsd,
-  });
+  }));
+  const lookupTables = rejectUnless(() => response.addressLookupTableAddresses.map((table) => address(table)));
 
   const withdrawLamports = live.nativeSolLamports - swap.amountIn;
   const withdraw = await buildWithdrawSolInstructions(ctx, authority, withdrawLamports);
   const budget = computeBudgetInstructions(swap.computeUnitLimit ?? response.computeUnitLimit, swap.microLamportsPerUnit);
   return {
     instructions: [...budget, ...swap.instructions, ...withdraw],
-    lookupTables: response.addressLookupTableAddresses.map((table) => address(table)),
+    lookupTables,
     lamportsIn: swap.amountIn,
     minQuoteOut: swap.minQuoteOut,
     withdrawLamports,

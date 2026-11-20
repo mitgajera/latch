@@ -485,11 +485,18 @@ describe("planSettlement", () => {
     }
   });
 
-  it("passes other Phoenix failures through unchanged", async () => {
+  it("turns other Phoenix answers into a refused settlement and passes anything else through", async () => {
+    for (const status of [429, 500]) {
+      const { ctx } = fakeContext(async () => {
+        throw new PhoenixHttpError(status, `HTTP ${status}`);
+      });
+      await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toThrow(new RegExp(`HTTP ${status}`));
+      await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementRejected);
+    }
     const { ctx } = fakeContext(async () => {
-      throw new PhoenixHttpError(500, "HTTP 500");
+      throw new TypeError("fetch failed");
     });
-    await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(PhoenixHttpError);
+    await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(TypeError);
   });
 
   it("refuses without asking Phoenix when the SOL left cannot cover the debt", async () => {
@@ -506,6 +513,12 @@ describe("planSettlement", () => {
       instructions: [await swapIx({ amountIn: BigInt(request.amountAtoms!) + 1n })],
     }));
     await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toThrow(/more SOL/);
+    await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementRejected);
+  });
+
+  it("refuses a lookup table that is not an address", async () => {
+    const { ctx } = fakeContext(async (request) => ({ ...(await response(request)), addressLookupTableAddresses: ["not-an-address"] }));
+    await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementRejected);
   });
 });
 
