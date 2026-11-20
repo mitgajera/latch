@@ -39,6 +39,7 @@ const WALLET = "92SNriFKWWvsrTutgrkXpz6SXxYJpQdJqGGH5KZ3RCYL";
 const SYSTEM = "11111111111111111111111111111111";
 const ONBOARDER = "Vote111111111111111111111111111111111111111";
 const STRANGER = "Stake11111111111111111111111111111111111111";
+const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 
 // register_trader: id, max positions 128 (u32), preference bits 0 (u32), pda index 0, subaccount 0.
 const REGISTER_DATA = [75, 243, 224, 167, 1, 5, 51, 32, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -163,7 +164,9 @@ describe("planOnboarding", () => {
 });
 
 describe("assertSignedOnboarding", () => {
-  async function signedSetup(options: { payer?: KeyPairSigner; programId?: string; sign?: boolean } = {}) {
+  async function signedSetup(
+    options: { payer?: KeyPairSigner; programId?: string; sign?: boolean; walletAdds?: number[][] } = {},
+  ) {
     const user = await generateKeyPairSigner();
     const payer = options.payer ?? user;
     const instruction = toKitInstruction({
@@ -183,7 +186,14 @@ describe("assertSignedOnboarding", () => {
             { blockhash: SYSTEM as Blockhash, lastValidBlockHeight: 1n },
             message,
           ),
-        (message) => appendTransactionMessageInstructions([instruction], message),
+        (message) =>
+          appendTransactionMessageInstructions(
+            [
+              ...(options.walletAdds ?? []).map((data) => ({ programAddress: address(COMPUTE_BUDGET), data: Uint8Array.from(data) })),
+              instruction,
+            ],
+            message,
+          ),
       ),
     );
     const keyPairs = options.sign === false ? [] : [user.keyPair, ...(payer === user ? [] : [payer.keyPair])];
@@ -203,7 +213,24 @@ describe("assertSignedOnboarding", () => {
 
   it("refuses an instruction for another program", async () => {
     const { user, base64 } = await signedSetup({ programId: SYSTEM });
-    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/unexpected instruction/);
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/wallet changed/);
+  });
+
+  it("accepts a priority fee a wallet adds, within the caps", async () => {
+    // SetComputeUnitLimit 200_000 and SetComputeUnitPrice 50_000 micro-lamports per unit.
+    const limit = [2, 0x40, 0x0d, 0x03, 0x00];
+    const price = [3, 0x50, 0xc3, 0, 0, 0, 0, 0, 0];
+    const { user, base64 } = await signedSetup({ walletAdds: [limit, price] });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).resolves.toBeUndefined();
+  });
+
+  it("refuses an excessive priority fee or any other compute budget change", async () => {
+    const pricey = [3, 0x01, 0x00, 0x10, 0, 0, 0, 0, 0]; // 1_048_577 micro-lamports per unit
+    const heap = [1, 0, 0, 1, 0]; // RequestHeapFrame
+    for (const add of [pricey, heap]) {
+      const { user, base64 } = await signedSetup({ walletAdds: [add] });
+      await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/wallet changed/);
+    }
   });
 
   it("refuses a transaction the user has not signed", async () => {

@@ -10,6 +10,7 @@ import {
   type Address,
   type CompiledTransactionMessage,
   type Instruction,
+  type ReadonlyUint8Array,
   type Transaction,
 } from "@solana/kit";
 import type { LatchPhoenixContext } from "./client";
@@ -137,6 +138,20 @@ export async function planOnboarding(ctx: LatchPhoenixContext, authority: Author
   };
 }
 
+// Some wallets add a priority fee when signing. That is allowed with caps: compute limit at the network
+// maximum and price at 1 lamport per compute unit, so at most about 0.0014 SOL extra.
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+const MAX_COMPUTE_UNITS = 1_400_000;
+const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000_000n;
+
+function isAllowedComputeBudget(data: ReadonlyUint8Array | undefined): boolean {
+  if (!data) return false;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data[0] === 2 && data.length === 5) return view.getUint32(1, true) <= MAX_COMPUTE_UNITS;
+  if (data[0] === 3 && data.length === 9) return view.getBigUint64(1, true) <= MAX_MICRO_LAMPORTS_PER_UNIT;
+  return false;
+}
+
 // Before relaying a signed onboarding transaction to Phoenix, check it is what we built: it decodes,
 // the user pays, every instruction targets Phoenix, and the user's signature is valid.
 export async function assertSignedOnboarding(
@@ -162,9 +177,10 @@ export async function assertSignedOnboarding(
     throw new RangeError("The setup transaction contains unexpected account lookups.");
   }
   for (const ix of message.instructions) {
-    if (message.staticAccounts[ix.programAddressIndex] !== phoenixProgram) {
-      throw new RangeError("The setup transaction contains an unexpected instruction.");
-    }
+    const program = message.staticAccounts[ix.programAddressIndex];
+    if (program === phoenixProgram) continue;
+    if (program === COMPUTE_BUDGET_PROGRAM && isAllowedComputeBudget(ix.data)) continue;
+    throw new RangeError("Your wallet changed the setup transaction, so it was not sent. Try again.");
   }
   const signature = transaction.signatures[authority];
   const key = await getPublicKeyFromAddress(authority);
