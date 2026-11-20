@@ -25,6 +25,7 @@ describe("enforce", () => {
   it("throws a 429 user error when any key is over its limit", () => {
     const limiter = new RateLimiter(1, 60_000);
     enforce(limiter, "ip:1", "wallet:x");
+    expect(() => enforce(limiter, "ip:1")).toThrow(expect.objectContaining({ status: 429 }));
     expect(() => enforce(limiter, "ip:1")).toThrow(UserError);
     expect(() => enforce(limiter, "ip:2", "wallet:x")).toThrow(/Too many requests/);
   });
