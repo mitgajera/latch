@@ -106,6 +106,15 @@ export function LatchCard({
     setAmount(text);
     setCarried({ unit: next, text, lamports });
   };
+  // Typed dollars are converted once, at the price of that moment. Otherwise every market refresh
+  // would change the lamports, drop the quote and briefly disable Latch. The quote panel still shows
+  // the live dollar value.
+  const typeDollars = (text: string) => {
+    const micro = usdToMicro(text);
+    const pinned = micro !== null && price ? usdToLamports(micro, price) : null;
+    changeAmount(text, pinned === null ? null : { unit: "usd", text, lamports: pinned });
+  };
+
   // In dollars a share keeps its own lamports, so a later price move cannot push it past the balance.
   const fillShare = (shareLamports: bigint) => {
     if (unit === "usd" && price) {
@@ -236,9 +245,7 @@ export function LatchCard({
             inputMode="decimal"
             value={amount}
             onChange={(event) =>
-              changeAmount(
-                unit === "usd" ? event.target.value.replace(/^\s*\$/, "") : event.target.value.replace(",", "."),
-              )
+              unit === "usd" ? typeDollars(event.target.value.replace(/^\s*\$/, "")) : changeAmount(event.target.value.replace(",", "."))
             }
             style={{ width: `${Math.min(Math.max(amount.length, 1), 9) + 0.4}ch` }}
             className="tabular bg-transparent font-display text-[40px] font-medium sm:text-[46px] tracking-[-0.04em] outline-none"
