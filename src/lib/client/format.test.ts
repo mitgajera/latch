@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { multiple, sol, solToLamports, usd } from "./format";
+import {
+  lamportsToSolInput,
+  lamportsToUsd,
+  microToUsdInput,
+  multiple,
+  sol,
+  solToLamports,
+  usd,
+  usdToLamports,
+  usdToMicro,
+} from "./format";
 
 describe("usd", () => {
   it("formats micro-USD with cents and thousands", () => {
@@ -49,6 +59,70 @@ describe("solToLamports", () => {
     for (const bad of ["", ".", "-1", "1e3", "abc", "1.0000000001", "1,5"]) {
       expect(solToLamports(bad)).toBeNull();
     }
+  });
+});
+
+describe("usdToMicro", () => {
+  it("parses dollars and cents exactly", () => {
+    expect(usdToMicro("500")).toBe(500_000_000n);
+    expect(usdToMicro(" 12.34 ")).toBe(12_340_000n);
+    expect(usdToMicro("0.01")).toBe(10_000n);
+    expect(usdToMicro("7.5")).toBe(7_500_000n);
+    expect(usdToMicro("3.")).toBe(3_000_000n);
+    expect(usdToMicro("$500")).toBe(500_000_000n);
+  });
+
+  it("accepts a leading dot", () => {
+    expect(usdToMicro(".5")).toBe(500_000n);
+    expect(usdToMicro("$.99")).toBe(990_000n);
+  });
+
+  it("accepts correct thousands commas only", () => {
+    expect(usdToMicro("1,234.56")).toBe(1_234_560_000n);
+    expect(usdToMicro("$12,345,678")).toBe(12_345_678_000_000n);
+    for (const bad of ["1,5", "12,34", "1,2345", ",500", "500,", "1,,000", "1234,567"]) {
+      expect(usdToMicro(bad)).toBeNull();
+    }
+  });
+
+  it("rejects too many decimals", () => {
+    expect(usdToMicro("1.234")).toBeNull();
+    expect(usdToMicro(".001")).toBeNull();
+  });
+
+  it("rejects negatives, empty and anything that is not a plain amount", () => {
+    for (const bad of ["", " ", ".", "$", "$.", "-1", "-$1", "$-1", "+1", "1e3", "abc", "1.2.3", "$ 5", "5$"]) {
+      expect(usdToMicro(bad)).toBeNull();
+    }
+  });
+
+  it("rejects absurdly large amounts", () => {
+    expect(usdToMicro("999999999999")).toBe(999_999_999_999_000_000n);
+    expect(usdToMicro("1000000000000")).toBeNull();
+  });
+});
+
+describe("dollar and SOL conversion", () => {
+  it("converts dollars to lamports, rounded down", () => {
+    expect(usdToLamports(500_000_000n, 74_400_000n)).toBe(6_720_430_107n);
+    expect(usdToLamports(1n, 3n)).toBe(333_333_333n);
+    expect(usdToLamports(500_000_000n, 0n)).toBeNull();
+  });
+
+  it("converts lamports to dollars, rounded down", () => {
+    expect(lamportsToUsd(6_720_430_107n, 74_400_000n)).toBe(499_999_999n);
+    expect(lamportsToUsd(5_000_000_000n, 150_000_000n)).toBe(750_000_000n);
+  });
+
+  it("writes editable inputs", () => {
+    expect(microToUsdInput(499_999_999n)).toBe("499.99");
+    expect(microToUsdInput(750_000_000n)).toBe("750");
+    expect(microToUsdInput(1_050_000n)).toBe("1.05");
+    expect(microToUsdInput(-5n)).toBe("0");
+    expect(lamportsToSolInput(6_720_430_107n)).toBe("6.720430107");
+    expect(lamportsToSolInput(5_000_000_000n)).toBe("5");
+    expect(lamportsToSolInput(2_500_000_000n)).toBe("2.5");
+    expect(solToLamports(lamportsToSolInput(6_720_430_107n))).toBe(6_720_430_107n);
   });
 });
 
