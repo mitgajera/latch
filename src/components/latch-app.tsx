@@ -116,20 +116,31 @@ function useAccount(address: string | null, held: boolean) {
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const heldRef = useRef(held);
+  // Bumped when a hold starts, so a background poll already in flight when the done step appeared is
+  // dropped when it lands instead of switching the screen.
+  const pollRound = useRef(0);
   useEffect(() => {
     heldRef.current = held;
+    if (held) pollRound.current += 1;
   }, [held]);
   useEffect(() => {
     if (!address) return;
     let alive = true;
-    const load = () =>
-      api
+    const load = (background: boolean) => {
+      const round = pollRound.current;
+      const stale = () => !alive || (background && (heldRef.current || round !== pollRound.current));
+      return api
         .account(address)
-        .then((account) => alive && setState({ address, account, error: null }))
-        .catch((e: Error) => alive && setState((prev) => ({ address, account: prev?.address === address ? prev.account : null, error: e.message })));
-    load();
+        .then((account) => {
+          if (!stale()) setState({ address, account, error: null });
+        })
+        .catch((e: Error) => {
+          if (!stale()) setState((prev) => ({ address, account: prev?.address === address ? prev.account : null, error: e.message }));
+        });
+    };
+    void load(false);
     const timer = setInterval(() => {
-      if (!heldRef.current) void load();
+      if (!heldRef.current) void load(true);
     }, ACCOUNT_REFRESH_MS);
     return () => {
       alive = false;
