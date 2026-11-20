@@ -34,12 +34,22 @@ export function FlowStep({
   );
 }
 
-// The step heading takes focus when the step opens, so keyboard and screen reader users land on it.
-export function StepHeading({ children, className = "" }: { children: ReactNode; className?: string }) {
+// The step heading takes focus when the step opens and again whenever `focusKey` changes (for example
+// when signing starts and the focused button turns disabled), so keyboard and screen reader users
+// always land on the current step.
+export function StepHeading({
+  children,
+  focusKey,
+  className = "",
+}: {
+  children: ReactNode;
+  focusKey?: string;
+  className?: string;
+}) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     ref.current?.focus();
-  }, []);
+  }, [focusKey]);
   return (
     <h3 ref={ref} tabIndex={-1} className={`font-display text-[22px] font-medium tracking-[-0.03em] outline-none ${className}`}>
       {children}

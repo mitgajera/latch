@@ -260,13 +260,14 @@ export function LatchCard({
 
       {step === "done" && send.state.status === "done" ? (
         <LatchDone
+          key="done"
           preview={signed ?? preview}
           signature={send.state.signature}
           onContinue={onLatched}
         />
       ) : step === "review" && preview && quote ? (
-        <FlowStep label="Review your latch" onEscape={closeReview} className="mt-[18px]">
-          <StepHeading>Review your latch</StepHeading>
+        <FlowStep key="review" label="Review your latch" onEscape={closeReview} className="mt-[18px]">
+          <StepHeading focusKey={send.busy ? "signing" : "review"}>Review your latch</StepHeading>
           <p className="mt-1 text-sm leading-relaxed text-muted">
             Latch moves your SOL into your own Phoenix account and holds its dollar value steady until you unlatch.
           </p>

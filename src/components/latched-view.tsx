@@ -112,7 +112,7 @@ export function LatchedView({
 
       <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {step === "done" && send.state.status === "done" ? (
-          <FlowStep label="Unlatched" className="px-6 py-[22px]">
+          <FlowStep key="done" label="Unlatched" className="px-6 py-[22px]">
             <StepHeading className="tabular">
               Unlatched. {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet.
             </StepHeading>
@@ -130,8 +130,8 @@ export function LatchedView({
             <FlowStatus text={movingOn ? "Updating your account" : null} />
           </FlowStep>
         ) : step === "review" ? (
-          <FlowStep label="Review your unlatch" onEscape={closeReview} className="px-6 py-[22px]">
-            <StepHeading>Review your unlatch</StepHeading>
+          <FlowStep key="review" label="Review your unlatch" onEscape={closeReview} className="px-6 py-[22px]">
+            <StepHeading focusKey={send.busy ? "signing" : "review"}>Review your unlatch</StepHeading>
             <p className="mt-1 text-sm leading-relaxed text-muted">
               Unlatch sends your SOL back to your wallet. From then on its dollar value moves with SOL again.
             </p>
