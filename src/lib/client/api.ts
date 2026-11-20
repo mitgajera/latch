@@ -1,3 +1,5 @@
+import type { HistoryRange } from "@/lib/latch/history";
+
 type Amount = string;
 
 export interface MarketSummary {
@@ -63,6 +65,9 @@ export interface Region {
   restricted: boolean;
 }
 
+export type { HistoryRange };
+
+// Candle closes as [time in ms, micro-USD], oldest first.
 export interface History {
   points: [number, Amount][];
 }
@@ -114,7 +119,7 @@ export type UnlatchTransaction =
 
 export const api = {
   market: () => call<MarketSummary>("/api/market"),
-  history: () => call<History>("/api/history"),
+  history: (range?: HistoryRange) => call<History>(range ? `/api/history?range=${range}` : "/api/history"),
   region: () => call<Region>("/api/region"),
   account: (authority: string) => call<AccountSummary & { walletLamports: Amount }>("/api/account", { authority }),
   preview: (lamports: bigint, authority: string | null, signal?: AbortSignal) =>

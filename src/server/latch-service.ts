@@ -11,11 +11,11 @@ import {
   type Instruction,
 } from "@solana/kit";
 import { fundingPerDayMicroUsd } from "@/lib/latch/funding";
+import { DEFAULT_HISTORY_RANGE, HISTORY_RANGES, toPricePoints, type HistoryRange } from "@/lib/latch/history";
 import { resolveMarketForPosition } from "@/lib/latch/market";
 import { quoteLatch } from "@/lib/latch/quote";
 import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel, type Position } from "@/lib/latch/risk";
 import { planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
-import { floorScaled } from "@/lib/latch/units";
 import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
@@ -34,7 +34,6 @@ import { enforce } from "./rate-limit";
 
 const MARKET_TTL_MS = 5_000;
 const HISTORY_TTL_MS = 60_000;
-const HISTORY_HOURS = 168;
 const WALLET_RESERVE_LAMPORTS = 400_000n;
 
 interface Session {
@@ -45,7 +44,8 @@ interface Session {
 
 let shared: { config: ServerConfig; ctx: LatchPhoenixContext } | null = null;
 let cachedMarket: { live: LiveMarket; at: number } | null = null;
-let cachedHistory: { points: [number, bigint][]; at: number } | null = null;
+const cachedHistory = new Map<HistoryRange, { points: [number, bigint][]; at: number }>();
+const loadingHistory = new Map<HistoryRange, Promise<[number, bigint][]>>();
 
 async function session(): Promise<Session> {
   if (!shared) {
@@ -93,17 +93,25 @@ async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instruct
   };
 }
 
-export async function priceHistory() {
+async function loadHistory(range: HistoryRange): Promise<[number, bigint][]> {
   const { ctx } = await session();
-  if (!cachedHistory || Date.now() - cachedHistory.at > HISTORY_TTL_MS) {
-    const candles = await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe: "1h", limit: HISTORY_HOURS });
-    const points = candles
-      .filter((candle) => Number.isFinite(Number(candle.close)) && Number.isFinite(Number(candle.time)))
-      .map((candle): [number, bigint] => [Number(candle.time), floorScaled(Number(candle.close), 6)])
-      .sort((a, b) => a[0] - b[0]);
-    cachedHistory = { points, at: Date.now() };
+  const { timeframe, limit } = HISTORY_RANGES[range];
+  const points = toPricePoints(await ctx.phoenix.api.candles().getCandles(SOL_SYMBOL, { timeframe, limit }));
+  // An empty answer is cached too, so a quiet market does not send every request to Phoenix.
+  cachedHistory.set(range, { points, at: Date.now() });
+  return points;
+}
+
+export async function priceHistory(range: HistoryRange = DEFAULT_HISTORY_RANGE) {
+  const cached = cachedHistory.get(range);
+  if (cached && Date.now() - cached.at <= HISTORY_TTL_MS) return { points: cached.points };
+  // Requests that arrive while Phoenix is being asked share that one answer.
+  let pending = loadingHistory.get(range);
+  if (!pending) {
+    pending = loadHistory(range).finally(() => loadingHistory.delete(range));
+    loadingHistory.set(range, pending);
   }
-  return { points: cachedHistory.points };
+  return { points: await pending };
 }
 
 export async function marketSummary() {
