@@ -1,12 +1,27 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "./logo";
 import { shortAddress, useWallet } from "./wallet";
 import { usd } from "@/lib/client/format";
 
+function NavLink({ href, current, children }: { href: string; current: boolean; children: string }) {
+  return (
+    <Link
+      href={href}
+      aria-current={current ? "page" : undefined}
+      className={`rounded-full px-3.5 py-2 ${current ? "bg-card font-medium text-ink" : "text-muted hover:text-ink"}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function TopBar({ priceMicroUsd }: { priceMicroUsd: string | null }) {
   const wallet = useWallet();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
 
@@ -28,9 +43,9 @@ export function TopBar({ priceMicroUsd }: { priceMicroUsd: string | null }) {
     <header className="flex h-16 flex-none items-center justify-between gap-3 border-b border-line px-5 lg:h-[76px] lg:px-14">
       <Wordmark />
       <nav className="hidden gap-1.5 text-sm md:flex" aria-label="Main">
-        <a className="rounded-full bg-card px-3.5 py-2 font-medium text-ink" href="#" aria-current="page">Overview</a>
+        <NavLink href="/" current={pathname === "/"}>Overview</NavLink>
         <span className="rounded-full px-3.5 py-2 text-muted" title="Coming soon">Rules</span>
-        <span className="rounded-full px-3.5 py-2 text-muted" title="Coming soon">Activity</span>
+        <NavLink href="/activity" current={pathname === "/activity"}>Activity</NavLink>
       </nav>
       <div ref={area} className="relative flex items-center gap-1 text-[13px] sm:gap-2.5">
         <span className="flex items-center gap-2 py-2 text-muted sm:px-2.5">
