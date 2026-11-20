@@ -70,7 +70,7 @@ export function shareImagePath(card: ShareCard): string {
 }
 
 export function shareText(card: ShareCard): string {
-  return `I latched ${solLabel(card.lamports)} SOL at ${usd(card.priceMicroUsd)}. ${valueLabel(card.valueMicroUsd)} held steady, earning while it waits.`;
+  return `I latched ${solLabel(card.lamports)} SOL at ${usd(card.priceMicroUsd)}. ${valueLabel(card.valueMicroUsd)} held steady.`;
 }
 
 // NEXT_PUBLIC_APP_URL wins when it is a valid http(s) URL; otherwise the caller's origin is used.

@@ -17,7 +17,7 @@ export function GET(request: Request) {
     icon: `${origin}${ENDPOINT}/icon`,
     title: "Latch",
     description:
-      "Lock the dollar value of your SOL. Your SOL stays in your own account, earns while latched, and you can unlatch any time from the Latch app.",
+      "Lock the dollar value of your SOL. Your SOL stays in your own account, and you can unlatch any time from the Latch app.",
     label: "Latch SOL",
     links: {
       actions: [

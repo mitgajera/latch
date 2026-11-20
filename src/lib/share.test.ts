@@ -64,7 +64,7 @@ describe("labels and links", () => {
 
   it("writes share text without trading words", () => {
     const text = shareText(card);
-    expect(text).toBe("I latched 5 SOL at $148.20. $741 held steady, earning while it waits.");
+    expect(text).toBe("I latched 5 SOL at $148.20. $741 held steady.");
     expect(text).not.toMatch(/short|perp|margin|funding|leverage/i);
   });
 
