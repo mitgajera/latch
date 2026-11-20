@@ -20,6 +20,14 @@ import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type Latch
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { collateralHeadroom, loadLiveMarket, type LiveMarket } from "@/lib/phoenix/market";
 import { assertSignedOnboarding, planOnboarding, submitOnboarding } from "@/lib/phoenix/onboarding";
+import {
+  SettlementLoginRequired,
+  SettlementRejected,
+  SettlementTooLarge,
+  assertSettlementSimulation,
+  compileSettlement,
+  planSettlement,
+} from "@/lib/phoenix/settlement";
 import { buildLatchInstructions } from "@/lib/phoenix/transactions";
 import {
   buildReleaseReserveInstructions,
@@ -271,6 +279,34 @@ export async function accountSummary(authority: Authority) {
   return { walletLamports: balance.value, ...summarizeAccount(live, account, config.reserveBufferBps) };
 }
 
+// After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
+// it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
+async function settlementTransaction(
+  config: ServerConfig,
+  ctx: LatchPhoenixContext,
+  live: LiveMarket,
+  authority: Authority,
+  account: LiveAccount,
+) {
+  try {
+    const plan = await asUserErrorAsync(
+      () => planSettlement(ctx, authority, account, live.markPriceMicroUsd, config.slippageBps),
+      409,
+    );
+    const rpc = createSolanaRpc(config.rpcUrl);
+    const built = await compileSettlement(rpc, authority, plan);
+    await assertSettlementSimulation(rpc, authority, built.transaction, plan.withdrawLamports);
+    return { step: "sign" as const, ...built };
+  } catch (error) {
+    if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };
+    if (error instanceof SettlementTooLarge || error instanceof SettlementRejected) {
+      console.error(error);
+      throw new UserError("Phoenix could not prepare the last step right now. Your SOL is safe. Try again in a few minutes.", 503);
+    }
+    throw error;
+  }
+}
+
 export async function unlatchTransaction(authority: Authority) {
   const { config, ctx, live } = await session();
   const account = await tryReadAccount(ctx, authority);
@@ -278,7 +314,7 @@ export async function unlatchTransaction(authority: Authority) {
   const shortBaseLots = shortOf(account);
 
   if (shortBaseLots === 0n) {
-    if (account.debtMicroUsd > 0n) return { step: "settle" as const, debtMicroUsd: account.debtMicroUsd };
+    if (account.debtMicroUsd > 0n) return settlementTransaction(config, ctx, live, authority, account);
     if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
     const instructions = await buildReleaseReserveInstructions(ctx, authority, account);
     return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
