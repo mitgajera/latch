@@ -640,8 +640,9 @@ describe("assertSettlementSimulation", () => {
 
   type Raw = { lamports: bigint; owner: string; data: [string, "base64"] } | null;
   const wallet = (lamports: bigint): Raw => ({ lamports, owner: SYSTEM, data: ["", "base64"] });
-  const token = (amount: bigint, delegate?: string, owner?: string): Raw => ({
-    lamports: RENT,
+  // A wrapped SOL account holds its tokens as lamports on top of rent.
+  const token = (amount: bigint, delegate?: string, owner?: string, lamports = RENT): Raw => ({
+    lamports,
     owner: TOKEN_PROGRAM,
     data: [tokenAccount(amount, delegate, owner), "base64"],
   });
@@ -712,10 +713,15 @@ describe("assertSettlementSimulation", () => {
   });
 
   it("requires a closed wrapped SOL account's SOL to come back to the wallet", async () => {
-    const pre = [wallet(BEFORE), null, token(3_000_000n)];
-    const { rpc: back } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT), null, null]);
+    const WRAPPED = 3_000_000n;
+    const pre = [wallet(BEFORE), null, token(WRAPPED, undefined, undefined, RENT + WRAPPED)];
+    const refund = RENT + WRAPPED;
+    const { rpc: back } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + refund), null, null]);
     await expect(run(back)).resolves.toBeUndefined();
-    const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW - MAX_WALLET_COST_LAMPORTS + RENT - 1n), null, null]);
+    // Only the rent coming back, with the wrapped 0.003 SOL kept elsewhere, is beyond the fee allowance.
+    const { rpc: rentOnly } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT - MAX_WALLET_COST_LAMPORTS), null, null]);
+    await expect(run(rentOnly)).rejects.toThrow(/more SOL/);
+    const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + refund - MAX_WALLET_COST_LAMPORTS - 1n), null, null]);
     await expect(run(lost)).rejects.toThrow(/more SOL/);
   });
 });
