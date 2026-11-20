@@ -7,7 +7,7 @@ import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 
@@ -157,6 +157,10 @@ function shareCardOf(summary: Latched): ShareCard | null {
 
 function ShareActions({ summary }: { summary: Latched }) {
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+  }, []);
   const card = shareCardOf(summary);
   if (!card) return null;
 
@@ -171,7 +175,9 @@ function ShareActions({ summary }: { summary: Latched }) {
     } catch {
       setCopied("failed");
     }
-    setTimeout(() => setCopied("idle"), 2000);
+    // Restart the countdown on each click so an older timer cannot clear a newer label.
+    if (resetTimer.current) clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setCopied("idle"), 2000);
   };
 
   const pill =
