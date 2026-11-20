@@ -1,5 +1,17 @@
 import { getPhoenixTraderSubaccountAddress, type Authority } from "@ellipsis-labs/rise";
-import { AccountRole, address, type Address, type Instruction } from "@solana/kit";
+import {
+  AccountRole,
+  address,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getPublicKeyFromAddress,
+  getTransactionDecoder,
+  verifySignature,
+  type Address,
+  type CompiledTransactionMessage,
+  type Instruction,
+  type Transaction,
+} from "@solana/kit";
 import type { LatchPhoenixContext } from "./client";
 
 export interface ApiInstruction {
@@ -82,6 +94,42 @@ export async function planOnboarding(ctx: LatchPhoenixContext, authority: Author
     onboarder: response.traderOnboarder,
     instructions: response.instructions.map(toKitInstruction),
   };
+}
+
+// Before relaying a signed onboarding transaction to Phoenix, check it is what we built: it decodes,
+// the user pays, every instruction targets Phoenix, and the user's signature is valid.
+export async function assertSignedOnboarding(
+  signedTransactionBase64: string,
+  authority: Address,
+  phoenixProgram: Address,
+): Promise<void> {
+  let transaction: Transaction;
+  let message: CompiledTransactionMessage;
+  try {
+    transaction = getTransactionDecoder().decode(getBase64Encoder().encode(signedTransactionBase64));
+    message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+  } catch {
+    throw new RangeError("The signed setup transaction could not be read.");
+  }
+  if (message.version !== 0) {
+    throw new RangeError("The setup transaction has an unexpected format.");
+  }
+  if (message.staticAccounts[0] !== authority) {
+    throw new RangeError("The setup transaction must be paid by your wallet.");
+  }
+  if (message.addressTableLookups?.length) {
+    throw new RangeError("The setup transaction contains unexpected account lookups.");
+  }
+  for (const ix of message.instructions) {
+    if (message.staticAccounts[ix.programAddressIndex] !== phoenixProgram) {
+      throw new RangeError("The setup transaction contains an unexpected instruction.");
+    }
+  }
+  const signature = transaction.signatures[authority];
+  const key = await getPublicKeyFromAddress(authority);
+  if (!signature || !(await verifySignature(key, signature, transaction.messageBytes))) {
+    throw new RangeError("Your wallet's signature on the setup transaction is missing or invalid.");
+  }
 }
 
 export async function submitOnboarding(

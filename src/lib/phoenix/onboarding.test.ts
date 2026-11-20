@@ -4,10 +4,30 @@ import {
   type BuildRegisterIxsResponse,
   type PhoenixProgramAddress,
 } from "@ellipsis-labs/rise";
-import { AccountRole, address } from "@solana/kit";
+import {
+  AccountRole,
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createTransactionMessage,
+  generateKeyPairSigner,
+  getBase64EncodedWireTransaction,
+  partiallySignTransaction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+  type Blockhash,
+  type KeyPairSigner,
+} from "@solana/kit";
 import { describe, expect, it } from "vitest";
 import type { LatchPhoenixContext } from "./client";
-import { assertOnboardingInstructions, planOnboarding, toKitInstruction, type ApiInstruction } from "./onboarding";
+import {
+  assertOnboardingInstructions,
+  assertSignedOnboarding,
+  planOnboarding,
+  toKitInstruction,
+  type ApiInstruction,
+} from "./onboarding";
 
 const PROGRAM = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 const WALLET = "92SNriFKWWvsrTutgrkXpz6SXxYJpQdJqGGH5KZ3RCYL";
@@ -101,6 +121,71 @@ describe("planOnboarding", () => {
   it("reports when the account is already set up", async () => {
     const { ctx } = await fakeContext({ includeRegisterTrader: false });
     await expect(planOnboarding(ctx, WALLET as Authority)).resolves.toMatchObject({ needed: false });
+  });
+});
+
+describe("assertSignedOnboarding", () => {
+  async function signedSetup(options: { payer?: KeyPairSigner; programId?: string; sign?: boolean } = {}) {
+    const user = await generateKeyPairSigner();
+    const payer = options.payer ?? user;
+    const instruction = toKitInstruction({
+      programId: options.programId ?? PROGRAM,
+      data: [1, 2, 3],
+      keys: [
+        { pubkey: user.address, isSigner: true, isWritable: true },
+        { pubkey: ONBOARDER, isSigner: true, isWritable: false },
+      ],
+    });
+    const compiled = compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (message) => setTransactionMessageFeePayer(payer.address, message),
+        (message) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            { blockhash: SYSTEM as Blockhash, lastValidBlockHeight: 1n },
+            message,
+          ),
+        (message) => appendTransactionMessageInstructions([instruction], message),
+      ),
+    );
+    const keyPairs = options.sign === false ? [] : [user.keyPair, ...(payer === user ? [] : [payer.keyPair])];
+    const signed = keyPairs.length ? await partiallySignTransaction(keyPairs, compiled) : compiled;
+    return { user, base64: getBase64EncodedWireTransaction(signed) };
+  }
+
+  it("accepts a setup paid and signed by the user, still waiting for Phoenix's signature", async () => {
+    const { user, base64 } = await signedSetup();
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).resolves.toBeUndefined();
+  });
+
+  it("refuses a transaction paid by someone else", async () => {
+    const { user, base64 } = await signedSetup({ payer: await generateKeyPairSigner() });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/paid by your wallet/);
+  });
+
+  it("refuses an instruction for another program", async () => {
+    const { user, base64 } = await signedSetup({ programId: SYSTEM });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/unexpected instruction/);
+  });
+
+  it("refuses a transaction the user has not signed", async () => {
+    const { user, base64 } = await signedSetup({ sign: false });
+    await expect(assertSignedOnboarding(base64, user.address, address(PROGRAM))).rejects.toThrow(/missing or invalid/);
+  });
+
+  it("refuses a signature that does not match the message", async () => {
+    const { user, base64 } = await signedSetup();
+    // The message ends with the instruction data [1, 2, 3] and then an empty lookup table count, so
+    // the second-to-last byte is instruction data: the transaction still decodes but the signature breaks.
+    const bytes = Buffer.from(base64, "base64");
+    bytes[bytes.length - 2] ^= 0xff;
+    await expect(assertSignedOnboarding(bytes.toString("base64"), user.address, address(PROGRAM))).rejects.toThrow(
+      /missing or invalid/,
+    );
+  });
+
+  it("refuses input that is not a transaction", async () => {
+    await expect(assertSignedOnboarding("bm90IGEgdHg=", address(WALLET), address(PROGRAM))).rejects.toThrow(/could not be read/);
   });
 });
 
