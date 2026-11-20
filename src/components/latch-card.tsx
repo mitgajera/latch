@@ -115,7 +115,7 @@ export function LatchCard({
   else if (!signedOut && overBalance) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
   const canLatch = Boolean(
-    wallet.canSign && quote && lamports && !needsSetup && !overBalance && !loading && !send.locked,
+    wallet.canSign && quote && lamports && !needsSetup && !setup.busy && !overBalance && !loading && !send.locked,
   );
 
   const latch = () => {
