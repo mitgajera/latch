@@ -10,7 +10,7 @@ Latch is for people who hold SOL and want to stop riding its price for a while w
 2. In the same transaction it opens a **1x SOL short of the same size** on Phoenix's SOL perpetual market.
 3. While latched, the short gains what the SOL loses and loses what the SOL gains, so the dollar value holds.
 4. **Funding:** while funding is positive, the short is paid funding every hour, so you earn while latched. When funding turns negative, you pay it instead. The latched screen shows which one is happening and how much per day.
-5. **Unlatch** closes the short and withdraws your SOL back to your wallet in one transaction. If closing leaves a small dollar debt (fees, or funding paid), Phoenix keeps a small SOL reserve until that debt is settled. Latch cannot settle that debt for you yet. Once it is cleared, you bring the reserve back with one more tap.
+5. **Unlatch** closes the short and withdraws your SOL back to your wallet in one transaction. If closing leaves a small dollar debt (fees, or funding paid), Phoenix keeps a small SOL reserve until that debt is settled. Latch then offers "Finish and bring it back": one transaction that swaps just enough of the reserve to clear the debt and returns the rest of the SOL to your wallet.
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,10 @@ Everything below exists in `main` today.
 | Latch in SOL or USD | Enter the amount in SOL or in dollars, see a live quote (SOL deposited, dollar value locked, fee, liquidation price, safety, funding per day) | `src/components/latch-card.tsx`, `src/lib/latch/quote.ts` |
 | Price guard | The transaction is rebuilt at sign time and only signed if it deposits the same SOL, locks at least as much, and its worst price is no worse than the quote on screen. Otherwise you are asked to check the new amount | `quoteStillHolds` in `src/lib/client/api.ts` |
 | Latched view | Dollar value held, what the SOL would be worth unlatched, funding earned or paid per day and any funding waiting to settle, a safety meter with the liquidation price, and Unlatch | `src/components/latched-view.tsx` |
+| Review and done steps | Before the wallet prompt, the Latch review shows the dollar value you lock at least, the worst price, the fee, earning (or cost) per day and when it would be at risk. The Unlatch review shows the SOL back now, any SOL coming back shortly after, its dollar value against the latched value, and the fee. Each ends in a done step with a Solscan link that stays on screen until you move on | `src/components/flow-steps.tsx`, `latch-card.tsx`, `latched-view.tsx` |
 | Returning the reserve | After an unlatch, any SOL left in the Phoenix account is shown with a button to bring it back to your wallet | `LeftoverNotice` in `src/components/latch-app.tsx` |
+| Settlement in one approval | When an unlatch leaves a small dollar debt, one transaction swaps just enough SOL to clear it through Phoenix and returns the rest. Phoenix's swap instructions are validated, may not touch the user's other token accounts, and the whole transaction is simulated before you sign | `src/lib/phoenix/settlement.ts` |
+| Event shield and market odds | The next US rate decisions and inflation reports with countdowns, Kalshi traders' odds as plain information (never advice), and "latch before, unlatch after" with a local reminder. Automatic unlatch is not built yet | `src/components/event-shield.tsx`, `src/lib/events/` |
 | "If you had latched" replay | Pick a past date and amount, and see what latching then would have kept, using Phoenix SOL price candles over 7, 30 or 90 days | `src/components/replay.tsx`, `src/lib/latch/replay.ts` |
 | What-if simulator | Drag a future SOL price and compare your SOL latched vs not latched | `src/components/simulator.tsx` |
 | Share card and X preview | A 1200x630 card image of your latch, a share page whose X / Open Graph preview is that card, Share on X and copy link | `src/app/api/share/latch`, `src/app/share`, `src/lib/share.ts` |
@@ -42,7 +45,6 @@ Everything below exists in `main` today.
 | Region notice | A banner for visitors from the US, Canada and the UK, where Phoenix is not available | `src/components/region-notice.tsx`, `src/server/region.ts` |
 | Phone layout | Phone-width screens and a bottom tab bar for Overview and Activity | `src/components/bottom-nav.tsx` |
 
-**In progress (not in `main` yet):** an Event shield that uses Kalshi odds, one-approval settlement of the unlatch reserve, and review screens before latch and unlatch.
 
 ## What is real and what is not
 
@@ -55,7 +57,7 @@ Everything below exists in `main` today.
   - user-paid first-time setup followed by a latch
 - **Not yet verified on mainnet:**
   - that Phoenix's API accepts the user's wallet as the setup fee payer
-  - the settlement swap that clears a post-unlatch debt (the request is built in `src/lib/phoenix/unlatch.ts` but not wired into the app yet)
+  - the settlement swap that clears a post-unlatch debt: whether Phoenix's swap route needs a sign-in, and whether its real instructions pass Latch's checks and Phoenix's on-chain checks in one transaction
   - the Blink with real wallets and Blink clients
   - the Activity page on a real latch
 - **Not audited.** No security audit has been done. Use small amounts.
@@ -79,6 +81,10 @@ Dev3pack runs from 27 to 29 Nov 2026. **Everything in the repository today was b
 | 20 Nov | Replay | 7, 30 and 90 day price history and the "If you had latched" replay |
 | 20 Nov | Share and Blink | Share card image, share page with X preview, Solana Blink |
 | 20 Nov | Activity | Activity classification from trader account transactions, activity route and page, top bar and phone tab bar links |
+| 20 Nov | README | This document |
+| 20 Nov | Event shield | US rate decision and inflation calendar, Kalshi odds route with caching and graceful failure, Event shield section with reminders |
+| 20 Nov | Settlement | Validated Phoenix swap paired with the SOL withdraw in one transaction, simulation checks on the user's token accounts, wallet rent check |
+| 20 Nov | Latch and unlatch flows | Review and done steps for both, focus handling, done steps held against the background refresh |
 
 ### During the hackathon (27 to 29 Nov 2026)
 
@@ -153,7 +159,8 @@ src/
   lib/latch/      Math engine: exact integer math for quotes, fees, slippage, funding,
                   liquidation price, safety level, unlatch and withdrawal plans, replay
   lib/phoenix/    Phoenix adapter: live market and account reads, latch, unlatch and
-                  reserve transactions, onboarding, settlement swap request, activity
+                  reserve transactions, onboarding, settlement, activity
+  lib/events/     US rate decision and inflation calendar, Kalshi market data parsing
   lib/client/     Browser API client and number formatting
   lib/share*.ts   Share links, card text and share page metadata
   server/         Latch service, env config, rate limits, region check, Blink helpers,
@@ -175,7 +182,8 @@ API routes:
 | `/api/account` | POST | A wallet's latch status, earnings, safety and unlatch plan |
 | `/api/latch/preview` | POST | Quote for a latch amount |
 | `/api/latch/transaction` | POST | Unsigned latch transaction |
-| `/api/unlatch/transaction` | POST | Unsigned unlatch or return-reserve transaction |
+| `/api/unlatch/transaction` | POST | Unsigned unlatch, settlement or return-reserve transaction |
+| `/api/odds` | GET | Kalshi odds for SOL and upcoming US events, or `available: false` |
 | `/api/onboard/transaction` | POST | Unsigned first-time Phoenix setup transaction |
 | `/api/onboard/submit` | POST | Verify and relay the signed setup transaction |
 | `/api/activity` | POST | A wallet's latch history from its Phoenix trader account |
