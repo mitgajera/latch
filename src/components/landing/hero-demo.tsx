@@ -7,8 +7,8 @@ import { useWide } from "@/lib/client/use-wide";
 
 // An example holding, clearly labelled as one. The prices under it are real.
 const EXAMPLE_SOL = 10;
-// Where along the week the example latch happens, as a share of the points.
-const LATCH_AT = 0.38;
+// The example latches near the start of the week, so almost all of the week's moves happen after it.
+const LATCH_AT = 0.05;
 const REFRESH_MS = 60_000;
 
 type Point = [number, number];
@@ -90,7 +90,9 @@ export function HeroDemo() {
   const held = market[latchIndex] ?? 0;
   const now = market[market.length - 1] ?? 0;
   const latchedOn = points ? dayFormat.format(points[latchIndex][0]) : null;
-  const change = held > 0 ? ((now - held) / held) * 100 : 0;
+  const since = market.slice(latchIndex);
+  const low = since.length ? Math.min(...since) : 0;
+  const high = since.length ? Math.max(...since) : 0;
   const showMarketPill = market.length > 1 && !pillsOverlap(market, held);
 
   return (
@@ -102,7 +104,7 @@ export function HeroDemo() {
           </p>
           <p className="tabular mt-1 text-[15px] text-muted">
             {points
-              ? `SOL has moved ${change >= 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)}% since. The latched value has not.`
+              ? `Not latched, it swung between ${money.format(low)} and ${money.format(high)}. Latched, it held at ${money.format(held)}.`
               : failed
                 ? "Prices did not load."
                 : "Loading this week's prices from Phoenix."}
