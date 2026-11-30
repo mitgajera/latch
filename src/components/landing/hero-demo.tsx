@@ -97,7 +97,7 @@ export function HeroDemo() {
           <p className="font-display text-[19px] leading-tight font-medium tracking-[-0.02em] sm:text-[21px]">
             {latchedOn ? `${EXAMPLE_SOL} SOL, latched ${latchedOn}` : `${EXAMPLE_SOL} SOL, latched this week`}
           </p>
-          <p className="tabular mt-1 text-[15px] text-muted" aria-live="polite">
+          <p className="tabular mt-1 text-[15px] text-muted">
             {points
               ? `SOL has moved ${change >= 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)}% since. The latched value has not.`
               : failed
@@ -119,7 +119,11 @@ export function HeroDemo() {
 
       <div className="relative h-[280px] overflow-hidden rounded-[24px] bg-card sm:h-[340px] lg:h-[400px]">
         {points ? (
-          <>
+          <div
+            role="img"
+            aria-label={`Example: ${EXAMPLE_SOL} SOL latched ${latchedOn} held at ${money.format(held)}. Not latched, it would be worth ${money.format(now)} now.`}
+            className="h-full w-full"
+          >
             <FlatlineChart
               market={market}
               heldValue={held}
@@ -135,7 +139,7 @@ export function HeroDemo() {
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 -left-16 right-0 translate-x-full bg-[linear-gradient(to_right,transparent,var(--color-card)_64px)]"
             />
-          </>
+          </div>
         ) : failed ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
             <p className="text-[15px] text-muted">Phoenix prices are not reachable right now.</p>

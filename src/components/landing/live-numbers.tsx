@@ -73,7 +73,7 @@ export function LiveNumbers() {
 
   return (
     <div className="flex flex-col gap-10">
-      <dl className="grid gap-10 md:grid-cols-2 md:gap-12" aria-live="polite" aria-busy={market === null && !failed}>
+      <dl className="grid gap-10 md:grid-cols-2 md:gap-12" aria-busy={market === null && !failed}>
         <Figure label="SOL price right now" value={market ? usd(market.markPriceMicroUsd) : null}>
           <p className="max-w-[420px] text-[15px] leading-relaxed text-forest-soft">
             The live price on Phoenix, the same one every latch is quoted from.
@@ -94,7 +94,7 @@ export function LiveNumbers() {
             On Kalshi, traders put <span className="tabular font-semibold text-paper">{chance(odds.probabilityPercent)}</span> on SOL being at{" "}
             <span className="tabular font-semibold text-paper">{usd(odds.strikeMicroUsd, { cents: false })}</span> or higher by{" "}
             {closeFormat.format(Date.parse(odds.closesAt))}.{" "}
-            <a href={odds.url} target="_blank" rel="noreferrer" className="underline decoration-white/30 underline-offset-4 hover:decoration-white">
+            <a href={odds.url} target="_blank" rel="noreferrer" className="underline decoration-white/30 underline-offset-4 hover:decoration-white focus-visible:outline-mint">
               See the market
             </a>
             . Information, not advice.
