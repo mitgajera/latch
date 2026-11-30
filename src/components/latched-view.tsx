@@ -11,7 +11,7 @@ import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 type Plan = Latched["unlatch"]["plan"];
@@ -71,7 +71,8 @@ export function LatchedView({
   const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
-  const market = pricesUsd.map((p) => p * shortSol);
+  // Stable between renders, so the chart only compares and morphs when the prices really change.
+  const market = useMemo(() => pricesUsd.map((p) => p * shortSol), [pricesUsd, shortSol]);
   const marketNow = BigInt(summary.shortLamports) * BigInt(priceMicroUsd) / 1_000_000_000n;
   const diff = marketNow - BigInt(summary.heldValueMicroUsd);
   const plan = summary.unlatch.plan;
