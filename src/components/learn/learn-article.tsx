@@ -77,7 +77,7 @@ function Steps() {
       title: "Your SOL goes into your own Phoenix account",
       body: (
         <>
-          Phoenix is an exchange that runs entirely on Solana. Latch deposits your SOL into a Phoenix account that
+          Phoenix is an exchange built on Solana. Latch deposits your SOL into a Phoenix account that
           belongs to your wallet, where it works as <Strong>collateral</Strong>: backing that Phoenix counts at up to 80%
           of its value. Only your wallet can take it out.
         </>
