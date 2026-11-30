@@ -127,7 +127,7 @@ export function HeroDemo() {
         </ul>
       </div>
 
-      <div className="relative h-[280px] overflow-hidden rounded-[24px] bg-card sm:h-[340px] lg:h-[400px]">
+      <div className="relative h-[240px] overflow-hidden rounded-[24px] bg-card sm:h-[340px] lg:h-[400px]">
         {points ? (
           <div
             role="img"
@@ -141,7 +141,7 @@ export function HeroDemo() {
               heldLabel={`Held at ${money.format(held)}`}
               marketLabel={showMarketPill ? `Not latched ${money.format(now)}` : undefined}
               latchCaption="Latched"
-              height={wide ? 400 : 300}
+              height={wide ? 400 : 260}
               formatAxis={axisFor(market, held)}
             />
             <div
