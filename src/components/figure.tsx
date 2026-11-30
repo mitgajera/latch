@@ -50,8 +50,9 @@ function CountingText({ value, format }: { value: number; format: (value: number
 // when the number grows a digit, and only digits whose value changed move.
 function RollingText({ text }: { text: string }) {
   const chars = Array.from(text);
+  // Not selectable, so copying the figure takes the plain value beside it, not ten digits a slot.
   return (
-    <span aria-hidden="true">
+    <span aria-hidden="true" className="select-none">
       {chars.map((char, i) => {
         const place = chars.length - i;
         return /\d/.test(char) ? <RollingDigit key={`d${place}`} digit={Number(char)} /> : <span key={`c${place}${char}`}>{char}</span>;
