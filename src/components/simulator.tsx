@@ -66,7 +66,7 @@ export function Simulator({
           bottomInset={wide ? 66 : 0}
         />
       </div>
-      <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 shadow-[0_0_0_1px_var(--color-line),0_10px_24px_-16px_rgba(0,0,0,.25)] lg:absolute lg:right-6 lg:bottom-5 lg:left-6 lg:mt-0 lg:flex-row lg:items-center lg:gap-[18px]">
+      <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 shadow-panel lg:absolute lg:right-6 lg:bottom-5 lg:left-6 lg:mt-0 lg:flex-row lg:items-center lg:gap-[18px]">
         <div className="flex flex-1 items-center gap-3 lg:gap-[18px]">
           <label htmlFor="sim-target" className="text-[13px] whitespace-nowrap text-muted">
             If SOL goes to

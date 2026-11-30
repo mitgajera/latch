@@ -146,7 +146,7 @@ export function Replay() {
               aria-pressed={choice === id}
               onClick={() => setChoice(id)}
               className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[.97] motion-reduce:transition-none ${
-                choice === id ? "bg-paper text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "text-muted hover:text-ink"
+                choice === id ? "bg-paper text-ink shadow-segment" : "text-muted hover:text-ink"
               }`}
             >
               {label}

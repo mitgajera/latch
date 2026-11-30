@@ -144,7 +144,7 @@ export function FlatlineChart({
       )}
       <span
         aria-hidden="true"
-        className="tabular pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-forest px-3 py-1.5 font-display text-sm font-medium text-paper shadow-[0_6px_16px_-6px_rgba(15,61,48,.45)]"
+        className="tabular pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-forest px-3 py-1.5 font-display text-sm font-medium text-paper shadow-held"
         style={{ top: `${heldY}%`, left: `${heldLabelLeft}%` }}
       >
         {heldPill ?? heldLabel}
