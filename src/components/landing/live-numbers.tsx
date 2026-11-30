@@ -55,7 +55,12 @@ function Figure({ label, value, unit, children }: { label: string; value: string
       <dt className="text-[15px] font-medium text-forest-soft">{label}</dt>
       <dd className="flex flex-col gap-3">
         <span className="tabular font-display text-[56px] leading-[0.95] font-medium tracking-[-0.04em] text-mint sm:text-[72px] lg:text-[88px]">
-          {value ?? <span className="text-forest-soft/50">&nbsp;</span>}
+          {value ?? (
+            <>
+              <span aria-hidden="true" className="inline-block h-[0.72em] w-[4ch] rounded-xl bg-white/10 align-baseline motion-safe:animate-pulse" />
+              <span className="sr-only">Loading</span>
+            </>
+          )}
           {value && unit && <span className="ml-3 align-baseline font-sans text-[18px] font-medium tracking-normal text-forest-soft sm:text-[20px]">{unit}</span>}
         </span>
         {children}
