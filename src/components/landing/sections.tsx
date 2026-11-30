@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: "Unlatch",
-    body: "Unlatch whenever you like, with one approval. Your SOL comes back worth about the same dollars, which means fewer SOL if the price went up.",
+    body: "Unlatch whenever you like, with one approval. Most of your SOL comes back right away and a small reserve follows once settlement clears. Same dollars, so fewer SOL if the price went up.",
     tag: "Any time",
     tone: "bg-amber text-amber-ink",
   },
@@ -83,12 +83,12 @@ const SAFETY = [
   {
     Icon: ShieldIcon,
     title: "Every transaction checked",
-    body: "Transactions are decoded and simulated before they reach your wallet. Anything that would move funds in a way you did not ask for is refused.",
+    body: "Latch builds every latch and unlatch itself from Phoenix's own instructions, with a price limit set. The settlement swap Phoenix builds is decoded and simulated first, and refused if it would touch your funds in a way you did not ask for.",
   },
   {
     Icon: DoorIcon,
     title: "Unlatch any time",
-    body: "No lockup and no waiting period. One approval closes your latch and sends the SOL back to your wallet.",
+    body: "No lockup and no waiting period. One approval closes your latch and sends most of the SOL back to your wallet. A small reserve follows once settlement clears.",
   },
 ];
 
