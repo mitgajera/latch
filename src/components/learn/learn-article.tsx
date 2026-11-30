@@ -422,7 +422,7 @@ export function LearnArticle() {
               </Point>
               <Point title="Phoenix's parts are checked first" tone="safe">
                 <p>
-                  Setup and settlement include instructions that Phoenix prepares, so Latch checks them against a short
+                  Setup and settlement include instructions that Phoenix prepares, so Latch checks them against a fixed
                   list of what is allowed. Setup may only create your own Phoenix account, which cannot move funds, plus
                   a capped network priority fee. Settlement must be Phoenix&apos;s swap with a minimum that covers what is
                   owed, may not touch your other token accounts, and is simulated before you are asked to sign.

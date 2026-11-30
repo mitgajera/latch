@@ -18,7 +18,7 @@ function useCurrent(ids: string[]): string {
       for (const section of sections) {
         if (section.getBoundingClientRect().top <= line) found = section.id;
       }
-      // At the very bottom the last short sections can never reach the line, so the last one wins.
+      // At the very bottom the last brief sections can never reach the line, so the last one wins.
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
         found = sections[sections.length - 1]?.id ?? found;
       }
