@@ -5,8 +5,9 @@ import { fetchActivity, type ActivityEntry } from "@/app/app/activity/activity-a
 import { api, type AccountSummary } from "@/lib/client/api";
 
 const MARKET_REFRESH_MS = 30_000;
-// The summary reads at most this many pages of 25 transactions, so a long history stays quick.
-export const HISTORY_PAGE_LIMIT = 8;
+// The summary reads at most this many pages of 25 transactions. Kept small because the activity
+// route allows 20 calls a minute and each page reads up to 25 transactions.
+export const HISTORY_PAGE_LIMIT = 3;
 
 export type Account = AccountSummary & { walletLamports: string };
 
@@ -67,7 +68,14 @@ export function useHistory(address: string): [Loadable<History>, () => void] {
       const entries: ActivityEntry[] = [];
       let before: string | null = null;
       for (let page = 0; page < HISTORY_PAGE_LIMIT; page += 1) {
-        const result = await fetchActivity(address, before, controller.signal);
+        let result;
+        try {
+          result = await fetchActivity(address, before, controller.signal);
+        } catch (error) {
+          // An older page failing (often the rate limit) keeps what already loaded, marked partial.
+          if (page === 0 || controller.signal.aborted) throw error;
+          return { entries, partial: true };
+        }
         entries.push(...result.entries);
         before = result.nextBefore;
         if (!before) break;
