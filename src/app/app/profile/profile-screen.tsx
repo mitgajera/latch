@@ -90,7 +90,11 @@ function Screen() {
           <div className="flex flex-col items-center gap-4 rounded-[24px] bg-card px-6 py-12 text-center">
             <div>
               <p className="text-[17px] font-medium">Sign in to see your profile</p>
-              <p className="mt-1 text-[15px] text-muted">Your wallet, your Phoenix account and your settings live here.</p>
+              <p className="mt-1 text-[15px] text-muted">
+                {wallet.configured
+                  ? "Your wallet, your Phoenix account and your settings live here."
+                  : "Sign-in is not set up on this site yet."}
+              </p>
             </div>
             <button
               type="button"
