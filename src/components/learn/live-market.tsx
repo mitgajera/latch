@@ -44,7 +44,10 @@ function Live({ pick, fallback }: { pick: (market: MarketSummary) => ReactNode; 
   if (state.status === "ready") return <>{pick(state.market)}</>;
   if (state.status === "error") return <span className="text-muted">{fallback}</span>;
   return (
-    <span className="inline-block h-[0.9em] w-14 animate-pulse rounded bg-line align-[-0.1em]" aria-label="Loading" role="img" />
+    <>
+      <span className="inline-block h-[0.9em] w-14 animate-pulse rounded bg-line align-[-0.1em]" aria-hidden="true" />
+      <span className="sr-only">loading</span>
+    </>
   );
 }
 
