@@ -308,17 +308,17 @@ export function LearnArticle() {
               holds the price steady, which is you. When that balance flips, you pay them instead.
             </P>
             <div className="rounded-[24px] bg-sky px-5 py-5 text-sky-ink sm:px-6">
-              <dl className="grid gap-5 sm:grid-cols-2">
+              <dl>
                 <div>
-                  <dt className="text-[13px]">Today&apos;s rate, as a yearly figure</dt>
-                  <dd className="tabular mt-1 font-display text-[34px] leading-none font-medium tracking-[-0.03em]">
-                    <LiveAnnualRate />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[13px]">On 10 SOL at <LivePrice /></dt>
+                  <dt className="text-[13px]">On 10 SOL at <LivePrice />, at this hour&apos;s rate</dt>
                   <dd className="tabular mt-1 font-display text-[34px] leading-none font-medium tracking-[-0.03em]">
                     <LiveExamplePerDay /> <span className="text-[17px] tracking-normal">a day</span>
+                  </dd>
+                </div>
+                <div className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-sky-ink/15 pt-3 text-[14px]">
+                  <dt>The same rate as a yearly figure</dt>
+                  <dd className="tabular font-medium">
+                    <LiveAnnualRate />
                   </dd>
                 </div>
               </dl>
