@@ -124,11 +124,15 @@ export function LiveExamplePerDay() {
 export function LiveDirection() {
   return (
     <Live
-      pick={(m) =>
-        BigInt(m.hourlyFundingRate) < 0n
+      pick={(m) => {
+        // A rate that rounds to 0.0% a year is shown as about zero, matching the figure beside it.
+        if (signedPercent(annualPercentFromHourlyRate(m.hourlyFundingRate)) === signedPercent(0)) {
+          return "Right now the rate is about zero, so a latch would earn or pay almost nothing.";
+        }
+        return BigInt(m.hourlyFundingRate) < 0n
           ? "Right now the rate is negative, so a latch would pay a little each hour."
-          : "Right now the rate is positive, so a latch would earn a little each hour."
-      }
+          : "Right now the rate is positive, so a latch would earn a little each hour.";
+      }}
       fallback="The app shows whether a latch would earn or pay right now."
     />
   );
