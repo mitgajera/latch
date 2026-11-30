@@ -1,5 +1,6 @@
 "use client";
 
+import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
 import { reserveSol } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
@@ -16,6 +17,7 @@ type Plan = Latched["unlatch"]["plan"];
 
 // The account refresh that moves the screen on waits for "Done", so the done step stays on screen.
 const LATER = () => {};
+const microUsd = usdFormat();
 
 const SAFETY = {
   safe: { label: "Very safe", marker: "22%" },
@@ -101,12 +103,18 @@ export function LatchedView({
     <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
       <div className="lg:col-start-1 lg:row-start-1">
         <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.04em] sm:text-[52px] lg:text-[64px] lg:leading-none">
-          Your {sol(summary.shortLamports)} SOL is holding <span className="tabular text-forest">{usd(summary.heldValueMicroUsd)}</span>.
+          Your {sol(summary.shortLamports)} SOL is holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} className="text-forest" />.
         </h1>
         <p className="tabular mt-3.5 text-base text-muted lg:text-[17px]">
           {diff === 0n
             ? "SOL is exactly where you latched it."
-            : `Unlatched, it would be worth ${usd(marketNow)} right now, ${usd(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"}. Your value has not moved.`}
+            : (
+              <>
+                Unlatched, it would be worth <Figure value={Number(marketNow)} format={microUsd} /> right now,{" "}
+                <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} /> {diff < 0n ? "less" : "more"}. Your value has not
+                moved.
+              </>
+            )}
         </p>
         <ShareActions summary={summary} />
       </div>
@@ -119,6 +127,16 @@ export function LatchedView({
             latchIndex={0}
             heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
             marketLabel={`If not latched ${usd(marketNow)}`}
+            heldPill={
+              <>
+                Your latched value <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} />
+              </>
+            }
+            marketPill={
+              <>
+                If not latched <Figure value={Number(marketNow)} format={microUsd} />
+              </>
+            }
             height={wide ? 500 : 280}
           />
         </div>
@@ -181,7 +199,7 @@ export function LatchedView({
             <div
               className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
             >
-              about {usd(abs(summary.fundingPerDayMicroUsd))}
+              about <Figure value={Number(abs(summary.fundingPerDayMicroUsd))} format={microUsd} />
               <span className="text-xl"> a day</span>
             </div>
             <p className="tabular mt-1 text-sm text-muted">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Figure } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
 import { useWide } from "@/lib/client/use-wide";
 
@@ -9,7 +10,6 @@ const FUTURE_STEPS = 24;
 function money(value: number): string {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
-
 export function Simulator({
   pricesUsd,
   currentUsd,
@@ -51,6 +51,16 @@ export function Simulator({
           latchIndex={market.length - FUTURE_STEPS - 1}
           heldLabel={`Latched ${money(lockedValueUsd)}`}
           marketLabel={`Not latched ${money(notLatched)}`}
+          heldPill={
+            <>
+              Latched <Figure value={lockedValueUsd} format={money} />
+            </>
+          }
+          marketPill={
+            <>
+              Not latched <Figure value={notLatched} format={money} />
+            </>
+          }
           latchCaption="Latch here"
           height={wide ? 352 : 260}
           bottomInset={wide ? 66 : 0}
@@ -76,13 +86,17 @@ export function Simulator({
         <div className="tabular flex justify-between gap-[22px] text-[13px] text-muted" aria-live="polite">
           <span>
             SOL {change >= 0 ? "+" : ""}
-            {change}%<b className="block font-display text-xl font-medium tracking-tight text-ink">${price}</b>
+            {change}%
+            {/* The slider's own readout follows the thumb exactly; only the outcomes count. */}
+            <b className="block font-display text-xl font-medium tracking-tight text-ink">${price}</b>
           </span>
           <span>
-            Not latched<b className="block font-display text-xl font-medium tracking-tight text-ink">{money(notLatched)}</b>
+            Not latched
+            <Figure value={notLatched} format={money} className="block font-display text-xl font-medium tracking-tight text-ink" />
           </span>
           <span>
-            Latched<b className="block font-display text-xl font-medium tracking-tight text-forest">{money(lockedValueUsd)}</b>
+            Latched
+            <Figure value={lockedValueUsd} format={money} className="block font-display text-xl font-medium tracking-tight text-forest" />
           </span>
         </div>
       </div>

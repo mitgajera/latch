@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dailyLine, riskLine } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
+import { Figure, usdFormat } from "./figure";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -31,6 +32,7 @@ const SHARE_MIN_LAMPORTS = 40_000_000n;
 // The account refresh that moves the screen to the latched view waits for "See your latch", so the
 // done step stays on screen until the user moves on.
 const LATER = () => {};
+const microUsd = usdFormat();
 
 type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
 type Unit = "sol" | "usd";
@@ -167,6 +169,12 @@ export function LatchCard({
   }, [loading, preview, onPreview]);
 
   const quote = preview?.quote;
+  // For display only: while a new quote loads, the last one stays on screen (dimmed), so the figures
+  // count from it to the new values instead of blanking. Every decision still uses `preview`.
+  const [lastPreview, setLastPreview] = useState<LatchPreview | null>(null);
+  if (preview && preview !== lastPreview) setLastPreview(preview);
+  const shownPreview = preview ?? (loading ? lastPreview : null);
+  const shownQuote = shownPreview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
 
   const signedOut = !wallet.address;
@@ -385,30 +393,42 @@ export function LatchCard({
 
         <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
           <div className="text-[13px] text-forest-soft">You lock at least</div>
-          <div className={`tabular font-display text-[42px] font-medium sm:text-[50px] tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
-            {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
+          <div
+            className={`tabular font-display text-[42px] font-medium tracking-[-0.04em] transition-opacity duration-200 motion-reduce:transition-none sm:text-[50px] ${loading ? "opacity-50" : ""}`}
+          >
+            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} /> : "$ ‒"}
           </div>
           <div className="tabular text-[13px] text-forest-soft">
-            {quote ? `at ${usd(quote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}` : error ?? "Enter an amount to see your lock"}
+            {shownQuote
+              ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
+              : (error ?? "Enter an amount to see your lock")}
           </div>
         </div>
 
-        <dl className="tabular mt-4 text-sm">
+        <dl className={`tabular mt-4 text-sm transition-opacity duration-200 motion-reduce:transition-none ${loading && shownPreview ? "opacity-60" : ""}`}>
           <div className="flex justify-between py-[11px] text-muted">
-            <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
-            <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
+            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
+            <dd className="font-medium text-ink">
+              {shownPreview ? (
+                <>
+                  about <Figure value={Number(abs(shownPreview.fundingPerDayMicroUsd))} format={microUsd} /> a day
+                </>
+              ) : (
+                "‒"
+              )}
+            </dd>
           </div>
           <div className="flex justify-between border-t border-line py-[11px] text-muted">
             <dt>Fee</dt>
-            <dd className="font-medium text-ink">{quote ? usd(quote.feeMicroUsd) : "‒"}</dd>
+            <dd className="font-medium text-ink">{shownQuote ? <Figure value={Number(shownQuote.feeMicroUsd)} format={microUsd} /> : "‒"}</dd>
           </div>
-          <div className="flex justify-between border-t border-line py-[11px] text-muted">
+          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
             <dt>Safety</dt>
-            <dd className="font-medium text-ink">
-              {preview
-                ? hasPrice(preview.liquidationPriceMicroUsd)
-                  ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
-                  : SAFETY_TEXT[preview.safety]
+            <dd className="text-right font-medium text-ink">
+              {shownPreview
+                ? hasPrice(shownPreview.liquidationPriceMicroUsd)
+                  ? `${SAFETY_TEXT[shownPreview.safety]} until SOL passes ${usd(shownPreview.liquidationPriceMicroUsd, { cents: false })}`
+                  : SAFETY_TEXT[shownPreview.safety]
                 : "‒"}
             </dd>
           </div>

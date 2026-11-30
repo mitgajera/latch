@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
 import { api, type HistoryRange } from "@/lib/client/api";
 import { solToLamports, usd } from "@/lib/client/format";
@@ -53,7 +54,13 @@ function movement(bps: bigint): string {
 function usePriceHistory(range: HistoryRange) {
   const [loaded, setLoaded] = useState<Partial<Record<HistoryRange, Point[] | "error">>>({});
   const [attempt, setAttempt] = useState(0);
-  const entry = loaded[range];
+  // The last range with prices. While a new range loads, its prices stay on the chart, so the line
+  // can morph into the new range instead of blinking through a loading block.
+  const [lastRange, setLastRange] = useState(range);
+  if (lastRange !== range && Array.isArray(loaded[range])) setLastRange(range);
+  const own = loaded[range];
+  const fallback = loaded[lastRange];
+  const entry = own === undefined && Array.isArray(fallback) ? fallback : own;
   // Answers are kept per range, so one that lands after the user moved on is still worth keeping.
   // A failed refresh keeps the prices already shown.
   useEffect(() => {
@@ -67,8 +74,11 @@ function usePriceHistory(range: HistoryRange) {
     return () => clearInterval(timer);
   }, [range, attempt]);
   const retry = () => setAttempt((n) => n + 1);
-  return { points: entry === "error" ? null : (entry ?? null), failed: entry === "error", retry };
+  return { points: entry === "error" ? null : (entry ?? null), failed: entry === "error", pending: own === undefined, retry };
 }
+
+const microUsd = usdFormat();
+const wholeUsd = usdFormat({ cents: false });
 
 export function Replay() {
   const wide = useWide();
@@ -77,7 +87,7 @@ export function Replay() {
   const [day, setDay] = useState<string | null>(null);
   const [amount, setAmount] = useState("10");
   const range: HistoryRange = choice === "date" ? "90d" : choice;
-  const { points, failed, retry } = usePriceHistory(range);
+  const { points, failed, pending, retry } = usePriceHistory(range);
 
   const lamports = solToLamports(amount);
   const latestMs = points?.length ? points[points.length - 1][0] : 0;
@@ -181,11 +191,15 @@ export function Replay() {
               <dl className="tabular mt-4 text-sm">
                 <div className="flex justify-between gap-4 py-[11px] text-muted">
                   <dt>Latched on {thenLabel}</dt>
-                  <dd className="font-medium text-forest">{usd(result.latchedMicroUsd)}</dd>
+                  <dd className="font-medium text-forest">
+                    <Figure value={Number(result.latchedMicroUsd)} format={microUsd} />
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
                   <dt>Not latched, today</dt>
-                  <dd className="font-medium text-ink">{usd(result.notLatchedMicroUsd)}</dd>
+                  <dd className="font-medium text-ink">
+                    <Figure value={Number(result.notLatchedMicroUsd)} format={microUsd} />
+                  </dd>
                 </div>
               </dl>
               <div
@@ -198,12 +212,16 @@ export function Replay() {
                 {result.outcome === "latch" ? (
                   <>
                     <div className="text-[13px] text-forest-soft">You would have kept</div>
-                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">{usd(result.differenceMicroUsd)} more</div>
+                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
+                      <Figure value={Number(result.differenceMicroUsd)} format={microUsd} /> more
+                    </div>
                   </>
                 ) : result.outcome === "hold" ? (
                   <>
                     <div className="text-[13px]">Not latching would have been</div>
-                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">{usd(-result.differenceMicroUsd)} better</div>
+                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
+                      <Figure value={Number(-result.differenceMicroUsd)} format={microUsd} /> better
+                    </div>
                     <p className="mt-1 text-[13px] leading-snug">SOL went up, and a latch gives up gains to keep the dollar value steady.</p>
                   </>
                 ) : (
@@ -231,7 +249,10 @@ export function Replay() {
             </button>
           </div>
         ) : shown.length > 1 && then && now && result ? (
-          <div className="h-[260px] lg:h-[352px]">
+          <div
+            aria-busy={pending}
+            className={`h-[260px] transition-opacity duration-200 motion-reduce:transition-none lg:h-[352px] ${pending ? "opacity-60" : ""}`}
+          >
             <FlatlineChart
               market={market}
               heldValue={heldValue}
@@ -239,6 +260,16 @@ export function Replay() {
               heldLabel={`Latched ${usd(result.latchedMicroUsd, { cents: false })}`}
               marketLabel={
                 labelsWouldOverlap(market, heldValue) ? undefined : `Not latched ${usd(result.notLatchedMicroUsd, { cents: false })}`
+              }
+              heldPill={
+                <>
+                  Latched <Figure value={Number(result.latchedMicroUsd)} format={wholeUsd} />
+                </>
+              }
+              marketPill={
+                <>
+                  Not latched <Figure value={Number(result.notLatchedMicroUsd)} format={wholeUsd} />
+                </>
               }
               latchCaption={`Latch ${thenLabel}`}
               height={wide ? 352 : 260}

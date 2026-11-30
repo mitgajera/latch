@@ -17,6 +17,9 @@
   --color-amber: #fde3c8;
   --color-amber-ink: #5a2a07;
   --color-canvas: #ecebe6;
+  --color-grid: #e2e1da;
+  --color-chart-guide: #cfcec7;
+  --color-chart-market: #8f8e86;
 
   --font-display: "General Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
