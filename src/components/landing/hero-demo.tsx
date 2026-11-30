@@ -66,7 +66,8 @@ function useDrawIn(ready: boolean) {
     if (!ready || done.current || !el) return;
     done.current = true;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    el.animate([{ transform: "translateX(0%)" }, { transform: "translateX(100%)" }], {
+    // The resting class sets the CSS translate property, so animate that same property.
+    el.animate([{ translate: "0 0" }, { translate: "100% 0" }], {
       duration: 1700,
       delay: 150,
       easing: "cubic-bezier(0.16, 1, 0.3, 1)",
