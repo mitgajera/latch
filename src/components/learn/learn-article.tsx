@@ -110,7 +110,8 @@ function Steps() {
           Unlatch closes the position and sends your SOL back to your wallet in one transaction. If closing leaves a
           small amount owed (fees, or an hourly cost), Phoenix keeps a little SOL back as a <Strong>reserve</Strong>.
           Latch then offers <Strong>Finish and bring it back</Strong>: one approval that swaps just enough of the reserve
-          to clear what is owed and returns the rest.
+          to clear what is owed and returns the rest. Anything gained in dollars, earnings included, stays in your
+          Phoenix account as dollars.
         </>
       ),
     },
@@ -203,6 +204,10 @@ const FAQ: { q: string; a: ReactNode }[] = [
   {
     q: "Can I unlatch at any time?",
     a: "Yes. There is no lock-up period. Unlatching closes the position and returns your SOL in one transaction, with any small reserve coming back shortly after.",
+  },
+  {
+    q: "What happens to dollars I gain or earn?",
+    a: "They stay in your Phoenix account as dollars. Unlatch brings back SOL only, so after SOL falls, or after earning, part of your locked value is left there in dollars. Latch shows the amount, and you can withdraw it on phoenix.trade.",
   },
   {
     q: "Why might I get fewer SOL back than I put in?",
@@ -322,8 +327,9 @@ export function LearnArticle() {
             </div>
             <P>
               While latched, the app shows whether you are earning or paying right now, how much a day, and what has
-              built up so far. The hourly payments can end up larger than the fees, or smaller. Nothing about them is
-              fixed.
+              built up so far. Earnings build up in your Phoenix account as dollars, and they stay there when you
+              unlatch: Latch brings back SOL, not dollars, so you would withdraw them on phoenix.trade. The hourly
+              payments can end up larger than the fees, or smaller. Nothing about them is fixed.
             </P>
           </Section>
 

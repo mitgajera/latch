@@ -94,7 +94,7 @@ function Account() {
 }
 
 const EXAMPLE = [
-  { label: "SOL falls to $80", sol: "$800", position: "+$200", total: "$1,000", solLeft: "10 SOL" },
+  { label: "SOL falls to $80", sol: "$800", position: "+$200", total: "$1,000", solLeft: "10 SOL, plus $200 as dollars" },
   { label: "SOL stays at $100", sol: "$1,000", position: "$0", total: "$1,000", solLeft: "10 SOL" },
   { label: "SOL rises to $130", sol: "$1,300", position: "-$300", total: "$1,000", solLeft: "about 7.7 SOL" },
 ];
@@ -117,7 +117,7 @@ export function MoveExample() {
                 <dd className="text-right text-ink-2">{row.position}</dd>
                 <dt className="text-muted">Together</dt>
                 <dd className="text-right font-medium text-forest">{row.total}</dd>
-                <dt className="text-muted">SOL back on unlatch</dt>
+                <dt className="text-muted">Back on unlatch</dt>
                 <dd className="text-right text-ink-2">{row.solLeft}</dd>
               </dl>
             </li>
@@ -142,7 +142,7 @@ export function MoveExample() {
                 Together
               </th>
               <th scope="col" className="px-4 py-3 text-right font-medium">
-                SOL back on unlatch
+                Back on unlatch
               </th>
             </tr>
           </thead>
@@ -163,7 +163,8 @@ export function MoveExample() {
       </div>
       <figcaption className="mt-3 text-[13px] leading-relaxed text-muted">
         Round numbers for illustration, before fees and earnings. The dollars stay put; after a rise, those dollars are
-        fewer SOL.
+        fewer SOL. After a fall, the SOL comes back to your wallet and the $200 gained stays in your Phoenix account as
+        dollars.
       </figcaption>
     </figure>
   );
