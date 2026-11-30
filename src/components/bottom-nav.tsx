@@ -6,14 +6,24 @@ import type { ReactNode } from "react";
 
 const TABS: { href: string; label: string; icon: ReactNode }[] = [
   {
-    href: "/",
+    href: "/app",
     label: "Overview",
     icon: <path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1v-8z" />,
   },
   {
-    href: "/activity",
+    href: "/app/activity",
     label: "Activity",
     icon: <path d="M4 6h16M4 12h16M4 18h10" />,
+  },
+  {
+    href: "/learn",
+    label: "Learn",
+    icon: <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 0 1.5-1.5z" />,
+  },
+  {
+    href: "/app/profile",
+    label: "Profile",
+    icon: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0" />,
   },
 ];
 
