@@ -7,11 +7,16 @@ import { LandingHeader } from "@/components/landing/landing-header";
 import { LiveNumbers } from "@/components/landing/live-numbers";
 import { HowItWorks, ShieldTeaser, WhySafe } from "@/components/landing/sections";
 import { container, primaryButton, sectionTitle, textLink } from "@/components/landing/styles";
+import { appOrigin } from "@/lib/share";
 
 const TITLE = "Latch: lock the dollar value of your SOL";
 const DESCRIPTION = "Lock the price of your SOL and keep the SOL. Built on Phoenix, in your own account, unlatch any time.";
 
+// Absolute base for the preview image and URL, so link unfurls work on any host.
+const SITE_URL = appOrigin("https://latch-two-tau.vercel.app");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
   openGraph: {
