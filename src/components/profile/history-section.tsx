@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { abs, sol, usd } from "@/lib/client/format";
 import { summarizeHistory } from "./history-summary";
 import { Section, Shimmer } from "./ui";
-import { HISTORY_PAGE_LIMIT, type Account, type History, type Loadable } from "./use-profile-data";
+import { type Account, type History, type Loadable } from "./use-profile-data";
 
 function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
@@ -79,26 +79,29 @@ export function HistorySection({
       </div>
     );
   } else {
-    const summary = summarizeHistory(history.value.entries);
+    const { entries, partial } = history.value;
+    const summary = summarizeHistory(entries);
+    const counted = `your latest ${entries.length} transactions`;
     body =
       summary.latches === 0 ? (
         <div className="rounded-[20px] border border-line px-4 py-8 text-center sm:px-5">
-          <p className="text-[15px] font-medium">No latches yet</p>
-          <p className="mt-1 text-[13px] text-muted">Your totals show here after your first latch.</p>
+          <p className="text-[15px] font-medium">{partial ? `No latches in ${counted}` : "No latches yet"}</p>
+          <p className="mt-1 text-[13px] text-muted">
+            {partial ? "Older ones are in your full activity." : "Your totals show here after your first latch."}
+          </p>
         </div>
       ) : (
         <>
           <dl className={grid}>
             <Stat label="SOL latched over time" value={`${sol(summary.latchedLamports, 4)} SOL`} />
-            <Stat label="First latch" value={summary.firstLatchAt === null ? "Date unknown" : dateLabel(summary.firstLatchAt)} />
+            <Stat
+              label={partial ? "Earliest latch counted" : "First latch"}
+              value={summary.firstLatchAt === null ? "Date unknown" : dateLabel(summary.firstLatchAt)}
+            />
             <Stat label="Latches" value={summary.latches} />
             <Stat label="Unlatches" value={summary.unlatches} />
           </dl>
-          {history.value.partial && (
-            <p className="mt-2 text-[13px] text-muted">
-              Counted from your latest {HISTORY_PAGE_LIMIT * 25} transactions.
-            </p>
-          )}
+          {partial && <p className="mt-2 text-[13px] text-muted">Counted from {counted}.</p>}
         </>
       );
   }
