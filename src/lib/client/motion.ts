@@ -53,8 +53,10 @@ export function resample(values: readonly number[], length: number): number[] {
   });
 }
 
-function sameValues(a: readonly number[], b: readonly number[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
+// Object.is treats NaN as equal to itself, so a stray NaN cannot look like a change on every render
+// (which would restart the tween forever).
+export function sameValues(a: readonly number[], b: readonly number[]): boolean {
+  return a === b || (a.length === b.length && a.every((value, i) => Object.is(value, b[i])));
 }
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -126,7 +128,7 @@ export function useTweenedSeries(target: readonly number[], duration = TWEEN_MS)
   return useTween(target, sameValues, mixSeries, duration);
 }
 
-const sameNumber = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+const sameNumber = (a: number, b: number) => Object.is(a, b) || a === b;
 const mixNumber = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function useTweenedNumber(target: number, duration = TWEEN_MS): number {

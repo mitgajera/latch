@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, type ReactNode } from "react";
-import { mixSeries, useTween } from "@/lib/client/motion";
+import { mixSeries, sameValues, useTween } from "@/lib/client/motion";
 
 export interface FlatlineChartProps {
   market: number[];
@@ -28,12 +28,8 @@ type Frame = { market: readonly number[]; held: number; latch: number; lo: numbe
 
 function sameFrame(a: Frame, b: Frame): boolean {
   return (
-    a.held === b.held &&
-    a.latch === b.latch &&
-    a.lo === b.lo &&
-    a.hi === b.hi &&
-    a.market.length === b.market.length &&
-    a.market.every((value, i) => value === b.market[i])
+    a === b ||
+    (Object.is(a.held, b.held) && Object.is(a.latch, b.latch) && Object.is(a.lo, b.lo) && Object.is(a.hi, b.hi) && sameValues(a.market, b.market))
   );
 }
 

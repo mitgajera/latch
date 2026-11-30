@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cubicBezier, easeOutExpo, mixSeries, resample } from "./motion";
+import { cubicBezier, easeOutExpo, mixSeries, resample, sameValues } from "./motion";
 
 describe("cubicBezier", () => {
   it("starts at 0 and ends at 1", () => {
@@ -50,5 +50,16 @@ describe("mixSeries", () => {
   it("stretches the start to the new length before blending", () => {
     expect(mixSeries([0, 10], [0, 0, 0], 0)).toEqual([0, 5, 10]);
     expect(mixSeries([0, 10], [0, 0, 0], 1)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("sameValues", () => {
+  it("treats a NaN as equal to itself, so it never reads as a change", () => {
+    expect(sameValues([1, Number.NaN], [1, Number.NaN])).toBe(true);
+  });
+
+  it("sees a changed value or length", () => {
+    expect(sameValues([1, 2], [1, 3])).toBe(false);
+    expect(sameValues([1, 2], [1, 2, 3])).toBe(false);
   });
 });
