@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 // Data transitions: long enough to follow, short enough that the next input never waits on it.
 export const TWEEN_MS = 260;
@@ -69,41 +69,66 @@ export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
 }
 
-// A series that glides to each new target. A new target mid-flight starts from where the series is,
-// so dragging a slider never snaps back. With reduced motion the target shows at once.
-export function useTweenedSeries(target: readonly number[], duration = TWEEN_MS): readonly number[] {
-  const reduce = useReducedMotion();
-  const [shown, setShown] = useState<readonly number[]>(target);
-  const shownRef = useRef<readonly number[]>(target);
-  const targetRef = useRef<readonly number[]>(target);
-  const frameRef = useRef(0);
-
-  // Callers may pass a new array with the same values on every render; only a real change starts a
-  // new tween, and an unchanged render must not cancel the one already running.
-  useEffect(() => {
-    if (sameValues(targetRef.current, target)) return;
-    targetRef.current = target;
-    cancelAnimationFrame(frameRef.current);
-    const from = resample(shownRef.current, target.length);
-    const to = [...target];
-    const startedAt = performance.now();
-    const step = (now: number) => {
-      const progress = reduce ? 1 : Math.min((now - startedAt) / duration, 1);
-      const eased = easeOutExpo(progress);
-      const next = progress >= 1 ? to : from.map((value, i) => value + (to[i] - value) * eased);
-      shownRef.current = next;
-      setShown(next);
-      if (progress < 1) frameRef.current = requestAnimationFrame(step);
-    };
-    frameRef.current = requestAnimationFrame(step);
-  }, [target, duration, reduce]);
-
-  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
-
-  return reduce || shown.length !== target.length ? target : shown;
+// Blends two series. `from` is first stretched to the length of `to`, so a line can morph between
+// ranges with a different number of points.
+export function mixSeries(from: readonly number[], to: readonly number[], t: number): number[] {
+  const start = from.length === to.length ? from : resample(from, to.length);
+  return to.map((value, i) => start[i] + (value - start[i]) * t);
 }
 
+type Tween<T> = { from: T; to: T; progress: number };
+
+// Any value that glides to each new target over `duration`. `same` decides whether a render brings a
+// real change (callers often pass a new object with equal values), and `mix` blends two values.
+// A new target mid-flight starts from where the value is on screen, so dragging a slider never snaps
+// back. With reduced motion the target shows at once.
+export function useTween<T>(
+  target: T,
+  same: (a: T, b: T) => boolean,
+  mix: (from: T, to: T, t: number) => T,
+  duration = TWEEN_MS,
+): T {
+  const reduce = useReducedMotion();
+  const [tween, setTween] = useState<Tween<T>>({ from: target, to: target, progress: 1 });
+  let current = tween;
+  if (!same(tween.to, target)) {
+    // Restart from the value on screen right now. Setting state while rendering is React's
+    // pattern for state derived from a changed prop: the render is redone before anything paints.
+    const shown = tween.progress >= 1 ? tween.to : mix(tween.from, tween.to, easeOutExpo(tween.progress));
+    current = { from: shown, to: target, progress: reduce ? 1 : 0 };
+    setTween(current);
+  }
+
+  const running = current.progress < 1;
+  const goal = current.to;
+  useEffect(() => {
+    // A tween already running when reduced motion turns on finishes out of sight: the render below
+    // shows the target meanwhile.
+    if (!running) return;
+    let frame = 0;
+    let startedAt: number | null = null;
+    const step = (now: number) => {
+      startedAt ??= now;
+      const progress = Math.min((now - startedAt) / duration, 1);
+      setTween((prev) => (prev.to === goal ? { ...prev, progress } : prev));
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [running, goal, duration]);
+
+  if (reduce || current.progress >= 1) return current.to;
+  return mix(current.from, current.to, easeOutExpo(current.progress));
+}
+
+// A series that glides to each new target, morphing across a change in length.
+export function useTweenedSeries(target: readonly number[], duration = TWEEN_MS): readonly number[] {
+  return useTween(target, sameValues, mixSeries, duration);
+}
+
+const sameNumber = (a: number, b: number) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+const mixNumber = (a: number, b: number, t: number) => a + (b - a) * t;
+
 export function useTweenedNumber(target: number, duration = TWEEN_MS): number {
-  const series = useMemo(() => [target], [target]);
-  return useTweenedSeries(series, duration)[0];
+  return useTween(target, sameNumber, mixNumber, duration);
 }

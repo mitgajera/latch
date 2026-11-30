@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cubicBezier, easeOutExpo, resample } from "./motion";
+import { cubicBezier, easeOutExpo, mixSeries, resample } from "./motion";
 
 describe("cubicBezier", () => {
   it("starts at 0 and ends at 1", () => {
@@ -39,5 +39,16 @@ describe("resample", () => {
     expect(resample([], 3)).toEqual([0, 0, 0]);
     expect(resample([7], 2)).toEqual([7, 7]);
     expect(resample([1, 2], 0)).toEqual([]);
+  });
+});
+
+describe("mixSeries", () => {
+  it("blends point by point when the lengths match", () => {
+    expect(mixSeries([0, 10], [10, 20], 0.5)).toEqual([5, 15]);
+  });
+
+  it("stretches the start to the new length before blending", () => {
+    expect(mixSeries([0, 10], [0, 0, 0], 0)).toEqual([0, 5, 10]);
+    expect(mixSeries([0, 10], [0, 0, 0], 1)).toEqual([0, 0, 0]);
   });
 });
