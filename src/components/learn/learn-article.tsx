@@ -109,8 +109,8 @@ function Steps() {
         <>
           Unlatch closes the position and sends your SOL back to your wallet in one transaction. If closing leaves a
           small amount owed (fees, or an hourly cost), Phoenix keeps a little SOL back as a <Strong>reserve</Strong>.
-          Latch then offers <Strong>Finish and bring it back</Strong>: one approval that swaps just enough of the reserve
-          to clear what is owed and returns the rest. Anything gained in dollars, earnings included, stays in your
+          Latch then offers <Strong>Finish and bring it back</Strong>: one more approval that swaps a little more of the
+          reserve than is owed and returns the rest of the SOL. Anything gained in dollars, earnings included, stays in your
           Phoenix account as dollars.
         </>
       ),
@@ -203,7 +203,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Can I unlatch at any time?",
-    a: "Yes. There is no lock-up period. Unlatching closes the position and returns your SOL in one transaction, with any small reserve coming back shortly after.",
+    a: "Yes. There is no lock-up period. Unlatching closes the position and returns your SOL in one transaction. If a small reserve is kept back, it comes back after one more approval in the app.",
   },
   {
     q: "What happens to dollars I gain or earn?",
@@ -269,8 +269,8 @@ export function LearnArticle() {
 
           <Section id="costs" title="What it costs">
             <P>
-              Every cost is in the review before your wallet opens. These are today&apos;s numbers, read live from
-              Phoenix.
+              Every cost of a latch or an unlatch is in the review before your wallet opens. These are today&apos;s
+              numbers, read live from Phoenix.
             </P>
             <dl className="divide-y divide-line border-y border-line">
               <CostRow name="Phoenix's fee" value={<LiveTakerFee />}>
@@ -294,8 +294,10 @@ export function LearnArticle() {
               </CostRow>
             </dl>
             <P>
-              If you unlatch with a small amount owed, clearing it swaps a little of your reserved SOL through Phoenix, at
-              the market price less a small allowance for price movement.
+              If you unlatch with a small amount owed, clearing it swaps a little of your reserved SOL through Phoenix,
+              at the market price less a small allowance for price movement. It sells slightly more than is owed so a
+              worse fill still clears it, and the extra stays in your Phoenix account as dollars. That step can also pay
+              rent for up to two token accounts and a capped priority fee of at most about 0.0014 SOL.
             </P>
           </Section>
 
@@ -376,7 +378,9 @@ export function LearnArticle() {
               <Point title="A reserve after unlatching" tone="risk">
                 <p>
                   If unlatching leaves a small amount owed, part of your SOL stays in your Phoenix account until it is
-                  cleared. It is still yours, and Latch offers to clear it and bring the rest back in one approval.
+                  cleared. It is still yours, and Latch offers to clear it and bring the rest back in one approval. If
+                  Phoenix asks for a sign-in for that step, Latch cannot finish it yet, and the SOL stays safe in your
+                  Phoenix account.
                 </p>
               </Point>
               <Point title="Smart contract and platform risk" tone="risk">
