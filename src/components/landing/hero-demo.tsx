@@ -14,7 +14,7 @@ const REFRESH_MS = 60_000;
 type Point = [number, number];
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
 function axis(value: number): string {
   return money.format(value);
@@ -40,9 +40,12 @@ function useWeek() {
         .then((h) => {
           if (!alive) return;
           const next = h.points.map(([t, p]): Point => [t, Number(p) / 1e6]).filter(([, p]) => p > 0);
+          // Fewer than two prices cannot draw a line; show the retry state instead of loading forever.
           if (next.length > 1) {
             setPoints(next);
             setFailed(false);
+          } else {
+            setFailed(true);
           }
         })
         .catch(() => alive && setFailed(true));

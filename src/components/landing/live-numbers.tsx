@@ -8,7 +8,8 @@ import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
 const REFRESH_MS = 30_000;
 const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-const closeFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+// Kalshi markets close on UTC dates, so show the date in UTC rather than shifting it a day.
+const closeFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 function useMarket() {
   const [market, setMarket] = useState<MarketSummary | null>(null);
