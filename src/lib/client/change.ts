@@ -1,0 +1,18 @@
+// SOL's move over the last day, in basis points, from hourly closes (oldest first, the latest being
+// the current hour) and the live price in micro-dollars. The close 24 candles before the latest is
+// the price a day ago. Null when there is not a day of history or a price is missing or unusable.
+export function change24hBps(hourlyUsd: readonly number[], priceMicroUsd: string | null): number | null {
+  if (!priceMicroUsd || hourlyUsd.length < 25) return null;
+  const then = hourlyUsd[hourlyUsd.length - 25];
+  const now = Number(priceMicroUsd) / 1e6;
+  if (!(then > 0) || !(now > 0)) return null;
+  return Math.round(((now - then) / then) * 10_000);
+}
+
+// "+1.8%" or "−2.4%" (a true minus sign), to one decimal place. A move under 0.05% reads "0.0%".
+export function formatChange(bps: number): string {
+  const tenths = Math.round(bps / 10);
+  if (tenths === 0) return "0.0%";
+  const abs = Math.abs(tenths);
+  return `${tenths > 0 ? "+" : "−"}${Math.floor(abs / 10)}.${abs % 10}%`;
+}
