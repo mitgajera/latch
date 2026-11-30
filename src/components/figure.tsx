@@ -60,40 +60,48 @@ function RollingText({ text }: { text: string }) {
   );
 }
 
+let canvas: CanvasRenderingContext2D | null | undefined;
+
+// The width of one digit in the element's own font, in em, so it still fits when the font size
+// changes at a breakpoint. Measured on a canvas, so ancestor transforms and hidden parents do not
+// skew it. Null when no canvas is available; the slot then keeps its natural width.
+function digitWidthEm(element: HTMLElement, digit: number): number | null {
+  canvas ??= document.createElement("canvas").getContext("2d");
+  if (!canvas) return null;
+  const style = getComputedStyle(element);
+  const size = parseFloat(style.fontSize);
+  if (!size) return null;
+  canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  canvas.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+  return canvas.measureText(String(digit)).width / size;
+}
+
 // One digit slot: a column of 0 to 9 that slides to the current digit. The invisible copy of the
 // digit gives the slot its height and baseline; clip-path (unlike overflow) clips without moving
 // that baseline, so the slot lines up with the text around it. The display face has proportional
 // digits only, so the slot's width also glides to the new digit's width instead of snapping.
 function RollingDigit({ digit }: { digit: number }) {
   const slot = useRef<HTMLSpanElement>(null);
-  const sizer = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    // In em, so the width still fits when the font size changes at a breakpoint.
+    const box = slot.current;
+    if (!box) return;
     const measure = () => {
-      const box = slot.current;
-      const glyph = sizer.current;
-      if (!box || !glyph) return;
-      const size = parseFloat(getComputedStyle(box).fontSize) || 16;
-      box.style.width = `${glyph.getBoundingClientRect().width / size}em`;
+      const width = digitWidthEm(box, digit);
+      if (width !== null) box.style.width = `${width}em`;
     };
     measure();
-    let alive = true;
-    // A display face that loads late changes the digit widths.
-    void document.fonts?.ready.then(() => alive && measure());
-    return () => {
-      alive = false;
-    };
+    // A face that finishes loading later changes the digit widths.
+    document.fonts?.addEventListener("loadingdone", measure);
+    return () => document.fonts?.removeEventListener("loadingdone", measure);
   }, [digit]);
   return (
     <span
       ref={slot}
-      className="relative inline-block whitespace-nowrap transition-[width] duration-[450ms] ease-out-expo [clip-path:inset(0_-0.08em)] motion-reduce:transition-none"
+      className="relative inline-block whitespace-nowrap transition-[width] duration-[260ms] ease-out-expo [clip-path:inset(0_-0.08em)] motion-reduce:transition-none"
     >
-      <span ref={sizer} className="invisible">
-        {digit}
-      </span>
+      <span className="invisible">{digit}</span>
       <span
-        className="absolute inset-x-0 top-0 flex flex-col items-center transition-transform duration-[450ms] ease-out-expo motion-reduce:transition-none"
+        className="absolute inset-x-0 top-0 flex flex-col items-center transition-transform duration-[260ms] ease-out-expo motion-reduce:transition-none"
         style={{ transform: `translateY(${-digit * 10}%)` }}
       >
         {DIGITS.map((d) => (
