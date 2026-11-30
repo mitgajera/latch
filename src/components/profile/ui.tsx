@@ -1,0 +1,224 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+export function Glyph({ children, className = "size-[18px]" }: { children: ReactNode; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`flex-none ${className}`}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const icons = {
+  copy: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a1 1 0 0 1 1-1h9" />
+    </>
+  ),
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  external: <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />,
+  arrow: <path d="M9 6l6 6-6 6" />,
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+      <path d="M4 7l8 6 8-6" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v4" />
+      <rect x="4" y="7.5" width="16" height="11.5" rx="2" />
+      <path d="M16 13.25h.01" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l8-8M16 7l2.5 2.5" />
+    </>
+  ),
+  book: <path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01" />
+    </>
+  ),
+  venue: (
+    <>
+      <path d="M4 20h16M6 20V10M18 20V10M10 20v-6h4v6" />
+      <path d="M3.5 10L12 4l8.5 6z" />
+    </>
+  ),
+} satisfies Record<string, ReactNode>;
+
+export function Section({
+  title,
+  description,
+  action,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = `profile-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
+  return (
+    <section aria-labelledby={id} className="mt-12 first:mt-0">
+      <div className="flex items-end justify-between gap-4">
+        <h2 id={id} className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {description && <p className="mt-1.5 max-w-[60ch] text-[15px] text-muted">{description}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+// A grouped list: rows divided by hairlines inside one outline, never a card per row.
+export function Group({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-line rounded-[20px] border border-line">{children}</div>;
+}
+
+export function Row({
+  icon,
+  label,
+  detail,
+  children,
+}: {
+  icon?: ReactNode;
+  label: ReactNode;
+  detail?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-16 items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+      {icon && (
+        <span className="flex size-9 flex-none items-center justify-center rounded-full bg-card text-ink-2">
+          <Glyph>{icon}</Glyph>
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] font-medium">{label}</div>
+        {detail && <div className="mt-0.5 text-[13px] text-muted">{detail}</div>}
+      </div>
+      {children && <div className="flex flex-none items-center gap-1.5">{children}</div>}
+    </div>
+  );
+}
+
+export function LinkRow({ href, icon, label, detail }: { href: string; icon: ReactNode; label: string; detail: string }) {
+  const external = /^https?:/.test(href);
+  return (
+    <a
+      href={href}
+      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+      className="group flex min-h-16 items-center gap-3 px-4 py-3 first:rounded-t-[19px] last:rounded-b-[19px] hover:bg-card sm:gap-4 sm:px-5"
+    >
+      <span className="flex size-9 flex-none items-center justify-center rounded-full bg-card text-ink-2 group-hover:bg-paper">
+        <Glyph>{icon}</Glyph>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-medium">{label}</span>
+        <span className="mt-0.5 block text-[13px] text-muted">{detail}</span>
+      </span>
+      <span className="text-muted group-hover:text-ink">
+        <Glyph>{external ? icons.external : icons.arrow}</Glyph>
+      </span>
+      {external && <span className="sr-only">(opens in a new tab)</span>}
+    </a>
+  );
+}
+
+const iconButton =
+  "flex size-10 flex-none items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink";
+
+export function SolscanLink({ path, label }: { path: string; label: string }) {
+  return (
+    <a href={`https://solscan.io/${path}`} target="_blank" rel="noreferrer" aria-label={label} title="View on Solscan" className={iconButton}>
+      <Glyph>{icons.external}</Glyph>
+    </a>
+  );
+}
+
+type CopyState = "idle" | "copied" | "failed";
+
+function useCopy(text: string): [CopyState, () => void] {
+  const [state, setState] = useState<CopyState>("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const copy = () => {
+    const done = (next: CopyState) => {
+      setState(next);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setState("idle"), 2000);
+    };
+    if (!navigator.clipboard) return done("failed");
+    navigator.clipboard.writeText(text).then(
+      () => done("copied"),
+      () => done("failed"),
+    );
+  };
+  return [state, copy];
+}
+
+export function CopyIconButton({ text, label }: { text: string; label: string }) {
+  const [state, copy] = useCopy(text);
+  return (
+    <>
+      <button type="button" onClick={copy} aria-label={label} title={label} className={iconButton}>
+        <Glyph>{state === "copied" ? icons.check : icons.copy}</Glyph>
+      </button>
+      <span role="status" className="sr-only">
+        {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : ""}
+      </span>
+    </>
+  );
+}
+
+export function CopyButton({ text, children }: { text: string; children: string }) {
+  const [state, copy] = useCopy(text);
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
+    >
+      <Glyph className="size-4">{state === "copied" ? icons.check : icons.copy}</Glyph>
+      <span role="status">{state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : children}</span>
+    </button>
+  );
+}
+
+export function Pill({ tone, children }: { tone: "mint" | "sky" | "amber" | "plain"; children: ReactNode }) {
+  const tones = {
+    mint: "bg-mint text-mint-ink",
+    sky: "bg-sky text-sky-ink",
+    amber: "bg-amber text-amber-ink",
+    plain: "bg-card text-ink-2",
+  };
+  return <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-medium ${tones[tone]}`}>{children}</span>;
+}
+
+export function Shimmer({ className }: { className: string }) {
+  return <span className={`block animate-pulse rounded bg-card ${className}`} />;
+}
