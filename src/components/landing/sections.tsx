@@ -82,7 +82,7 @@ const SAFETY = [
   {
     Icon: ShieldIcon,
     title: "Every transaction checked",
-    body: "Latch builds every latch and unlatch itself from Phoenix's own instructions, with a price limit set. The settlement swap Phoenix builds is decoded and simulated first, and refused if it would touch your funds in a way you did not ask for.",
+    body: "Latch builds each latch and unlatch itself, with a price limit it will not go past. Anything Phoenix builds for you is checked before your wallet sees it, and refused if it would do something you did not ask for.",
   },
   {
     Icon: DoorIcon,

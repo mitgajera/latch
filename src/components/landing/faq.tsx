@@ -31,7 +31,7 @@ const QUESTIONS: { q: string; a: string[] }[] = [
   {
     q: "Do I keep staking rewards?",
     a: [
-      "No. Latched SOL is collateral in your Phoenix account, so it cannot be staked at the same time. If you stake today, compare what staking pays with today's rate before you latch.",
+      "No. Latched SOL is put to work holding your value in your Phoenix account, so it cannot be staked at the same time. If you stake today, compare what staking pays with today's rate before you latch.",
     ],
   },
   {
