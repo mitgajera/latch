@@ -11,14 +11,14 @@ const QUESTIONS: { q: string; a: string[] }[] = [
   {
     q: "What does it cost?",
     a: [
-      "A Phoenix fee of about 0.04% when you latch and again when you unlatch, plus a tiny amount of SOL for network fees. While latched, you pay the hourly rate when it is negative and earn it when it is positive.",
+      "A small Phoenix trading fee when you latch and again when you unlatch, plus a tiny amount of SOL for network fees. While latched, you pay the hourly rate when it is negative and earn it when it is positive.",
       "Every cost is shown in dollars before you sign.",
     ],
   },
   {
     q: "Can I lose money?",
     a: [
-      "Yes, in a few ways. If SOL climbs very far, roughly 4.5 times the price you latched at, Phoenix can close your latch on its own and you would lose part of what you put in. Latch shows how far SOL can rise before that and warns you as it gets closer.",
+      "Yes, in a few ways. If SOL climbs very far, several times the price you latched at, Phoenix can close your latch on its own and you would lose part of what you put in. Latch shows that exact price before you sign and warns you as SOL gets closer to it.",
       "When the hourly rate is negative, latching costs a little each hour. Fees apply each way. And Latch and Phoenix are software: bugs, outages or a problem on Solana could cause losses.",
     ],
   },
