@@ -273,7 +273,7 @@ function DueReminders({ events, onDone }: { events: MarketEvent[]; onDone: (id: 
               decide whether to unlatch.
             </span>
           </p>
-          <button type="button" onClick={() => onDone(event.id)} className="h-8 rounded-full bg-amber-ink px-3.5 text-[13px] font-medium text-amber transition-[opacity,transform] duration-200 ease-out hover:opacity-90 active:scale-[.97] motion-reduce:transition-none">
+          <button type="button" onClick={() => onDone(event.id)} className="h-10 rounded-full bg-amber-ink px-4 text-[13px] font-medium text-amber transition-[opacity,transform] duration-200 ease-out hover:opacity-90 active:scale-[.97] motion-reduce:transition-none">
             Done
           </button>
         </div>
