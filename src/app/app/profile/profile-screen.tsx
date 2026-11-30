@@ -42,8 +42,9 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
 
+  // Its own wrapper, so the first section sits right under the heading.
   return (
-    <>
+    <div>
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       {signedIn && <SignInSection address={address} />}
       {signedIn && <ExportSection address={address} />}
@@ -62,7 +63,7 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
