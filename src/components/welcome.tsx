@@ -82,7 +82,7 @@ export function Welcome({
   return (
     <section
       aria-labelledby="welcome-title"
-      className={`rounded-[24px] bg-paper p-5 shadow-card transition-[opacity,translate] duration-500 ease-out-expo starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none sm:rounded-[28px] sm:p-[26px] ${className}`}
+      className={`@container rounded-[24px] bg-paper p-5 shadow-card transition-[opacity,translate] duration-500 ease-out-expo starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none sm:rounded-[28px] sm:p-[26px] ${className}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -102,7 +102,8 @@ export function Welcome({
           </svg>
         </button>
       </div>
-      <ul className="mt-4 grid gap-2.5 md:grid-cols-3">
+      {/* Three across only when the welcome itself is wide enough, wherever the page places it. */}
+      <ul className="mt-4 grid gap-2.5 @2xl:grid-cols-3">
         {CARDS.map((card) => (
           <li key={card.title} className={`rounded-[18px] px-[18px] pt-4 pb-[18px] ${card.tone}`}>
             <h3 className="text-[15px] font-medium">{card.title}</h3>
