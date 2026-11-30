@@ -1,6 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// The first focusable element after `element` in document order, outside it.
+function nextFocusable(element: HTMLElement): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE));
+  return all.find((candidate) => !element.contains(candidate) && element.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
+}
 
 export const WELCOME_KEY = "latch:welcome-dismissed";
 const WELCOME_CHANGED = "latch:welcome-changed";
@@ -71,22 +79,32 @@ export function Welcome({
   // null on the server, so the welcome never flashes in before storage is read.
   const stored = useSyncExternalStore(subscribe, () => readDismissed(storageKey), () => null);
   const [closed, setClosed] = useState(false);
+  const titleId = useId();
+  const section = useRef<HTMLElement>(null);
   if (!active || stored !== false || closed) return null;
 
+  // The buttons that dismiss the welcome disappear with it. So a keyboard or screen reader user is
+  // not dropped at the top of the page, focus moves on to whatever comes next. `onDismiss` runs
+  // afterwards and may move focus elsewhere.
   const dismiss = () => {
+    const next = section.current?.contains(document.activeElement) ? nextFocusable(section.current) : null;
     setClosed(true);
     writeDismissed(storageKey);
-    onDismiss?.();
+    setTimeout(() => {
+      next?.focus();
+      onDismiss?.();
+    });
   };
 
   return (
     <section
-      aria-labelledby="welcome-title"
+      ref={section}
+      aria-labelledby={titleId}
       className={`@container rounded-[24px] bg-paper p-5 shadow-card transition-[opacity,translate] duration-500 ease-out-expo starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none sm:rounded-[28px] sm:p-[26px] ${className}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 id="welcome-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.03em]">
+          <h2 id={titleId}className="font-display text-[22px] leading-tight font-medium tracking-[-0.03em]">
             Before your first latch
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">Three things worth knowing before you sign anything.</p>
