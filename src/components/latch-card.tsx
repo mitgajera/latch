@@ -396,7 +396,7 @@ export function LatchCard({
           <div
             className={`tabular font-display text-[42px] font-medium tracking-[-0.04em] transition-opacity duration-200 motion-reduce:transition-none sm:text-[50px] ${loading ? "opacity-50" : ""}`}
           >
-            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} /> : "$ ‒"}
+            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" /> : "$ ‒"}
           </div>
           <div className="tabular text-[13px] text-forest-soft">
             {shownQuote
