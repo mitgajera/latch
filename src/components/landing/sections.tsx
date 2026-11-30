@@ -30,13 +30,12 @@ export function HowItWorks() {
         One step in, one step out.
       </h2>
       <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8 lg:mt-16 lg:gap-12">
-        {STEPS.map((step, index) => (
+        {STEPS.map((step) => (
           <li key={step.title} className="flex flex-col gap-4 border-t border-line pt-6">
             <div className="flex items-center justify-between gap-3">
-              <span className="tabular font-display text-[15px] font-medium text-muted">Step {index + 1}</span>
+              <h3 className="font-display text-[28px] leading-none font-medium tracking-[-0.03em] lg:text-[32px]">{step.title}</h3>
               <span className={`rounded-full px-3 py-1 text-[13px] font-medium ${step.tone}`}>{step.tag}</span>
             </div>
-            <h3 className="font-display text-[28px] leading-none font-medium tracking-[-0.03em] lg:text-[32px]">{step.title}</h3>
             <p className="max-w-[380px] text-[16px] leading-relaxed text-ink-2">{step.body}</p>
           </li>
         ))}
