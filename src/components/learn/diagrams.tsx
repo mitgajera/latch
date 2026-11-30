@@ -177,7 +177,7 @@ const AT = (multiple: number) => `${((multiple - 1) / 4) * 100}%`;
 
 export function SafetyScale() {
   return (
-    <figure className="my-8 rounded-[20px] bg-card px-4 pt-5 pb-4 sm:px-6">
+    <figure className="mt-5 rounded-[20px] bg-card px-4 pt-5 pb-4 sm:px-6">
       <div className="relative" aria-hidden="true">
         <div className="flex h-3 overflow-hidden rounded-full">
           <span className="bg-mint" style={{ width: AT(1.8) }} />

@@ -248,9 +248,9 @@ export function LearnArticle() {
       </header>
 
       <div className="mt-10 lg:mt-14 lg:grid lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-16">
-        <aside>
+        <div>
           <Contents items={SECTIONS} />
-        </aside>
+        </div>
 
         <article className="min-w-0 max-w-[720px]">
           <Section id="how-it-works" title="How Latch works">
@@ -358,10 +358,8 @@ export function LearnArticle() {
                   For a typical latch that point is around 4.5 times the price you latched at. The app shows your exact
                   at-risk price and a safety level, and you can unlatch at any time before then.
                 </p>
+                <SafetyScale />
               </Point>
-            </ul>
-            <SafetyScale />
-            <ul className="divide-y divide-line border-t border-line">
               <Point title="Earnings can turn into a cost" tone="risk">
                 <p>
                   When the hourly rate is negative you pay it, and your dollar value slowly shrinks for as long as it
