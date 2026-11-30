@@ -222,7 +222,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: (
       <>
         From <LiveMinimum /> up to Phoenix&apos;s limit of 1,000 SOL per person. Phoenix sizes positions in steps of that
-        minimum, so any amount smaller than one step is deposited but not locked.
+        minimum, so any part of your amount that does not fill a whole step is deposited but not locked.
       </>
     ),
   },
