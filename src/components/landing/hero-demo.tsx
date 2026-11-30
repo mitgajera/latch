@@ -16,8 +16,13 @@ type Point = [number, number];
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
-function axis(value: number): string {
-  return money.format(value);
+// Axis labels, leaving out any tick that would sit on the held line and be struck through by it.
+// Uses the same padded range FlatlineChart draws, where the ticks are a quarter of it apart.
+function axisFor(market: number[], held: number): (value: number) => string {
+  const values = market.concat(held);
+  const hi = Math.max(...values);
+  const span = Math.max(hi - Math.min(...values), hi * 0.04) * 1.36;
+  return (value) => (Math.abs(value - held) < span * 0.07 ? "" : money.format(value));
 }
 
 // The two pills sit about 12% of the chart apart at minimum; closer than that they would overlap.
@@ -137,7 +142,7 @@ export function HeroDemo() {
               marketLabel={showMarketPill ? `Not latched ${money.format(now)}` : undefined}
               latchCaption="Latched"
               height={wide ? 400 : 300}
-              formatAxis={axis}
+              formatAxis={axisFor(market, held)}
             />
             <div
               ref={cover}
