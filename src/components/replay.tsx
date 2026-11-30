@@ -102,11 +102,14 @@ export function Replay() {
   const firstStart = firstDay ? localDayStart(firstDay) : null;
   const lastStart = lastDay ? localDayStart(lastDay) : null;
   const dayInRange = dayStart !== null && firstStart !== null && lastStart !== null && dayStart >= firstStart && dayStart <= lastStart;
+  // While a new range loads, the points on screen belong to the previous range, so a day outside
+  // them is not the user's mistake yet: it is judged once the right prices arrive.
   const dayProblem =
-    choice === "date" && points?.length && !dayInRange
+    choice === "date" && points?.length && !dayInRange && !pending
       ? `Pick a day between ${formatDay(points[0][0], latestMs)} and ${formatDay(lastStart ?? latestMs - DAY_MS, latestMs)}.`
       : null;
-  const latchAt = points?.length && !dayProblem ? (choice === "date" && dayStart !== null ? pointIndexAt(points, dayStart) : 0) : -1;
+  const latchAt =
+    points?.length && !dayProblem ? (choice === "date" && dayStart !== null && dayInRange ? pointIndexAt(points, dayStart) : 0) : -1;
 
   // When picking a date, show some of the days before it so the latch point has context.
   const start = choice === "date" && latchAt > 0 ? Math.max(0, latchAt - Math.max(6, Math.round((points!.length - latchAt) / 3))) : 0;
@@ -187,7 +190,10 @@ export function Replay() {
           </span>
         </div>
 
-        <div>
+        <div
+          aria-busy={pending || undefined}
+          className={`transition-opacity duration-200 motion-reduce:transition-none ${pending ? "opacity-60" : ""}`}
+        >
           {result && then && now ? (
             <>
               <dl className="tabular mt-4 text-sm">
