@@ -5,7 +5,8 @@ import { address as toAddress } from "@solana/kit";
 import { useEffect, useState } from "react";
 
 // The same trader account the server reads and onboarding creates: first trader, first subaccount.
-export function phoenixAccountAddress(authority: string): Promise<string> {
+// Async so an invalid address rejects instead of throwing during render.
+export async function phoenixAccountAddress(authority: string): Promise<string> {
   return getPhoenixTraderSubaccountAddress({
     authority: toAddress(authority) as Authority,
     traderPdaIndex: 0,
