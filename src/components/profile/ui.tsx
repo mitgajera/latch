@@ -198,14 +198,20 @@ export function CopyIconButton({ text, label }: { text: string; label: string })
 export function CopyButton({ text, children }: { text: string; children: string }) {
   const [state, copy] = useCopy(text);
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
-    >
-      <Glyph className="size-4">{state === "copied" ? icons.check : icons.copy}</Glyph>
-      <span role="status">{state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : children}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={copy}
+        className="flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
+      >
+        <Glyph className="size-4">{state === "copied" ? icons.check : icons.copy}</Glyph>
+        {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : children}
+      </button>
+      {/* A live region inside a button is not announced, so it sits beside it. */}
+      <span role="status" className="sr-only">
+        {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : ""}
+      </span>
+    </>
   );
 }
 
