@@ -98,7 +98,8 @@ export function HeroDemo() {
   const since = market.slice(latchIndex);
   const low = since.length ? Math.min(...since) : 0;
   const high = since.length ? Math.max(...since) : 0;
-  const showMarketPill = market.length > 1 && !pillsOverlap(market, held);
+  // On phones the pill would run off the right edge; the sentence above already gives both values.
+  const showMarketPill = wide && market.length > 1 && !pillsOverlap(market, held);
 
   return (
     <figure className="flex flex-col gap-4">
