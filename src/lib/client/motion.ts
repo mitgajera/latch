@@ -61,14 +61,21 @@ export function sameValues(a: readonly number[], b: readonly number[]): boolean 
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
+// One query list for the page, made on first use: every tweening figure reads it on every frame.
+let reducedQuery: MediaQueryList | undefined;
+function reducedMedia(): MediaQueryList {
+  reducedQuery ??= window.matchMedia(REDUCED);
+  return reducedQuery;
+}
+
 function subscribeReduced(onChange: () => void) {
-  const media = window.matchMedia(REDUCED);
+  const media = reducedMedia();
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
 }
 
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReduced, () => window.matchMedia(REDUCED).matches, () => false);
+  return useSyncExternalStore(subscribeReduced, () => reducedMedia().matches, () => false);
 }
 
 // Blends two series. `from` is first stretched to the length of `to`, so a line can morph between
@@ -104,20 +111,19 @@ export function useTween<T>(
   const running = current.progress < 1;
   const goal = current.to;
   useEffect(() => {
-    // A tween already running when reduced motion turns on finishes out of sight: the render below
-    // shows the target meanwhile.
-    if (!running) return;
+    // With reduced motion the render below already shows the target, so no frames are spent.
+    if (!running || reduce) return;
     let frame = 0;
-    let startedAt: number | null = null;
+    // The clock starts now, so the first frame already moves instead of committing progress 0.
+    const startedAt = performance.now();
     const step = (now: number) => {
-      startedAt ??= now;
-      const progress = Math.min((now - startedAt) / duration, 1);
+      const progress = Math.min(Math.max((now - startedAt) / duration, 0), 1);
       setTween((prev) => (prev.to === goal ? { ...prev, progress } : prev));
       if (progress < 1) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [running, goal, duration]);
+  }, [running, goal, duration, reduce]);
 
   if (reduce || current.progress >= 1) return current.to;
   return mix(current.from, current.to, easeOutExpo(current.progress));
