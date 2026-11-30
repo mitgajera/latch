@@ -121,16 +121,22 @@ export function FlatlineChart({
         <path d={marketPath} fill="none" stroke="var(--color-chart-market)" strokeWidth={2.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         <path d={heldPath} fill="none" stroke="var(--color-forest)" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      {ticks.map((t) => (
-        <span
-          key={t}
-          aria-hidden="true"
-          className="tabular pointer-events-none absolute right-6 -translate-y-full pb-1 text-xs font-medium text-muted"
-          style={{ top: `${((plotBottom - t * (plotBottom - PAD_Y)) / height) * 100}%` }}
-        >
-          {formatAxis(lo + (hi - lo) * t)}
-        </span>
-      ))}
+      {ticks.map((t) => {
+        const tickY = plotBottom - t * (plotBottom - PAD_Y);
+        // An axis label sitting under the held pill (on narrow charts the pill reaches the right
+        // edge) steps aside; the pill already states that value. Chart units are about one pixel.
+        const underPill = heldLabelLeft > 50 && tickY > y(held) - 17 && tickY - 18 < y(held) + 17;
+        return (
+          <span
+            key={t}
+            aria-hidden="true"
+            className={`tabular pointer-events-none absolute right-6 -translate-y-full pb-1 text-xs font-medium text-muted transition-opacity duration-200 motion-reduce:transition-none ${underPill ? "opacity-0" : ""}`}
+            style={{ top: `${(tickY / height) * 100}%` }}
+          >
+            {formatAxis(lo + (hi - lo) * t)}
+          </span>
+        );
+      })}
       {latchCaption && (
         <span
           aria-hidden="true"
@@ -150,7 +156,7 @@ export function FlatlineChart({
       {marketLabel && (
         <span
           aria-hidden="true"
-          className="tabular pointer-events-none absolute right-20 -translate-y-1/2 whitespace-nowrap rounded-full bg-paper px-3 py-1.5 text-[13px] font-medium text-ink-2 shadow-[0_0_0_1px_var(--color-line),0_6px_14px_-8px_rgba(0,0,0,.25)] transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
+          className="tabular pointer-events-none absolute right-20 -translate-y-1/2 whitespace-nowrap rounded-full bg-paper px-3 py-1.5 text-[13px] font-medium text-ink-2 shadow-pill transition-opacity duration-200 starting:opacity-0 motion-reduce:transition-none"
           style={{ top: `${Math.min(Math.max(marketY, 8), 100 - ((bottomInset + PAD_Y) / height) * 100 - 4)}%` }}
         >
           {marketPill ?? marketLabel}

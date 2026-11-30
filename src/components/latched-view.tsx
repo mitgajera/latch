@@ -142,7 +142,7 @@ export function LatchedView({
         </div>
       )}
 
-      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-hairline lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {step === "done" && send.state.status === "done" ? (
           <FlowStep key="done" label="Unlatched" className="px-6 py-[22px]">
             <StepHeading className="tabular">
@@ -220,7 +220,7 @@ export function LatchedView({
                 Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
               </p>
             )}
-            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,#f6c7c0_90%)]">
+            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,var(--color-risk)_90%)]">
               <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-muted">
@@ -294,7 +294,7 @@ function ShareActions({ summary }: { summary: Latched }) {
     "h-10 rounded-full px-4 text-sm font-medium transition-[transform,background] duration-300 ease-out-expo active:scale-[.97]";
   return (
     <div className="mt-5 flex flex-wrap items-center gap-2.5">
-      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-[#164c3d]`}>
+      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-forest-hover`}>
         Share on X
       </button>
       <button type="button" onClick={copyLink} className={`${pill} bg-card text-ink hover:bg-line`}>

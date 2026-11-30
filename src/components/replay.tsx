@@ -132,7 +132,7 @@ export function Replay() {
         </p>
       </div>
 
-      <div className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
         <div role="group" aria-label="When to latch" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1 sm:grid-cols-4">
           {CHOICES.map(({ id, label }) => (
             <button
@@ -140,7 +140,7 @@ export function Replay() {
               type="button"
               aria-pressed={choice === id}
               onClick={() => setChoice(id)}
-              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-colors ${
+              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[.97] motion-reduce:transition-none ${
                 choice === id ? "bg-paper text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "text-muted hover:text-ink"
               }`}
             >

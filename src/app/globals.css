@@ -20,6 +20,17 @@
   --color-grid: #e2e1da;
   --color-chart-guide: #cfcec7;
   --color-chart-market: #8f8e86;
+  --color-ink-hover: #26251f;
+  --color-disabled: #d5d4cc;
+  --color-forest-hover: #164c3d;
+  --color-live: #23a36d;
+  --color-risk: #f6c7c0;
+
+  /* Raised surfaces: a hairline plus a long, soft drop. */
+  --shadow-card: 0 0 0 1px var(--color-line), 0 30px 60px -36px rgba(11, 11, 10, 0.35);
+  --shadow-float: 0 0 0 1px var(--color-line), 0 20px 40px -20px rgba(0, 0, 0, 0.3);
+  --shadow-pill: 0 0 0 1px var(--color-line), 0 6px 14px -8px rgba(0, 0, 0, 0.25);
+  --shadow-hairline: 0 0 0 1px var(--color-line);
 
   --font-display: "General Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -49,7 +60,10 @@
   input[type="range"] {
     accent-color: var(--color-forest);
   }
-}
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }}
 
 @utility tabular {
   font-variant-numeric: tabular-nums;

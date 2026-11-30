@@ -266,7 +266,7 @@ export function LatchCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
-    <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
+    <aside className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
         {walletLamports !== null && (
@@ -382,7 +382,7 @@ export function LatchCard({
                   key={share.toString()}
                   type="button"
                   onClick={() => fillShare((usable * share) / 100n)}
-                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
+                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted transition-[color,transform] duration-200 ease-out hover:text-ink active:scale-[.97] motion-reduce:transition-none"
                 >
                   {share === 100n ? "Max" : `${share}%`}
                 </button>
@@ -401,7 +401,7 @@ export function LatchCard({
           <div className="tabular text-[13px] text-forest-soft">
             {shownQuote
               ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
-              : (error ?? "Enter an amount to see your lock")}
+              : (error ?? (loading ? "Getting your quote from Phoenix" : "Enter an amount to see your lock"))}
           </div>
         </div>
 
@@ -433,9 +433,9 @@ export function LatchCard({
             </dd>
           </div>
           {preview?.needsOnboarding && wallet.address && (
-            <div className="flex justify-between border-t border-line py-[11px] text-muted">
+            <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
               <dt>First time</dt>
-              <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
+              <dd className="text-right font-medium text-ink">One-time Phoenix account setup</dd>
             </div>
           )}
         </dl>
@@ -446,7 +446,7 @@ export function LatchCard({
           onClick={onAction}
           disabled={!actionEnabled}
           aria-busy={send.busy || setup.busy}
-          className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-200 ease-out hover:bg-[#26251f] active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+          className={`${primaryButton} mt-4 h-[58px] text-[17px]`}
         >
           {send.state.status === "working"
             ? send.state.label

@@ -229,7 +229,7 @@ function EventRow({
                 toggled.current = true;
                 onForget();
               }}
-              className="text-[13px] underline underline-offset-2"
+              className="text-[13px] underline decoration-mint-ink/40 underline-offset-2 transition-colors hover:decoration-mint-ink"
             >
               Remove reminder
               <span className="sr-only">
@@ -246,7 +246,7 @@ function EventRow({
               toggled.current = true;
               onRemind();
             }}
-            className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-colors hover:bg-ink-2"
+            className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
           >
             <BellIcon />
             Remind me to unlatch after
@@ -273,7 +273,7 @@ function DueReminders({ events, onDone }: { events: MarketEvent[]; onDone: (id: 
               decide whether to unlatch.
             </span>
           </p>
-          <button type="button" onClick={() => onDone(event.id)} className="rounded-full bg-amber-ink px-3.5 py-1.5 text-[13px] font-medium text-amber">
+          <button type="button" onClick={() => onDone(event.id)} className="h-8 rounded-full bg-amber-ink px-3.5 text-[13px] font-medium text-amber transition-[opacity,transform] duration-200 ease-out hover:opacity-90 active:scale-[.97] motion-reduce:transition-none">
             Done
           </button>
         </div>
@@ -340,7 +340,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         </div>
       </div>
 
-      <div className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-1 lg:self-start">
+      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-1 lg:self-start">
         {now === null ? (
           <div role="status" className="h-[320px] animate-pulse rounded-[18px] bg-card">
             <span className="sr-only">Loading the calendar</span>
