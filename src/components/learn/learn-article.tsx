@@ -180,7 +180,7 @@ const GLOSSARY: { term: string; meaning: ReactNode }[] = [
   {
     term: "Safety and the at-risk price",
     meaning:
-      "How far SOL can rise before your latch is in danger. Safe, Watch or At risk, with the exact SOL price where Phoenix would close the position.",
+      "How far SOL can rise before your latch is in danger. Very safe, Watch or At risk, with the exact SOL price where Phoenix would close the position.",
   },
   {
     term: "Reserve",

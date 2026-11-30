@@ -201,7 +201,7 @@ export function SafetyScale() {
       <ul className="mt-4 grid gap-x-5 gap-y-1.5 text-[13px] text-ink-2 sm:grid-cols-2">
         <li className="flex items-center gap-2">
           <span className="size-2.5 rounded-full bg-mint" aria-hidden="true" />
-          Safe: up to about 1.8×
+          Very safe: up to about 1.8×
         </li>
         <li className="flex items-center gap-2">
           <span className="size-2.5 rounded-full bg-amber" aria-hidden="true" />
