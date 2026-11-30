@@ -231,7 +231,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: "Yes. Phoenix runs only on Solana mainnet, so every latch and unlatch is a real transaction with real SOL. Start with a small amount.",
   },
   {
-    q: "Why can I not latch from my country?",
+    q: "Can I use Latch from my country?",
     a: "Phoenix's terms exclude the United States, Canada and the United Kingdom, so Latch is not for use there. Visitors from those countries see a notice.",
   },
 ];
