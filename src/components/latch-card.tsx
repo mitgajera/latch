@@ -173,6 +173,8 @@ export function LatchCard({
   // count from it to the new values instead of blanking. Every decision still uses `preview`.
   const [lastPreview, setLastPreview] = useState<LatchPreview | null>(null);
   if (preview && preview !== lastPreview) setLastPreview(preview);
+  // A cleared or invalid amount forgets it, so the next amount never opens on an unrelated quote.
+  if (!valid && lastPreview) setLastPreview(null);
   const shownPreview = preview ?? (loading ? lastPreview : null);
   const shownQuote = shownPreview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
@@ -399,9 +401,11 @@ export function LatchCard({
             {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" /> : "$ ‒"}
           </div>
           <div className="tabular text-[13px] text-forest-soft">
-            {shownQuote
-              ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
-              : (error ?? (loading ? "Getting your quote from Phoenix" : "Enter an amount to see your lock"))}
+            {loading
+              ? "Getting your quote from Phoenix"
+              : shownQuote
+                ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
+                : (error ?? "Enter an amount to see your lock")}
           </div>
         </div>
 
