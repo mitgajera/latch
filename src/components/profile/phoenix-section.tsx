@@ -30,8 +30,8 @@ function statusOf(account: Account): { pill: ReactNode; detail: string } {
       };
     case "settling":
       return {
-        pill: <Pill tone="amber">Leftover</Pill>,
-        detail: `A small balance of ${usd(account.debtMicroUsd)} is still being settled.`,
+        pill: <Pill tone="amber">One step left</Pill>,
+        detail: `${usd(account.debtMicroUsd)} in fees to settle from your SOL. Finish it from the Latch screen.`,
       };
   }
 }
