@@ -342,7 +342,14 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
 
       <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-1 lg:self-start">
         {now === null ? (
-          <div role="status" className="h-[320px] animate-pulse rounded-[18px] bg-card">
+          <div role="status" aria-busy="true" className="grid animate-pulse gap-5 motion-reduce:animate-none">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="grid gap-2 border-t border-line pt-5 first:border-t-0 first:pt-1">
+                <div className="h-3 w-32 rounded-full bg-card" />
+                <div className="h-6 w-56 max-w-full rounded-full bg-card" />
+                <div className="h-3.5 w-full rounded-full bg-card" />
+              </div>
+            ))}
             <span className="sr-only">Loading the calendar</span>
           </div>
         ) : events.length === 0 ? (

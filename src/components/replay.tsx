@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { ChartState } from "./state-panel";
 import { api, type HistoryRange } from "@/lib/client/api";
 import { solToLamports, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
@@ -21,6 +22,7 @@ const CHOICES: { id: Choice; label: string }[] = [
 const DEFAULT_PICK_DAYS = 14;
 const DAY_MS = 86_400_000;
 const HISTORY_REFRESH_MS = 60_000;
+const CHART_HEIGHT = "h-[260px] lg:h-[352px]";
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const dayYearFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -242,12 +244,9 @@ export function Replay() {
 
       <div className="lg:col-start-1 lg:row-start-2">
         {failed ? (
-          <div className="flex h-[260px] flex-col items-center justify-center gap-3 rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
-            Could not load SOL prices from Phoenix.
-            <button type="button" onClick={retry} className="rounded-full bg-ink px-4 py-2 font-medium text-paper">
-              Try again
-            </button>
-          </div>
+          <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className={CHART_HEIGHT}>
+            Phoenix did not send SOL prices just now.
+          </ChartState>
         ) : shown.length > 1 && then && now && result ? (
           <div
             aria-busy={pending}
@@ -277,17 +276,17 @@ export function Replay() {
             />
           </div>
         ) : points && (dayProblem || shown.length > 1) ? (
-          <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
+          <ChartState kind="empty" className={CHART_HEIGHT}>
             {dayProblem ? "Pick a day to replay your latch." : "Enter an amount to replay your latch."}
-          </div>
+          </ChartState>
         ) : points ? (
-          <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
-            Not enough price history yet.
-          </div>
+          <ChartState kind="empty" className={CHART_HEIGHT}>
+            Not enough price history yet. Check back in a little while.
+          </ChartState>
         ) : (
-          <div role="status" className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]">
-            <span className="sr-only">Loading prices</span>
-          </div>
+          <ChartState kind="loading" className={CHART_HEIGHT}>
+            Loading SOL prices
+          </ChartState>
         )}
       </div>
     </section>

@@ -2,6 +2,7 @@
 
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { ChartState } from "./state-panel";
 import { reserveSol } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
@@ -119,7 +120,11 @@ export function LatchedView({
         <ShareActions summary={summary} />
       </div>
 
-      {market.length > 1 && (
+      {market.length <= 1 ? (
+        <ChartState kind="loading" className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
+          Loading SOL prices
+        </ChartState>
+      ) : (
         <div className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
           <FlatlineChart
             market={market}
