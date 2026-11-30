@@ -17,7 +17,7 @@ export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit:
             <p id="unit-label" className="text-[15px] font-medium">
               Show amounts in
             </p>
-            <p className="mt-0.5 text-[13px] text-muted">Your default on this device.</p>
+            <p className="mt-0.5 text-[13px] text-muted">Your wallet balance shows this first. Saved on this device.</p>
           </div>
           <div role="radiogroup" aria-labelledby="unit-label" className="flex rounded-full bg-card p-1">
             {UNITS.map((option) => {
