@@ -126,11 +126,11 @@ export function MoveExample() {
       </div>
       <div className="hidden overflow-hidden rounded-[20px] border border-line sm:block">
         <table className="tabular w-full text-left text-[14px]">
-          <caption className="sr-only">10 SOL latched at $100, then SOL moves</caption>
+          <caption className="bg-card px-4 pt-3 text-left text-[13px] font-medium text-ink-2">10 SOL latched at $100</caption>
           <thead className="bg-card text-[13px] text-muted">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">
-                10 SOL latched at $100
+                Price move
               </th>
               <th scope="col" className="px-3 py-3 text-right font-medium">
                 Your SOL
