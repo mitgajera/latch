@@ -53,12 +53,12 @@ export function Simulator({
           marketLabel={`Not latched ${money(notLatched)}`}
           heldPill={
             <>
-              Latched <Figure value={lockedValueUsd} format={money} />
+              Latched <Figure value={lockedValueUsd} format={money} animate="roll" />
             </>
           }
           marketPill={
             <>
-              Not latched <Figure value={notLatched} format={money} />
+              Not latched <Figure value={notLatched} format={money} animate="roll" />
             </>
           }
           latchCaption="Latch here"
@@ -92,11 +92,11 @@ export function Simulator({
           </span>
           <span>
             Not latched
-            <Figure value={notLatched} format={money} className="block font-display text-xl font-medium tracking-tight text-ink" />
+            <Figure value={notLatched} format={money} animate="roll" className="block font-display text-xl font-medium tracking-tight text-ink" />
           </span>
           <span>
             Latched
-            <Figure value={lockedValueUsd} format={money} className="block font-display text-xl font-medium tracking-tight text-forest" />
+            <Figure value={lockedValueUsd} format={money} animate="roll" className="block font-display text-xl font-medium tracking-tight text-forest" />
           </span>
         </div>
       </div>

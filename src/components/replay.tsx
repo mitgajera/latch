@@ -215,14 +215,14 @@ export function Replay() {
                   <>
                     <div className="text-[13px] text-forest-soft">You would have kept</div>
                     <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
-                      <Figure value={Number(result.differenceMicroUsd)} format={microUsd} /> more
+                      <Figure value={Number(result.differenceMicroUsd)} format={microUsd} animate="roll" /> more
                     </div>
                   </>
                 ) : result.outcome === "hold" ? (
                   <>
                     <div className="text-[13px]">Not latching would have been</div>
                     <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
-                      <Figure value={Number(-result.differenceMicroUsd)} format={microUsd} /> better
+                      <Figure value={Number(-result.differenceMicroUsd)} format={microUsd} animate="roll" /> better
                     </div>
                     <p className="mt-1 text-[13px] leading-snug">SOL went up, and a latch gives up gains to keep the dollar value steady.</p>
                   </>
@@ -262,12 +262,12 @@ export function Replay() {
               }
               heldPill={
                 <>
-                  Latched <Figure value={Number(result.latchedMicroUsd)} format={wholeUsd} />
+                  Latched <Figure value={Number(result.latchedMicroUsd)} format={wholeUsd} animate="roll" />
                 </>
               }
               marketPill={
                 <>
-                  Not latched <Figure value={Number(result.notLatchedMicroUsd)} format={wholeUsd} />
+                  Not latched <Figure value={Number(result.notLatchedMicroUsd)} format={wholeUsd} animate="roll" />
                 </>
               }
               latchCaption={`Latch ${thenLabel}`}
