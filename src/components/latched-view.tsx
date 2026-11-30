@@ -121,8 +121,10 @@ export function LatchedView({
       </div>
 
       {market.length <= 1 ? (
-        <ChartState kind="loading" className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
-          Loading SOL prices
+        // The page does not say whether prices are still coming or failed to load, so this stays
+        // calm and static rather than pulsing as if a load were always in progress.
+        <ChartState kind="empty" className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
+          The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way.
         </ChartState>
       ) : (
         <div className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
@@ -134,12 +136,12 @@ export function LatchedView({
             marketLabel={`If not latched ${usd(marketNow)}`}
             heldPill={
               <>
-                Your latched value <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} />
+                Your latched value <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" />
               </>
             }
             marketPill={
               <>
-                If not latched <Figure value={Number(marketNow)} format={microUsd} />
+                If not latched <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
               </>
             }
             height={wide ? 500 : 280}
