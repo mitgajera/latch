@@ -274,8 +274,8 @@ export function LearnArticle() {
             </P>
             <dl className="divide-y divide-line border-y border-line">
               <CostRow name="Phoenix's fee" value={<LiveTakerFee />}>
-                Charged on the dollar value each time you latch and each time you unlatch: <LiveTakerFeeBps />, rounded up
-                so the quote never understates it. On 10 SOL at today&apos;s price that is about <LiveExampleFee /> each
+                Charged on the dollar value each time you latch and each time you unlatch. Latch quotes it rounded up to
+                the next whole basis point (<LiveTakerFeeBps /> here), so the quote never understates it. On 10 SOL at today&apos;s price that is about <LiveExampleFee /> each
                 way.
               </CostRow>
               <CostRow name="Price protection" value={<LiveSlippage />}>

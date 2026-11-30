@@ -63,8 +63,7 @@ export function LiveExampleFee() {
     <Live
       pick={(m) => {
         const value = lamportsToUsd(EXAMPLE_LAMPORTS, BigInt(m.markPriceMicroUsd));
-        const bps = BigInt(m.takerFeeBps) + BigInt(m.builderFeeBps);
-        return usd((value * bps + 9_999n) / 10_000n);
+        return usd((value * BigInt(m.takerFeeBps) + 9_999n) / 10_000n);
       }}
       fallback={UNAVAILABLE}
     />
