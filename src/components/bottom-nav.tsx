@@ -16,6 +16,11 @@ const TABS: { href: string; label: string; icon: ReactNode }[] = [
     icon: <path d="M4 6h16M4 12h16M4 18h10" />,
   },
   {
+    href: "/learn",
+    label: "Learn",
+    icon: <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 0 1.5-1.5z" />,
+  },
+  {
     href: "/app/profile",
     label: "Profile",
     icon: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0" />,
