@@ -61,20 +61,17 @@ function RollingText({ text }: { text: string }) {
   );
 }
 
-let canvas: CanvasRenderingContext2D | null | undefined;
-
-// The width of one digit in the element's own font, in em, so it still fits when the font size
-// changes at a breakpoint. Measured on a canvas, so ancestor transforms and hidden parents do not
-// skew it. Null when no canvas is available; the slot then keeps its natural width.
-function digitWidthEm(element: HTMLElement, digit: number): number | null {
-  canvas ??= document.createElement("canvas").getContext("2d");
-  if (!canvas) return null;
-  const style = getComputedStyle(element);
-  const size = parseFloat(style.fontSize);
-  if (!size) return null;
-  canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  canvas.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
-  return canvas.measureText(String(digit)).width / size;
+// The width of the slot's own invisible digit, in em, so it still fits when the font size changes
+// at a breakpoint. Measuring the real glyph keeps everything the browser applies to it: tabular
+// figures where the face has them, letter spacing in every engine. An ancestor transform (a scale
+// during an entrance, say) is divided out using the slot's layout height. Null while the slot is
+// not laid out (a hidden parent); it then keeps its natural width until the next measure.
+function digitWidthEm(slot: HTMLElement): number | null {
+  const glyph = slot.firstElementChild;
+  const size = parseFloat(getComputedStyle(slot).fontSize);
+  if (!glyph || !size || !slot.offsetHeight) return null;
+  const scale = slot.getBoundingClientRect().height / slot.offsetHeight || 1;
+  return glyph.getBoundingClientRect().width / scale / size;
 }
 
 // One digit slot: a column of 0 to 9 that slides to the current digit. The invisible copy of the
@@ -87,7 +84,7 @@ function RollingDigit({ digit }: { digit: number }) {
     const box = slot.current;
     if (!box) return;
     const measure = () => {
-      const width = digitWidthEm(box, digit);
+      const width = digitWidthEm(box);
       if (width !== null) box.style.width = `${width}em`;
     };
     measure();
