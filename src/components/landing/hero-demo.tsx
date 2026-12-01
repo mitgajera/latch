@@ -75,12 +75,15 @@ function useDrawIn(ready: boolean) {
     done.current = true;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // The resting class sets the CSS translate property, so animate that same property.
-    el.animate([{ translate: "0 0" }, { translate: "100% 0" }], {
+    const animation = el.animate([{ translate: "0 0" }, { translate: "100% 0" }], {
       duration: 1700,
       delay: 150,
       easing: "cubic-bezier(0.16, 1, 0.3, 1)",
       fill: "backwards",
     });
+    // Where animation frames stall (a backgrounded tab, a capture tool), never leave the chart covered.
+    const fallback = window.setTimeout(() => animation.cancel(), 2400);
+    animation.finished.then(() => window.clearTimeout(fallback), () => {});
   }, [ready]);
   return cover;
 }
