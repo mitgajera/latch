@@ -466,6 +466,26 @@ describe("planSettlement", () => {
     lastValidBlockHeight: 1,
   });
 
+  it("sends the user's Phoenix sign-in only as the bearer token of its own swap request", async () => {
+    const { ctx, requests } = fakeContext(response);
+    (ctx as { apiUrl: string }).apiUrl = "https://perp-api.phoenix.trade";
+    const seen: { url: string; authorization: string | null }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ url: String(input), authorization: new Headers(init?.headers).get("authorization") });
+      return new Response('{"error":"boom"}', { status: 500, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE, "token-123")).rejects.toBeInstanceOf(SettlementRejected);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((r) => r.url.startsWith("https://perp-api.phoenix.trade/v1/ix/swap") && r.authorization === "Bearer token-123")).toBe(true);
+    // The shared, signed-out client is not used for a signed-in request.
+    expect(requests).toEqual([]);
+  });
+
   it("asks for an exact-in SOL sale sized from the debt, paid by the user, and withdraws the rest", async () => {
     const { ctx, requests } = fakeContext(response);
     const plan = await planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE);

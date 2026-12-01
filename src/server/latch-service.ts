@@ -1,4 +1,4 @@
-import type { Authority } from "@ellipsis-labs/rise";
+import { PhoenixAuthClient, PhoenixAuthError, PhoenixHttpError, type Authority } from "@ellipsis-labs/rise";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
@@ -294,6 +294,56 @@ export function addSolMessage(neededLamports: bigint, walletLamports: bigint): s
   return `Add at least ${formatDecimal(short, 9)} SOL to your wallet to cover the network fee and a one-time account fee, then try again.`;
 }
 
+// A signature from the user's wallet over Phoenix's own login message, sent back after "login-needed".
+export interface PhoenixSignIn {
+  nonceId: string;
+  signature: string;
+}
+
+const PHOENIX_AUTH_TIMEOUT_MS = 6_000;
+
+// Phoenix's auth client waits out rate limits on its own; capped here so a slow answer cannot hold a
+// server function for long.
+function phoenixAuthCall<T>(work: (auth: PhoenixAuthClient) => Promise<T>, ctx: LatchPhoenixContext): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Phoenix sign-in took too long")), PHOENIX_AUTH_TIMEOUT_MS);
+  });
+  return Promise.race([work(new PhoenixAuthClient({ apiUrl: ctx.apiUrl, timeout: PHOENIX_AUTH_TIMEOUT_MS })), late]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
+// Signs the user in to Phoenix for this one request. The session lives only in this function call: it
+// is not stored, logged or returned to the browser.
+async function phoenixAccessToken(ctx: LatchPhoenixContext, authority: Authority, signIn: PhoenixSignIn): Promise<string> {
+  try {
+    const session = await phoenixAuthCall((auth) => auth.loginWithWalletSignature(authority, signIn.signature, signIn.nonceId), ctx);
+    return session.accessToken;
+  } catch (error) {
+    const status = error instanceof PhoenixAuthError || error instanceof PhoenixHttpError ? error.status : undefined;
+    // Only Phoenix turning the signature down is a refused sign-in; anything else is Phoenix being busy.
+    if (status === 400 || status === 401 || status === 403) {
+      throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+    }
+    // Never the error itself: a response that failed to parse could hold session data.
+    console.error("Phoenix sign-in failed", { status, code: error instanceof PhoenixAuthError ? error.code : undefined });
+    throw new UserError("Phoenix is busy right now. Nothing was sent. Please try again in a minute.", 503);
+  }
+}
+
+// Phoenix's login message for this wallet, for the browser to check and the wallet to sign. Null when
+// Phoenix cannot give one right now; the browser then says so instead of asking for a signature.
+async function phoenixSignInChallenge(ctx: LatchPhoenixContext, authority: Authority) {
+  try {
+    const nonce = await phoenixAuthCall((auth) => auth.getWalletNonce(authority), ctx);
+    return { nonceId: nonce.nonce_id, message: nonce.message };
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 // After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
 // it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
 async function settlementTransaction(
@@ -302,10 +352,12 @@ async function settlementTransaction(
   live: LiveMarket,
   authority: Authority,
   account: LiveAccount,
+  signIn?: PhoenixSignIn,
 ) {
   try {
+    const token = signIn ? await phoenixAccessToken(ctx, authority, signIn) : undefined;
     const plan = await asUserErrorAsync(
-      () => planSettlement(ctx, authority, account, live.markPriceMicroUsd, config.slippageBps),
+      () => planSettlement(ctx, authority, account, live.markPriceMicroUsd, config.slippageBps, token),
       409,
     );
     const rpc = createSolanaRpc(config.rpcUrl);
@@ -322,7 +374,11 @@ async function settlementTransaction(
     );
     return { step: "sign" as const, ...built };
   } catch (error) {
-    if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };
+    if (error instanceof SettlementLoginRequired) {
+      // Asked even with a fresh sign-in: Phoenix refused it, so tell the user rather than ask again in a loop.
+      if (signIn) throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+      return { step: "login-needed" as const, challenge: await phoenixSignInChallenge(ctx, authority) };
+    }
     if (error instanceof SettlementNeedsSol) throw new UserError(addSolMessage(error.neededLamports, error.walletLamports), 422);
     if (error instanceof SettlementTooLarge || error instanceof SettlementRejected) {
       console.error(error);
@@ -332,14 +388,14 @@ async function settlementTransaction(
   }
 }
 
-export async function unlatchTransaction(authority: Authority) {
+export async function unlatchTransaction(authority: Authority, signIn?: PhoenixSignIn) {
   const { config, ctx, live } = await session();
   const account = await tryReadAccount(ctx, authority);
   if (!account) return { step: "nothing" as const };
   const shortBaseLots = shortOf(account);
 
   if (shortBaseLots === 0n) {
-    if (account.debtMicroUsd > 0n) return settlementTransaction(config, ctx, live, authority, account);
+    if (account.debtMicroUsd > 0n) return settlementTransaction(config, ctx, live, authority, account, signIn);
     if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
     const instructions = await buildReleaseReserveInstructions(ctx, authority, account);
     return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };

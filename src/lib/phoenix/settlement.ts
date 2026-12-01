@@ -1,6 +1,7 @@
 import {
   DISCRIMINANTS,
   PhoenixAuthError,
+  PhoenixHttpClient,
   PhoenixHttpError,
   SwapDirection,
   type Authority,
@@ -415,12 +416,15 @@ function rejectUnless<T>(work: () => T): T {
 // Asks Phoenix's swap route for the swap, validates it, and appends the withdraw of every lamport the
 // swap does not sell. Phoenix's own unsigned transaction is not used: the swap and withdraw are signed
 // together so the SOL comes back with one approval.
+// `phoenixAccessToken`: the user's own Phoenix sign-in, which Phoenix's swap route requires. It is used
+// for this one request and never kept.
 export async function planSettlement(
   ctx: LatchPhoenixContext,
   authority: Authority,
   live: LiveAccount,
   priceMicroUsd: bigint,
   slippageBps: bigint,
+  phoenixAccessToken?: string,
 ): Promise<SettlementPlan> {
   const lamports = settlementLamports(live.debtMicroUsd, priceMicroUsd, slippageBps);
   if (lamports > live.nativeSolLamports) {
@@ -428,9 +432,17 @@ export async function planSettlement(
   }
   if (lamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("swap amount too large");
 
+  const api = phoenixAccessToken
+    ? new PhoenixHttpClient({
+        apiUrl: ctx.apiUrl,
+        extraHeaders: () => ({ Authorization: `Bearer ${phoenixAccessToken}` }),
+        // A one-off client: fail fast on a rate limit rather than wait it out alone.
+        rateLimitRetry: false,
+      })
+    : ctx.phoenix.api;
   let response: BuildSwapTransactionResponse;
   try {
-    response = await ctx.phoenix.api.collateral().buildSwapTransaction({
+    response = await api.collateral().buildSwapTransaction({
       authority,
       assetIn: "sol",
       assetOut: "quote",

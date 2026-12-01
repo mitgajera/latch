@@ -7,8 +7,9 @@ import { reserveSol } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import { api, type AccountSummary } from "@/lib/client/api";
+import type { AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
+import { buildUnlatch } from "@/lib/client/unlatch";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -55,18 +56,7 @@ export function LatchedView({
     const authority = wallet.address;
     if (!authority) return;
     setSentPlan(summary.unlatch.plan);
-    void send.run(async () => {
-      const built = await api.unlatchTransaction(authority);
-      if (built.step === "sign") return { transaction: built.transaction };
-      if (built.step === "settle") return { reason: "A fee from earlier is still settling. Try again in a moment." };
-      if (built.step === "login-needed") {
-        return {
-          reason:
-            "Phoenix asked for a sign-in to finish this, which Latch does not support yet. Your SOL stays safe in your Phoenix account.",
-        };
-      }
-      return { reason: "There is nothing to unlatch." };
-    });
+    void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing to unlatch.", setLabel));
   };
   const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;

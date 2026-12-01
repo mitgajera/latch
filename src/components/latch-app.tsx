@@ -15,6 +15,7 @@ import { Welcome } from "./welcome";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
 import { change24hBps } from "@/lib/client/change";
+import { buildUnlatch } from "@/lib/client/unlatch";
 import { sol, usd } from "@/lib/client/format";
 
 type Account = AccountSummary & { walletLamports: string };
@@ -65,15 +66,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   const bringBack = () => {
     const authority = wallet.address;
     if (!authority) return;
-    void send.run(async () => {
-      const built = await api.unlatchTransaction(authority);
-      if (built.step === "sign") return { transaction: built.transaction };
-      if (built.step === "login-needed") {
-        return { reason: "Phoenix asked for a sign-in to finish this, which Latch does not support yet. Your SOL stays safe in your Phoenix account." };
-      }
-      if (built.step === "settle") return { reason: "The last fee is still settling. Try again in a moment." };
-      return { reason: "There is nothing left to bring back." };
-    });
+    void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing left to bring back.", setLabel));
   };
 
   return (

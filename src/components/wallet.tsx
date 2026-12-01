@@ -6,6 +6,7 @@ import {
   defaultSolanaRpcsPlugin,
   toSolanaWalletConnectors,
   useSignAndSendTransaction,
+  useSignMessage,
   useSignTransaction,
   useWallets,
 } from "@privy-io/react-auth/solana";
@@ -24,6 +25,8 @@ interface WalletState {
   signAndSend: (base64Transaction: string) => Promise<string>;
   // Signs without sending, for transactions another party co-signs and broadcasts. Returns base64.
   signOnly: (base64Transaction: string) => Promise<string>;
+  // Signs a plain text message (no transaction). Returns the signature in base58.
+  signMessage: (text: string) => Promise<string>;
   // True for a wallet Latch holds for the user through Privy (email sign-in), not a wallet app.
   embedded: boolean;
   // Whether an authenticator app guards this account. Once on, Privy asks for its code before signing.
@@ -47,6 +50,7 @@ const unconfigured: WalletState = {
   reconnect: () => {},
   signAndSend: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
   signOnly: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+  signMessage: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
   embedded: false,
   authenticatorOn: false,
   setUpAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
@@ -78,6 +82,7 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const { ready: walletsReady, wallets } = useWallets();
   const { signAndSendTransaction } = useSignAndSendTransaction();
   const { signTransaction } = useSignTransaction();
+  const { signMessage: signSolanaMessage } = useSignMessage();
   const { showMfaEnrollmentModal, unenrollWithTotp } = useMfaEnrollment();
 
   // Only a wallet linked to this Privy user may act; another connected wallet is never a fallback.
@@ -113,6 +118,15 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     [wallet, signTransaction],
   );
 
+  const signMessage = useCallback(
+    async (text: string) => {
+      if (!wallet) throw new Error("Sign in to continue.");
+      const { signature } = await signSolanaMessage({ message: new TextEncoder().encode(text), wallet });
+      return getBase58Decoder().decode(signature);
+    },
+    [wallet, signSolanaMessage],
+  );
+
   const value = useMemo<WalletState>(
     () => ({
       ready: ready && (!authenticated || walletsReady),
@@ -124,6 +138,7 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       reconnect: () => connectWallet({ walletChainType: "solana-only" }),
       signAndSend,
       signOnly,
+      signMessage,
       embedded,
       authenticatorOn,
       setUpAuthenticator: showMfaEnrollmentModal,
@@ -140,6 +155,7 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       connectWallet,
       signAndSend,
       signOnly,
+      signMessage,
       embedded,
       authenticatorOn,
       showMfaEnrollmentModal,

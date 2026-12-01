@@ -12,6 +12,8 @@ export type PhoenixClient = ReturnType<typeof createPhoenixClient>;
 
 export interface LatchPhoenixContext {
   rpcUrl: string;
+  // Phoenix's HTTP API, for one-off requests that carry a user's own Phoenix sign-in.
+  apiUrl: string;
   phoenix: PhoenixClient;
   instructions: PhoenixInstructionClient & {
     markets: { getMarket: (symbol: string) => Promise<MarketResponse> };
@@ -47,5 +49,5 @@ export function createLatchPhoenixContext(
     },
   };
 
-  return { rpcUrl, phoenix, instructions };
+  return { rpcUrl, apiUrl, phoenix, instructions };
 }
