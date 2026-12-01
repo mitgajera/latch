@@ -50,11 +50,13 @@ export function TopBar({
 
   return (
     <header className="flex h-16 flex-none items-center justify-between gap-3 border-b border-line px-5 lg:h-[76px] lg:px-14">
-      <Wordmark />
+      <Link href="/" aria-label="Latch home" className="rounded-lg">
+        <Wordmark />
+      </Link>
       <nav className="hidden gap-1.5 text-sm md:flex" aria-label="Main">
-        <NavLink href="/" current={pathname === "/"}>Overview</NavLink>
-        <span className="rounded-full px-3.5 py-2 text-muted" title="Coming soon">Rules</span>
-        <NavLink href="/activity" current={pathname === "/activity"}>Activity</NavLink>
+        <NavLink href="/app" current={pathname === "/app"}>Overview</NavLink>
+        <NavLink href="/app/activity" current={pathname === "/app/activity"}>Activity</NavLink>
+        <NavLink href="/learn" current={pathname === "/learn"}>Learn</NavLink>
       </nav>
       <div ref={area} className="relative flex items-center gap-1 text-[13px] sm:gap-2.5">
         <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} stale={stale} />
@@ -83,7 +85,14 @@ export function TopBar({
           <div className="absolute top-12 right-0 z-10 w-[min(300px,calc(100vw-40px))] rounded-2xl bg-paper p-4 shadow-[0_0_0_1px_var(--color-line),0_20px_40px_-20px_rgba(0,0,0,.3)]">
             <p className="text-sm font-medium">Your wallet</p>
             <p className="tabular mt-1 text-[13px] break-all text-muted">{wallet.address}</p>
-            <div className="mt-3 flex gap-2">
+            <Link
+              href="/app/profile"
+              onClick={() => setOpen(false)}
+              className="mt-3 flex h-10 items-center justify-center rounded-xl bg-card px-3 text-sm font-medium hover:bg-line"
+            >
+              Profile and settings
+            </Link>
+            <div className="mt-2 flex gap-2">
               <button
                 type="button"
                 onClick={() => void navigator.clipboard?.writeText(wallet.address ?? "")}

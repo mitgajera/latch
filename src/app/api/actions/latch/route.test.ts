@@ -193,13 +193,14 @@ describe("POST /api/actions/latch", () => {
 });
 
 describe("GET /actions.json", () => {
-  it("maps the site to the action with CORS headers", async () => {
+  it("maps the front page and the app to the action with CORS headers", async () => {
     for (const handler of [actionsJson.GET, actionsJson.OPTIONS]) {
       const response = handler();
       expectActionHeaders(response);
       expect(await response.json()).toEqual({
         rules: [
           { pathPattern: "/", apiPath: "/api/actions/latch" },
+          { pathPattern: "/app", apiPath: "/api/actions/latch" },
           { pathPattern: "/api/actions/**", apiPath: "/api/actions/**" },
         ],
       });
