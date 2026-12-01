@@ -181,8 +181,9 @@ function Screen() {
   const latched = account?.status === "latched" ? account : null;
   const assets = useAssets();
   const [picked, setPicked] = useState("SOL");
-  // Another asset is only previewed: SOL is the one Latch can latch today.
-  const previewing = assets.find((asset) => asset.symbol === picked && asset.status !== "live") ?? null;
+  // Another asset is only previewed: SOL is the one Latch can latch today. Never while a done step is on
+  // screen, so a latch confirmed after switching assets still shows its result.
+  const previewing = holding ? null : (assets.find((asset) => asset.symbol === picked && asset.status !== "live") ?? null);
 
   return (
     <>
