@@ -115,6 +115,14 @@ export type OnboardTransaction = { step: "ready" } | ({ step: "sign" } & Unsigne
 // A leftover fee is now settled by a "sign" transaction too. "settle" is no longer sent by the server and
 // stays only until every caller stops checking for it. "login-needed": Phoenix wants a signed-in session
 // before it builds the settlement swap, which Latch does not support yet.
+export interface WithdrawTransaction {
+  transaction: string;
+  lamports: Amount;
+  feeLamports: Amount;
+  // True when the destination has never held SOL, so this send opens it.
+  newAddress: boolean;
+}
+
 export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
@@ -135,6 +143,8 @@ export const api = {
   latchTransaction: (authority: string, lamports: bigint) =>
     call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
   unlatchTransaction: (authority: string) => call<UnlatchTransaction>("/api/unlatch/transaction", { authority }),
+  withdrawTransaction: (authority: string, destination: string, lamports: bigint) =>
+    call<WithdrawTransaction>("/api/withdraw/transaction", { authority, destination, lamports: lamports.toString() }),
   onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),
   submitOnboarding: (authority: string, transaction: string) =>
     call<{ signature: string }>("/api/onboard/submit", { authority, transaction }),
