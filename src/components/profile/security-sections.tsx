@@ -33,7 +33,7 @@ export function SecuritySection() {
   return (
     <Section
       title="Security"
-      description="Protect this wallet with an authenticator app, such as Google Authenticator or 1Password. Once it is on, every send, latch and unlatch asks for its 6 digit code."
+      description="Protect this wallet with an authenticator app, such as Google Authenticator or 1Password. Once it is on, Privy asks for its 6 digit code before you send, latch or unlatch."
     >
       <Group>
         <Row
