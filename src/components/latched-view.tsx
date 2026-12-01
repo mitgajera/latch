@@ -1,6 +1,8 @@
 "use client";
 
+import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { ChartState } from "./state-panel";
 import { reserveSol } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
@@ -9,13 +11,14 @@ import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 type Plan = Latched["unlatch"]["plan"];
 
 // The account refresh that moves the screen on waits for "Done", so the done step stays on screen.
 const LATER = () => {};
+const microUsd = usdFormat();
 
 const SAFETY = {
   safe: { label: "Very safe", marker: "22%" },
@@ -68,7 +71,8 @@ export function LatchedView({
   const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
-  const market = pricesUsd.map((p) => p * shortSol);
+  // Stable between renders, so the chart only compares and morphs when the prices really change.
+  const market = useMemo(() => pricesUsd.map((p) => p * shortSol), [pricesUsd, shortSol]);
   const marketNow = BigInt(summary.shortLamports) * BigInt(priceMicroUsd) / 1_000_000_000n;
   const diff = marketNow - BigInt(summary.heldValueMicroUsd);
   const plan = summary.unlatch.plan;
@@ -101,17 +105,29 @@ export function LatchedView({
     <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
       <div className="lg:col-start-1 lg:row-start-1">
         <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.04em] sm:text-[52px] lg:text-[64px] lg:leading-none">
-          Your {sol(summary.shortLamports)} SOL is holding <span className="tabular text-forest">{usd(summary.heldValueMicroUsd)}</span>.
+          Your {sol(summary.shortLamports)} SOL is holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" className="text-forest" />.
         </h1>
         <p className="tabular mt-3.5 text-base text-muted lg:text-[17px]">
           {diff === 0n
             ? "SOL is exactly where you latched it."
-            : `Unlatched, it would be worth ${usd(marketNow)} right now, ${usd(diff < 0n ? -diff : diff)} ${diff < 0n ? "less" : "more"}. Your value has not moved.`}
+            : (
+              <>
+                Unlatched, it would be worth <Figure value={Number(marketNow)} format={microUsd} animate="roll" /> right now,{" "}
+                <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" /> {diff < 0n ? "less" : "more"}. Your value has not
+                moved.
+              </>
+            )}
         </p>
         <ShareActions summary={summary} />
       </div>
 
-      {market.length > 1 && (
+      {market.length <= 1 ? (
+        // The page does not say whether prices are still coming or failed to load, so this stays
+        // calm and static rather than pulsing as if a load were always in progress.
+        <ChartState kind="empty" className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
+          The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way.
+        </ChartState>
+      ) : (
         <div className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
           <FlatlineChart
             market={market}
@@ -119,12 +135,22 @@ export function LatchedView({
             latchIndex={0}
             heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
             marketLabel={`If not latched ${usd(marketNow)}`}
+            heldPill={
+              <>
+                Your latched value <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" />
+              </>
+            }
+            marketPill={
+              <>
+                If not latched <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
+              </>
+            }
             height={wide ? 500 : 280}
           />
         </div>
       )}
 
-      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-[0_0_0_1px_var(--color-line)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-hairline lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {step === "done" && send.state.status === "done" ? (
           <FlowStep key="done" label="Unlatched" className="px-6 py-[22px]">
             <StepHeading className="tabular">
@@ -181,7 +207,7 @@ export function LatchedView({
             <div
               className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
             >
-              about {usd(abs(summary.fundingPerDayMicroUsd))}
+              about <Figure value={Number(abs(summary.fundingPerDayMicroUsd))} format={microUsd} animate="roll" />
               <span className="text-xl"> a day</span>
             </div>
             <p className="tabular mt-1 text-sm text-muted">
@@ -202,7 +228,7 @@ export function LatchedView({
                 Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
               </p>
             )}
-            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,#f6c7c0_90%)]">
+            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,var(--color-risk)_90%)]">
               <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-muted">
@@ -276,7 +302,7 @@ function ShareActions({ summary }: { summary: Latched }) {
     "h-10 rounded-full px-4 text-sm font-medium transition-[transform,background] duration-300 ease-out-expo active:scale-[.97]";
   return (
     <div className="mt-5 flex flex-wrap items-center gap-2.5">
-      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-[#164c3d]`}>
+      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-forest-hover`}>
         Share on X
       </button>
       <button type="button" onClick={copyLink} className={`${pill} bg-card text-ink hover:bg-line`}>

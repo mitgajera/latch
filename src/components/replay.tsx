@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { ChartState } from "./state-panel";
 import { api, type HistoryRange } from "@/lib/client/api";
 import { solToLamports, usd } from "@/lib/client/format";
 import { useWide } from "@/lib/client/use-wide";
@@ -20,6 +22,7 @@ const CHOICES: { id: Choice; label: string }[] = [
 const DEFAULT_PICK_DAYS = 14;
 const DAY_MS = 86_400_000;
 const HISTORY_REFRESH_MS = 60_000;
+const CHART_HEIGHT = "h-[260px] lg:h-[352px]";
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const dayYearFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -53,7 +56,13 @@ function movement(bps: bigint): string {
 function usePriceHistory(range: HistoryRange) {
   const [loaded, setLoaded] = useState<Partial<Record<HistoryRange, Point[] | "error">>>({});
   const [attempt, setAttempt] = useState(0);
-  const entry = loaded[range];
+  // The last range with prices. While a new range loads, its prices stay on the chart, so the line
+  // can morph into the new range instead of blinking through a loading block.
+  const [lastRange, setLastRange] = useState(range);
+  if (lastRange !== range && Array.isArray(loaded[range])) setLastRange(range);
+  const own = loaded[range];
+  const fallback = loaded[lastRange];
+  const entry = own === undefined && Array.isArray(fallback) ? fallback : own;
   // Answers are kept per range, so one that lands after the user moved on is still worth keeping.
   // A failed refresh keeps the prices already shown.
   useEffect(() => {
@@ -67,8 +76,11 @@ function usePriceHistory(range: HistoryRange) {
     return () => clearInterval(timer);
   }, [range, attempt]);
   const retry = () => setAttempt((n) => n + 1);
-  return { points: entry === "error" ? null : (entry ?? null), failed: entry === "error", retry };
+  return { points: entry === "error" ? null : (entry ?? null), failed: entry === "error", pending: own === undefined, retry };
 }
+
+const microUsd = usdFormat();
+const wholeUsd = usdFormat({ cents: false });
 
 export function Replay() {
   const wide = useWide();
@@ -77,7 +89,7 @@ export function Replay() {
   const [day, setDay] = useState<string | null>(null);
   const [amount, setAmount] = useState("10");
   const range: HistoryRange = choice === "date" ? "90d" : choice;
-  const { points, failed, retry } = usePriceHistory(range);
+  const { points, failed, pending, retry } = usePriceHistory(range);
 
   const lamports = solToLamports(amount);
   const latestMs = points?.length ? points[points.length - 1][0] : 0;
@@ -90,11 +102,19 @@ export function Replay() {
   const firstStart = firstDay ? localDayStart(firstDay) : null;
   const lastStart = lastDay ? localDayStart(lastDay) : null;
   const dayInRange = dayStart !== null && firstStart !== null && lastStart !== null && dayStart >= firstStart && dayStart <= lastStart;
+  // While a new range loads, the points on screen belong to the previous range, so a day outside
+  // them is not the user's mistake yet: it is judged once the right prices arrive.
   const dayProblem =
-    choice === "date" && points?.length && !dayInRange
+    choice === "date" && points?.length && !dayInRange && !pending
       ? `Pick a day between ${formatDay(points[0][0], latestMs)} and ${formatDay(lastStart ?? latestMs - DAY_MS, latestMs)}.`
       : null;
-  const latchAt = points?.length && !dayProblem ? (choice === "date" && dayStart !== null ? pointIndexAt(points, dayStart) : 0) : -1;
+  // A picked day outside the prices on screen has no result yet: better blank than another day's.
+  const latchAt =
+    points?.length && !dayProblem && !(choice === "date" && !dayInRange)
+      ? choice === "date" && dayStart !== null
+        ? pointIndexAt(points, dayStart)
+        : 0
+      : -1;
 
   // When picking a date, show some of the days before it so the latch point has context.
   const start = choice === "date" && latchAt > 0 ? Math.max(0, latchAt - Math.max(6, Math.round((points!.length - latchAt) / 3))) : 0;
@@ -122,7 +142,7 @@ export function Replay() {
         </p>
       </div>
 
-      <div className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
         <div role="group" aria-label="When to latch" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1 sm:grid-cols-4">
           {CHOICES.map(({ id, label }) => (
             <button
@@ -130,8 +150,8 @@ export function Replay() {
               type="button"
               aria-pressed={choice === id}
               onClick={() => setChoice(id)}
-              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-colors ${
-                choice === id ? "bg-paper text-ink shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "text-muted hover:text-ink"
+              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[.97] motion-reduce:transition-none ${
+                choice === id ? "bg-paper text-ink shadow-segment" : "text-muted hover:text-ink"
               }`}
             >
               {label}
@@ -175,17 +195,24 @@ export function Replay() {
           </span>
         </div>
 
-        <div>
+        <div
+          aria-busy={pending || undefined}
+          className={`transition-opacity duration-200 motion-reduce:transition-none ${pending ? "opacity-60" : ""}`}
+        >
           {result && then && now ? (
             <>
               <dl className="tabular mt-4 text-sm">
                 <div className="flex justify-between gap-4 py-[11px] text-muted">
                   <dt>Latched on {thenLabel}</dt>
-                  <dd className="font-medium text-forest">{usd(result.latchedMicroUsd)}</dd>
+                  <dd className="font-medium text-forest">
+                    <Figure value={Number(result.latchedMicroUsd)} format={microUsd} />
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
                   <dt>Not latched, today</dt>
-                  <dd className="font-medium text-ink">{usd(result.notLatchedMicroUsd)}</dd>
+                  <dd className="font-medium text-ink">
+                    <Figure value={Number(result.notLatchedMicroUsd)} format={microUsd} />
+                  </dd>
                 </div>
               </dl>
               <div
@@ -198,12 +225,16 @@ export function Replay() {
                 {result.outcome === "latch" ? (
                   <>
                     <div className="text-[13px] text-forest-soft">You would have kept</div>
-                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">{usd(result.differenceMicroUsd)} more</div>
+                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
+                      <Figure value={Number(result.differenceMicroUsd)} format={microUsd} animate="roll" /> more
+                    </div>
                   </>
                 ) : result.outcome === "hold" ? (
                   <>
                     <div className="text-[13px]">Not latching would have been</div>
-                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">{usd(-result.differenceMicroUsd)} better</div>
+                    <div className="tabular font-display text-[36px] leading-tight font-medium tracking-[-0.04em]">
+                      <Figure value={Number(-result.differenceMicroUsd)} format={microUsd} animate="roll" /> better
+                    </div>
                     <p className="mt-1 text-[13px] leading-snug">SOL went up, and a latch gives up gains to keep the dollar value steady.</p>
                   </>
                 ) : (
@@ -224,14 +255,14 @@ export function Replay() {
 
       <div className="lg:col-start-1 lg:row-start-2">
         {failed ? (
-          <div className="flex h-[260px] flex-col items-center justify-center gap-3 rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
-            Could not load SOL prices from Phoenix.
-            <button type="button" onClick={retry} className="rounded-full bg-ink px-4 py-2 font-medium text-paper">
-              Try again
-            </button>
-          </div>
+          <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className={CHART_HEIGHT}>
+            Phoenix did not send SOL prices just now.
+          </ChartState>
         ) : shown.length > 1 && then && now && result ? (
-          <div className="h-[260px] lg:h-[352px]">
+          <div
+            aria-busy={pending}
+            className={`h-[260px] transition-opacity duration-200 motion-reduce:transition-none lg:h-[352px] ${pending ? "opacity-60" : ""}`}
+          >
             <FlatlineChart
               market={market}
               heldValue={heldValue}
@@ -240,23 +271,37 @@ export function Replay() {
               marketLabel={
                 labelsWouldOverlap(market, heldValue) ? undefined : `Not latched ${usd(result.notLatchedMicroUsd, { cents: false })}`
               }
+              heldPill={
+                <>
+                  Latched <Figure value={Number(result.latchedMicroUsd)} format={wholeUsd} animate="roll" />
+                </>
+              }
+              marketPill={
+                <>
+                  Not latched <Figure value={Number(result.notLatchedMicroUsd)} format={wholeUsd} animate="roll" />
+                </>
+              }
               latchCaption={`Latch ${thenLabel}`}
               height={wide ? 352 : 260}
               formatAxis={axis}
             />
           </div>
+        ) : pending ? (
+          <ChartState kind="loading" className={CHART_HEIGHT}>
+            Loading SOL prices
+          </ChartState>
         ) : points && (dayProblem || shown.length > 1) ? (
-          <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
+          <ChartState kind="empty" className={CHART_HEIGHT}>
             {dayProblem ? "Pick a day to replay your latch." : "Enter an amount to replay your latch."}
-          </div>
+          </ChartState>
         ) : points ? (
-          <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
-            Not enough price history yet.
-          </div>
+          <ChartState kind="empty" className={CHART_HEIGHT}>
+            Not enough price history yet. Check back in a little while.
+          </ChartState>
         ) : (
-          <div role="status" className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]">
-            <span className="sr-only">Loading prices</span>
-          </div>
+          <ChartState kind="loading" className={CHART_HEIGHT}>
+            Loading SOL prices
+          </ChartState>
         )}
       </div>
     </section>

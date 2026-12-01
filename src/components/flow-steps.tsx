@@ -104,8 +104,12 @@ export function useReturnFocus<T extends HTMLElement>(open: boolean) {
   return target;
 }
 
-export const primaryButton =
-  "flex w-full items-center justify-center gap-2.5 rounded-full bg-ink font-medium text-paper transition-[transform,background] duration-200 ease-out hover:bg-[#26251f] active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted";
+// Button states shared by every full-width action: a darker hover, a small press, a muted disabled
+// look that neither hovers nor presses, and the global focus ring. A busy button keeps the progress
+// cursor so it reads as working, not broken.
+const buttonBase =
+  "flex w-full items-center justify-center gap-2.5 rounded-full font-medium transition-[transform,background-color,color] duration-200 ease-out active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:active:scale-100 aria-busy:cursor-progress";
 
-export const secondaryButton =
-  "flex w-full items-center justify-center rounded-full bg-card font-medium text-ink transition-[transform,background] duration-200 ease-out hover:bg-line active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:text-muted";
+export const primaryButton = `${buttonBase} bg-ink text-paper hover:bg-ink-hover disabled:bg-disabled disabled:text-muted disabled:hover:bg-disabled`;
+
+export const secondaryButton = `${buttonBase} bg-card text-ink hover:bg-line disabled:text-muted disabled:hover:bg-card`;

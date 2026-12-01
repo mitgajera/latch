@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dailyLine, riskLine } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
+import { Figure, usdFormat } from "./figure";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -31,6 +32,7 @@ const SHARE_MIN_LAMPORTS = 40_000_000n;
 // The account refresh that moves the screen to the latched view waits for "See your latch", so the
 // done step stays on screen until the user moves on.
 const LATER = () => {};
+const microUsd = usdFormat();
 
 type PreviewResult = { key: string; preview: LatchPreview | null; error: string | null };
 type Unit = "sol" | "usd";
@@ -167,6 +169,14 @@ export function LatchCard({
   }, [loading, preview, onPreview]);
 
   const quote = preview?.quote;
+  // For display only: while a new quote loads, the last one stays on screen (dimmed), so the figures
+  // count from it to the new values instead of blanking. Every decision still uses `preview`.
+  const [lastPreview, setLastPreview] = useState<LatchPreview | null>(null);
+  if (preview && preview !== lastPreview) setLastPreview(preview);
+  // A cleared or invalid amount forgets it, so the next amount never opens on an unrelated quote.
+  if (!valid && lastPreview) setLastPreview(null);
+  const shownPreview = preview ?? (loading ? lastPreview : null);
+  const shownQuote = shownPreview?.quote;
   const slippage = slippageBps ? `${Number(slippageBps) / 100}%` : "0.5%";
 
   const signedOut = !wallet.address;
@@ -258,7 +268,7 @@ export function LatchCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
-    <aside className="rounded-[24px] bg-paper p-5 shadow-[0_0_0_1px_var(--color-line),0_30px_60px_-36px_rgba(11,11,10,.35)] sm:rounded-[28px] sm:p-[26px]">
+    <aside className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
         {walletLamports !== null && (
@@ -374,7 +384,7 @@ export function LatchCard({
                   key={share.toString()}
                   type="button"
                   onClick={() => fillShare((usable * share) / 100n)}
-                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted hover:text-ink"
+                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted transition-[color,transform] duration-200 ease-out hover:text-ink active:scale-[.97] motion-reduce:transition-none"
                 >
                   {share === 100n ? "Max" : `${share}%`}
                 </button>
@@ -385,37 +395,51 @@ export function LatchCard({
 
         <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
           <div className="text-[13px] text-forest-soft">You lock at least</div>
-          <div className={`tabular font-display text-[42px] font-medium sm:text-[50px] tracking-[-0.04em] transition-opacity ${loading ? "opacity-50" : ""}`}>
-            {quote ? usd(quote.lockedValueMicroUsd) : "$ ‒"}
+          <div
+            className={`tabular font-display text-[42px] font-medium tracking-[-0.04em] transition-opacity duration-200 motion-reduce:transition-none sm:text-[50px] ${loading ? "opacity-50" : ""}`}
+          >
+            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" /> : "$ ‒"}
           </div>
           <div className="tabular text-[13px] text-forest-soft">
-            {quote ? `at ${usd(quote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}` : error ?? "Enter an amount to see your lock"}
+            {loading
+              ? "Getting your quote from Phoenix"
+              : shownQuote
+                ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
+                : (error ?? "Enter an amount to see your lock")}
           </div>
         </div>
 
-        <dl className="tabular mt-4 text-sm">
+        <dl className={`tabular mt-4 text-sm transition-opacity duration-200 motion-reduce:transition-none ${loading && shownPreview ? "opacity-60" : ""}`}>
           <div className="flex justify-between py-[11px] text-muted">
-            <dt>{preview && BigInt(preview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
-            <dd className="font-medium text-ink">{preview ? `about ${usd(abs(preview.fundingPerDayMicroUsd))} a day` : "‒"}</dd>
+            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
+            <dd className="font-medium text-ink">
+              {shownPreview ? (
+                <>
+                  about <Figure value={Number(abs(shownPreview.fundingPerDayMicroUsd))} format={microUsd} /> a day
+                </>
+              ) : (
+                "‒"
+              )}
+            </dd>
           </div>
           <div className="flex justify-between border-t border-line py-[11px] text-muted">
             <dt>Fee</dt>
-            <dd className="font-medium text-ink">{quote ? usd(quote.feeMicroUsd) : "‒"}</dd>
+            <dd className="font-medium text-ink">{shownQuote ? <Figure value={Number(shownQuote.feeMicroUsd)} format={microUsd} /> : "‒"}</dd>
           </div>
-          <div className="flex justify-between border-t border-line py-[11px] text-muted">
+          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
             <dt>Safety</dt>
-            <dd className="font-medium text-ink">
-              {preview
-                ? hasPrice(preview.liquidationPriceMicroUsd)
-                  ? `${SAFETY_TEXT[preview.safety]} until SOL passes ${usd(preview.liquidationPriceMicroUsd, { cents: false })}`
-                  : SAFETY_TEXT[preview.safety]
+            <dd className="text-right font-medium text-ink">
+              {shownPreview
+                ? hasPrice(shownPreview.liquidationPriceMicroUsd)
+                  ? `${SAFETY_TEXT[shownPreview.safety]} until SOL passes ${usd(shownPreview.liquidationPriceMicroUsd, { cents: false })}`
+                  : SAFETY_TEXT[shownPreview.safety]
                 : "‒"}
             </dd>
           </div>
           {preview?.needsOnboarding && wallet.address && (
-            <div className="flex justify-between border-t border-line py-[11px] text-muted">
+            <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
               <dt>First time</dt>
-              <dd className="font-medium text-ink">One-time Phoenix account setup</dd>
+              <dd className="text-right font-medium text-ink">One-time Phoenix account setup</dd>
             </div>
           )}
         </dl>
@@ -426,7 +450,7 @@ export function LatchCard({
           onClick={onAction}
           disabled={!actionEnabled}
           aria-busy={send.busy || setup.busy}
-          className="mt-4 flex h-[58px] w-full items-center justify-center gap-2.5 rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-200 ease-out hover:bg-[#26251f] active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+          className={`${primaryButton} mt-4 h-[58px] text-[17px]`}
         >
           {send.state.status === "working"
             ? send.state.label
