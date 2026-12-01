@@ -20,11 +20,14 @@ function readSignIn(value: unknown): PhoenixSignIn | undefined {
 
 export async function POST(request: Request) {
   try {
-    enforce(unlatchByIp, `ip:${clientIp(request)}`);
+    const ip = clientIp(request);
+    enforce(unlatchByIp, `ip:${ip}`);
     const body = await readBody(request);
     const authority = requireAddress(body.authority, "authority") as Authority;
     const signIn = readSignIn(body.phoenixSignIn);
-    if (signIn) enforce(phoenixSignInByWallet, `wallet:${authority}`);
+    // Keyed by caller and wallet together: the wallet in the request is not proven here, so a wallet-only
+    // key would let anyone use up someone else's sign-in attempts.
+    if (signIn) enforce(phoenixSignInByWallet, `ip:${ip}:wallet:${authority}`);
     return json(await unlatchTransaction(authority, signIn));
   } catch (error) {
     return handleError(error);
