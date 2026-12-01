@@ -6,6 +6,7 @@ import {
   getBase64Encoder,
   getCompiledTransactionMessageDecoder,
   getTransactionDecoder,
+  isOffCurveAddress,
   type Address,
   type Instruction,
 } from "@solana/kit";
@@ -62,6 +63,9 @@ export function checkWithdraw({
     if (owner !== SYSTEM_PROGRAM_ADDRESS) {
       throw new RangeError("That address belongs to an app, not a wallet. SOL sent there could get stuck. Send to a wallet address.");
     }
+  } else if (isOffCurveAddress(address(destination))) {
+    // No key exists for a program-derived address, and nothing lives there yet: SOL sent would be stuck.
+    throw new RangeError("That address belongs to an app and has no owner who can sign. Send to a wallet address.");
   } else if (lamports < EMPTY_ACCOUNT_RENT_LAMPORTS) {
     throw new RangeError(`That address is new to Solana, so it needs at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL to open.`);
   }

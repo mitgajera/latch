@@ -6,6 +6,7 @@ import {
   compileTransaction,
   createTransactionMessage,
   getBase64EncodedWireTransaction,
+  getProgramDerivedAddress,
   type Instruction,
   pipe,
   setTransactionMessageFeePayer,
@@ -53,6 +54,13 @@ describe("checkWithdraw", () => {
     expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: "BPFLoaderUpgradeab1e11111111111111111111111", executable: true } })).toThrow(/program/);
     expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: TOKEN, executable: false } })).toThrow(/token account/);
     expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY", executable: false } })).toThrow(/belongs to an app/);
+  });
+
+  it("refuses a new program-derived address, which no one can sign for", async () => {
+    const [pda] = await getProgramDerivedAddress({ programAddress: address(SYSTEM), seeds: ["latch-test"] });
+    expect(() => checkWithdraw({ ...base, destination: pda, destinationAccount: null, lamports: SOL })).toThrow(/no owner who can sign/);
+    // An existing system-owned one, such as a multisig vault, is still fine.
+    expect(() => checkWithdraw({ ...base, destination: pda, lamports: SOL })).not.toThrow();
   });
 
   it("needs enough to open a new address", () => {
