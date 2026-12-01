@@ -119,7 +119,7 @@ export interface WithdrawTransaction {
   transaction: string;
   lamports: Amount;
   feeLamports: Amount;
-  // True when the destination has never held SOL, so this send opens it.
+  // True when no account exists at the destination right now (it may have held SOL before), so this send opens it.
   newAddress: boolean;
 }
 

@@ -179,7 +179,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
             </dl>
             {review.newAddress && (
               <p className="mt-3 rounded-[14px] bg-sky px-3.5 py-2.5 text-sm text-sky-ink">
-                This address has never held SOL. Double check it: sends on Solana cannot be reversed.
+                This address holds no SOL right now. Double check it: sends on Solana cannot be reversed.
               </p>
             )}
             {send.state.status === "done" ? (
