@@ -1,7 +1,8 @@
 "use client";
 
 import type { AmountUnit } from "@/lib/client/preferences";
-import { Group, icons, LinkRow, Section } from "./ui";
+import { showWelcomeAgain, useWelcomeDismissed } from "../welcome";
+import { Group, icons, LinkRow, Row, Section } from "./ui";
 
 const UNITS: { id: AmountUnit; label: string }[] = [
   { id: "sol", label: "SOL" },
@@ -46,8 +47,32 @@ export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit:
             })}
           </div>
         </div>
+        <WelcomeRow />
       </Group>
     </Section>
+  );
+}
+
+function WelcomeRow() {
+  const dismissed = useWelcomeDismissed();
+  return (
+    <Row
+      label="Welcome cards"
+      detail={
+        dismissed
+          ? "Hidden. Bring back the three cards about latching on Overview."
+          : "Shown on Overview until you dismiss them. Saved on this device."
+      }
+    >
+      <button
+        type="button"
+        onClick={() => showWelcomeAgain()}
+        disabled={!dismissed}
+        className="h-9 rounded-full bg-card px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-line disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-card"
+      >
+        {dismissed ? "Show again" : "Showing"}
+      </button>
+    </Row>
   );
 }
 
