@@ -8,8 +8,9 @@ const MARKETS_JSON = [
   { symbol: "BTC", assetId: 1, marketStatus: "active", metadata: { name: "Bitcoin", logoUri: logo("BTC") } },
   { symbol: "ETH", assetId: 2, marketStatus: "active", metadata: { name: "Ethereum", logoUri: "https://evil.example/x.svg" } },
   { symbol: "HYPE", assetId: 4, marketStatus: "active", metadata: { name: "Hyperliquid", logoUri: logo("HYPE") } },
-  { symbol: "XRP", assetId: 9, marketStatus: "active", metadata: { name: "Ripple" } },
-  { symbol: "JUP", assetId: 12, marketStatus: "paused", metadata: { name: "Jupiter" } },
+  { symbol: "ZEC", assetId: 9, marketStatus: "active", metadata: { name: "Zcash" } },
+  { symbol: "XRP", assetId: 12, marketStatus: "active", metadata: { name: "Ripple" } },
+  { symbol: "JUP", assetId: 13, marketStatus: "paused", metadata: { name: "Jupiter" } },
   { symbol: "bad symbol!", assetId: 3, marketStatus: "active" },
 ];
 
@@ -27,7 +28,7 @@ const COLLATERAL_JSON = {
 describe("readers", () => {
   it("keeps active markets with safe symbols and only Phoenix-hosted logos", () => {
     const markets = readMarkets(MARKETS_JSON);
-    expect(markets.map((m) => m.symbol)).toEqual(["MSFT", "SOL", "BTC", "ETH", "HYPE", "XRP"]);
+    expect(markets.map((m) => m.symbol)).toEqual(["MSFT", "SOL", "BTC", "ETH", "HYPE", "ZEC", "XRP"]);
     expect(markets.find((m) => m.symbol === "ETH")!.logoUrl).toBeNull();
     expect(markets.find((m) => m.symbol === "BTC")!.logoUrl).toBe(logo("BTC"));
     expect(readMarkets({ nope: 1 })).toEqual([]);
@@ -55,8 +56,9 @@ describe("buildAssetList", () => {
   const collaterals = readCollaterals(COLLATERAL_JSON);
   const stat = (price: number): StatsInfo => ({ priceMicroUsd: BigInt(price * 1e6), change24hBps: 0, annualRatePercent: 10 });
 
-  it("lists collateral-backed markets first in a fixed order, then popular extras", () => {
-    expect(pickerSymbols(markets, collaterals)).toEqual(["SOL", "BTC", "ETH", "HYPE", "XRP"]);
+  it("shows exactly the five picker assets, in order, skipping any Phoenix does not list", () => {
+    expect(pickerSymbols(markets)).toEqual(["SOL", "BTC", "ETH", "ZEC", "HYPE"]);
+    expect(pickerSymbols(markets.filter((m) => m.symbol !== "ZEC"))).toEqual(["SOL", "BTC", "ETH", "HYPE"]);
   });
 
   it("marks SOL live, other collateral-backed assets soon and the rest unsupported", () => {
@@ -64,23 +66,23 @@ describe("buildAssetList", () => {
       ["SOL", stat(73)],
       ["BTC", stat(60748)],
       ["ETH", stat(2400)],
+      ["ZEC", stat(400)],
       ["HYPE", stat(69)],
-      ["XRP", stat(2)],
     ]);
     const list = buildAssetList(markets, collaterals, stats);
     expect(list.map((a) => [a.symbol, a.status, a.collateralSymbol])).toEqual([
       ["SOL", "live", "SOL"],
       ["BTC", "soon", "cbBTC"],
       ["ETH", "soon", "wETH"],
+      ["ZEC", "unsupported", null],
       ["HYPE", "soon", "wHYPE"],
-      ["XRP", "unsupported", null],
     ]);
     expect(list[1].name).toBe("Bitcoin");
   });
 
   it("keeps an asset whose price did not load, without a price", () => {
     const list = buildAssetList(markets, collaterals, new Map([["BTC", stat(60748)]]));
-    expect(list.map((a) => a.symbol)).toEqual(["SOL", "BTC", "ETH", "HYPE", "XRP"]);
+    expect(list.map((a) => a.symbol)).toEqual(["SOL", "BTC", "ETH", "ZEC", "HYPE"]);
     expect(list[0]).toMatchObject({ symbol: "SOL", status: "live", priceMicroUsd: null, change24hBps: null });
     expect(list[1].priceMicroUsd).toBe(60_748_000_000n);
   });

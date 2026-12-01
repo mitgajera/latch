@@ -22,9 +22,8 @@ export interface AssetSummary {
 
 // Assets Latch can latch end to end today.
 export const LATCH_READY = new Set(["SOL"]);
-// Popular markets shown even though Phoenix does not take them as collateral, so the picker explains why.
-export const ALSO_SHOWN = ["XRP", "JUP"];
-const ORDER = ["SOL", "BTC", "ETH", "HYPE", "XRP", "JUP"];
+// The picker's assets, in order. Whether each can be latched still comes from Phoenix's live data.
+export const PICKER_ASSETS = ["SOL", "BTC", "ETH", "ZEC", "HYPE"];
 
 type Raw = Record<string, unknown>;
 
@@ -82,13 +81,9 @@ export function readStats(json: unknown): StatsInfo | null {
   return { priceMicroUsd: floorScaled(mark, 6), change24hBps: change, annualRatePercent: rate };
 }
 
-// The symbols to ask stats for: every market Phoenix takes collateral for, plus the extra popular ones.
-export function pickerSymbols(markets: readonly MarketInfo[], collaterals: readonly CollateralInfo[]): string[] {
-  const backed = markets.filter((market) => collaterals.some((c) => c.perpAssetIndex === market.assetId)).map((m) => m.symbol);
-  const extra = ALSO_SHOWN.filter((symbol) => markets.some((m) => m.symbol === symbol));
-  const symbols = [...new Set([...backed, ...extra])];
-  const rank = (symbol: string) => (ORDER.includes(symbol) ? ORDER.indexOf(symbol) : ORDER.length);
-  return symbols.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+// The picker's assets that Phoenix currently lists as active markets, in the picker's order.
+export function pickerSymbols(markets: readonly MarketInfo[]): string[] {
+  return PICKER_ASSETS.filter((symbol) => markets.some((m) => m.symbol === symbol));
 }
 
 export function buildAssetList(
@@ -96,7 +91,7 @@ export function buildAssetList(
   collaterals: readonly CollateralInfo[],
   stats: ReadonlyMap<string, StatsInfo>,
 ): AssetSummary[] {
-  return pickerSymbols(markets, collaterals).map((symbol) => {
+  return pickerSymbols(markets).map((symbol) => {
     const market = markets.find((m) => m.symbol === symbol)!;
     // An asset whose price did not load still shows, so the picker never loses SOL to a slow answer.
     const stat = stats.get(symbol) ?? { priceMicroUsd: null, change24hBps: null, annualRatePercent: null };

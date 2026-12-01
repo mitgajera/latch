@@ -38,7 +38,7 @@ async function loadAssets(): Promise<{ assets: AssetSummary[]; complete: boolean
   ]);
   const markets = readMarkets(marketsJson);
   const collaterals = readCollaterals(collateralJson);
-  const symbols = pickerSymbols(markets, collaterals);
+  const symbols = pickerSymbols(markets);
   const results = await Promise.allSettled(symbols.map((symbol) => bounded(ctx.phoenix.api.markets().getLatestMarketStats(symbol) as Promise<unknown>)));
   const stats = new Map<string, StatsInfo>();
   const failed: string[] = [];
