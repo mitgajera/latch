@@ -53,7 +53,8 @@ const unconfigured: WalletState = {
   removeAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
 };
 
-const EMBEDDED_CLIENTS = new Set(["privy", "privy-v2"]);
+// Privy's names for the wallets it holds for a user. The one list both the label and the gating use.
+export const EMBEDDED_CLIENTS: ReadonlySet<string> = new Set(["privy", "privy-v2"]);
 
 function isEmbeddedAddress(user: User | null, address: string | null): boolean {
   if (!user || !address) return false;
