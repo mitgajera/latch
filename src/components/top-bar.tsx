@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "./logo";
 import { shortAddress, useWallet } from "./wallet";
-import { usd } from "@/lib/client/format";
+import { PriceChip } from "./price-chip";
 
 function NavLink({ href, current, children }: { href: string; current: boolean; children: string }) {
   return (
@@ -19,7 +19,7 @@ function NavLink({ href, current, children }: { href: string; current: boolean; 
   );
 }
 
-export function TopBar({ priceMicroUsd }: { priceMicroUsd: string | null }) {
+export function TopBar({ priceMicroUsd, change24hBps = null }: { priceMicroUsd: string | null; change24hBps?: number | null }) {
   const wallet = useWallet();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -48,10 +48,7 @@ export function TopBar({ priceMicroUsd }: { priceMicroUsd: string | null }) {
         <NavLink href="/activity" current={pathname === "/activity"}>Activity</NavLink>
       </nav>
       <div ref={area} className="relative flex items-center gap-1 text-[13px] sm:gap-2.5">
-        <span className="flex items-center gap-2 py-2 text-muted sm:px-2.5">
-          <span className="size-[7px] rounded-full bg-[#23a36d] shadow-[0_0_0_4px_rgba(35,163,109,.14)]" aria-hidden="true" />
-          <span className="tabular">{priceMicroUsd ? `SOL ${usd(priceMicroUsd)}` : "SOL …"}</span>
-        </span>
+        <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} />
         {wallet.address ? (
           <button
             type="button"

@@ -11,6 +11,7 @@ import { TopBar } from "./top-bar";
 import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
+import { change24hBps } from "@/lib/client/change";
 import { sol, usd } from "@/lib/client/format";
 
 type Account = AccountSummary & { walletLamports: string };
@@ -180,7 +181,7 @@ function Screen() {
   return (
     <>
       <RegionNotice />
-      <TopBar priceMicroUsd={price} />
+      <TopBar priceMicroUsd={price} change24hBps={change24hBps(prices, price)} />
       {(error || marketDown) && (
         <p role="alert" className="bg-amber px-5 py-2.5 text-sm text-amber-ink lg:px-14">
           {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
