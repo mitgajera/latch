@@ -13,7 +13,10 @@ function post(body: unknown) {
 }
 
 describe("POST /api/withdraw/transaction", () => {
-  beforeEach(() => withdrawTransaction.mockReset());
+  // Braces matter: a function returned from beforeEach is run as cleanup, and mockReset returns the mock.
+  beforeEach(() => {
+    withdrawTransaction.mockReset();
+  });
 
   it("builds a transfer for valid input", async () => {
     withdrawTransaction.mockResolvedValue({ transaction: "AQ==", lamports: 5n, feeLamports: 5000n, newAddress: false });
@@ -24,10 +27,15 @@ describe("POST /api/withdraw/transaction", () => {
   });
 
   it("blames the Solana network, not Phoenix, when a chain read fails", async () => {
-    withdrawTransaction.mockRejectedValue(new Error("fetch failed"));
+    withdrawTransaction.mockImplementation(async () => {
+      throw new Error("rpc unreachable");
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await post({ authority: SENDER, destination: DEST, lamports: "5" });
     expect(response.status).toBe(502);
     expect((await response.json()).error).toMatch(/Solana network/);
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
   });
 
   it("rejects a bad address or amount before touching the chain", async () => {
