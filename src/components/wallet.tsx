@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { PrivyProvider, usePrivy, type User } from "@privy-io/react-auth";
+import { PrivyProvider, useMfaEnrollment, usePrivy, type User } from "@privy-io/react-auth";
 import {
   defaultSolanaRpcsPlugin,
   toSolanaWalletConnectors,
@@ -24,6 +24,13 @@ interface WalletState {
   signAndSend: (base64Transaction: string) => Promise<string>;
   // Signs without sending, for transactions another party co-signs and broadcasts. Returns base64.
   signOnly: (base64Transaction: string) => Promise<string>;
+  // True for a wallet Latch holds for the user through Privy (email sign-in), not a wallet app.
+  embedded: boolean;
+  // Whether an authenticator app guards this account. Once on, Privy asks for its code before signing.
+  authenticatorOn: boolean;
+  // Opens Privy's own window to scan a QR code into an authenticator app. Rejects if it fails or closes.
+  setUpAuthenticator: () => Promise<void>;
+  removeAuthenticator: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletState | null>(null);
@@ -40,7 +47,21 @@ const unconfigured: WalletState = {
   reconnect: () => {},
   signAndSend: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
   signOnly: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+  embedded: false,
+  authenticatorOn: false,
+  setUpAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+  removeAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
 };
+
+const EMBEDDED_CLIENTS = new Set(["privy", "privy-v2"]);
+
+function isEmbeddedAddress(user: User | null, address: string | null): boolean {
+  if (!user || !address) return false;
+  return user.linkedAccounts.some(
+    (account) =>
+      account.type === "wallet" && account.chainType === "solana" && account.address === address && EMBEDDED_CLIENTS.has(account.walletClientType ?? ""),
+  );
+}
 
 function linkedSolanaAddress(user: User | null): string | null {
   if (!user) return null;
@@ -56,10 +77,13 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const { ready: walletsReady, wallets } = useWallets();
   const { signAndSendTransaction } = useSignAndSendTransaction();
   const { signTransaction } = useSignTransaction();
+  const { showMfaEnrollmentModal, unenrollWithTotp } = useMfaEnrollment();
 
   // Only a wallet linked to this Privy user may act; another connected wallet is never a fallback.
   const address = authenticated ? linkedSolanaAddress(user) : null;
   const wallet = address ? (wallets.find((w) => w.address === address) ?? null) : null;
+  const embedded = isEmbeddedAddress(user, address);
+  const authenticatorOn = Boolean(user?.mfaMethods.includes("totp"));
 
   const signAndSend = useCallback(
     async (base64Transaction: string) => {
@@ -98,8 +122,27 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       reconnect: () => connectWallet({ walletChainType: "solana-only" }),
       signAndSend,
       signOnly,
+      embedded,
+      authenticatorOn,
+      setUpAuthenticator: showMfaEnrollmentModal,
+      removeAuthenticator: unenrollWithTotp,
     }),
-    [ready, authenticated, walletsReady, address, wallet, login, logout, connectWallet, signAndSend, signOnly],
+    [
+      ready,
+      authenticated,
+      walletsReady,
+      address,
+      wallet,
+      login,
+      logout,
+      connectWallet,
+      signAndSend,
+      signOnly,
+      embedded,
+      authenticatorOn,
+      showMfaEnrollmentModal,
+      unenrollWithTotp,
+    ],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
