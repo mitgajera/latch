@@ -4,13 +4,12 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api, type MarketSummary } from "@/lib/client/api";
 import { lamportsToUsd, sol, usd } from "@/lib/client/format";
 import { fundingPerDayMicroUsd } from "@/lib/latch/funding";
+import { afterFailedRefresh, expireIfStale, type MarketState } from "./market-state";
 import { annualPercentFromHourlyRate, bpsAsPercent, signedPercent } from "./rate";
 
 const REFRESH_MS = 30_000;
 // The worked examples on this page use 10 SOL.
 const EXAMPLE_LAMPORTS = 10_000_000_000n;
-
-type MarketState = { status: "loading" } | { status: "error" } | { status: "ready"; market: MarketSummary };
 
 const MarketContext = createContext<MarketState>({ status: "loading" });
 
@@ -21,11 +20,16 @@ export function MarketProvider({ children }: { children: ReactNode }) {
     const load = () =>
       api
         .market()
-        .then((market) => alive && setState({ status: "ready", market }))
-        // A failed refresh keeps the last good numbers on screen.
-        .catch(() => alive && setState((prev) => (prev.status === "ready" ? prev : { status: "error" })));
+        .then((market) => alive && setState({ status: "ready", market, fetchedAt: Date.now() }))
+        // A failed refresh keeps the last good numbers only while they are recent enough.
+        .catch(() => alive && setState((prev) => afterFailedRefresh(prev, Date.now())));
+    const tick = () => {
+      // Also covers a request that never answers: old figures stop showing as current either way.
+      setState((prev) => expireIfStale(prev, Date.now()));
+      load();
+    };
     load();
-    const timer = setInterval(load, REFRESH_MS);
+    const timer = setInterval(tick, REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
