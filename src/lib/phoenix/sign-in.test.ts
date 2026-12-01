@@ -34,4 +34,14 @@ describe("isPhoenixSignInMessage", () => {
     expect(check(NONCE, MESSAGE, WALLET, Date.parse("2026-12-01T10:40:00Z"))).toBe(false);
     expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2099-01-01T00:00:00Z"))).toBe(false);
   });
+
+  it("refuses impossible calendar times instead of rolling them forward", () => {
+    // 2026-11-31 would roll to 1 December, inside the window, if it were not checked field by field.
+    const now = Date.parse("2026-12-01T00:28:00Z");
+    expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2026-12-01T00:33:00Z"), WALLET, now)).toBe(true);
+    expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2026-11-31T00:33:00Z"), WALLET, now)).toBe(false);
+    expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2026-12-01T24:33:00Z"), WALLET, now)).toBe(false);
+    expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2026-12-01T00:33:60Z"), WALLET, now)).toBe(false);
+    expect(check(NONCE, MESSAGE.replace(/expires_at:.*/, "expires_at:2026-13-01T00:33:00Z"), WALLET, now)).toBe(false);
+  });
 });
