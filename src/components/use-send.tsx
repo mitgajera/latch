@@ -8,7 +8,8 @@ export type SendState =
   | { status: "idle" }
   | { status: "working"; label: string }
   | { status: "done"; signature: string }
-  | { status: "stopped"; message: string };
+  // `signed`: it failed after the wallet signed, so it may still have landed on chain.
+  | { status: "stopped"; message: string; signed?: boolean };
 
 // A build step returns the base64 transaction to sign, or a sentence explaining why there is nothing to sign.
 // With `submit`, the wallet only signs and `submit` hands the signed transaction to the server, which gets
@@ -54,7 +55,7 @@ export function useSend(onDone: () => void) {
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
-        setState({ status: "stopped", message: describe(error, signing) });
+        setState({ status: "stopped", message: describe(error, signing), signed: signing && !isUserRejection(error) });
       }
     },
     [wallet, onDone],

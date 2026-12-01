@@ -179,6 +179,20 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                   Send more
                 </button>
               </>
+            ) : send.state.status === "stopped" && send.state.signed ? (
+              // It may have gone through. Offering Send again could send it twice, so only a fresh start is offered.
+              <>
+                <p role="alert" className="mt-4 rounded-[14px] bg-amber px-3.5 py-2.5 text-sm text-amber-ink">
+                  We could not confirm this send. It may still go through. Check this wallet&apos;s activity on{" "}
+                  <a href={`https://solscan.io/account/${sender}`} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+                    Solscan
+                  </a>{" "}
+                  before sending again.
+                </p>
+                <button type="button" onClick={startOver} className={`mt-4 w-full ${primaryButton}`}>
+                  Start over
+                </button>
+              </>
             ) : (
               <>
                 <p className="mt-4 text-[13px] text-muted">Privy will ask for your authenticator code to approve this.</p>
