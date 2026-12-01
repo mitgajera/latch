@@ -1,14 +1,14 @@
 import { OG_COLORS, OgMark } from "@/server/og-mark";
 import { OG_CONTENT_TYPE, OG_SIZE, OG_TONES, OgBrand, ogImage } from "@/server/og-page";
 
-export const alt = "Latch. Lock the dollar value of your SOL. Keep the SOL. SOL fell 18% this week while a latched $2,450 held steady.";
+export const alt = "Latch. Lock the dollar value of your SOL. Keep the SOL. In this example, SOL falls 18% while a latched $2,450 holds steady.";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
 const tone = OG_TONES.forest;
 const headline = { fontSize: 74, fontWeight: 600, letterSpacing: "-0.045em", lineHeight: 1.02 } as const;
 
-// SOL sliding through a rough week, drawn in a 400 x 150 box. The latched line sits at y 40.
+// An illustrative SOL slide, drawn in a 400 x 150 box. The latched line sits at y 40.
 const MARKET = "0,40 30,30 60,52 90,36 120,70 150,58 180,92 210,80 240,112 270,98 300,126 330,108 360,134 400,124";
 
 function HeroCard() {
@@ -29,7 +29,7 @@ function HeroCard() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", fontSize: 22, fontWeight: 500, color: OG_COLORS.muted }}>
           <OgMark size={30} color={OG_COLORS.forest} />
-          <span style={{ marginLeft: 10 }}>10 SOL latched</span>
+          <span style={{ marginLeft: 10 }}>Example</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", padding: "7px 16px", borderRadius: 20, background: OG_COLORS.mint, color: OG_COLORS.mintInk, fontSize: 20, fontWeight: 600 }}>
           <div style={{ width: 10, height: 10, borderRadius: 5, background: OG_COLORS.live, marginRight: 8 }} />
@@ -37,7 +37,7 @@ function HeroCard() {
         </div>
       </div>
       <div style={{ marginTop: 18, fontSize: 70, fontWeight: 600, letterSpacing: "-0.045em", lineHeight: 1 }}>$2,450.00</div>
-      <div style={{ marginTop: 6, fontSize: 22, fontWeight: 500, color: OG_COLORS.muted }}>Your dollar value, locked</div>
+      <div style={{ marginTop: 6, fontSize: 22, fontWeight: 500, color: OG_COLORS.muted }}>10 SOL, dollar value locked</div>
       <div style={{ display: "flex", marginTop: 22 }}>
         <svg width={400} height={150} viewBox="0 0 400 150">
           <line x1="0" y1="20" x2="400" y2="20" stroke={OG_COLORS.line} strokeWidth="2" />
@@ -52,7 +52,7 @@ function HeroCard() {
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18, paddingTop: 18, borderTop: `2px solid ${OG_COLORS.line}`, fontSize: 22 }}>
         <div style={{ display: "flex", alignItems: "center", fontWeight: 500, color: OG_COLORS.muted }}>
           <div style={{ width: 22, height: 4, borderRadius: 2, background: OG_COLORS.market, marginRight: 10 }} />
-          SOL this week
+          SOL price
         </div>
         <div style={{ fontWeight: 600, color: OG_COLORS.riskInk }}>-18%</div>
       </div>
