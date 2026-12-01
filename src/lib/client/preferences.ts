@@ -40,8 +40,14 @@ function browserStorage(): Storage | null {
   }
 }
 
-// Kept in memory too, so the choice holds for this visit even when storage refuses it.
+// Kept in memory only when storage refuses the choice, so it still holds for this visit. After a
+// successful save storage is the truth, so a tab that missed change events never restores a stale unit.
 let sessionUnit: AmountUnit | null = null;
+
+// Saves the unit and returns what to keep in memory: nothing when saved, the unit when not.
+export function saveUnit(storage: WritableStorage | null | undefined, unit: AmountUnit): AmountUnit | null {
+  return writeUnit(storage, unit) ? null : unit;
+}
 
 // Another tab changed the unit, or cleared all site data (a clear event has a null key).
 export function affectsUnit(key: string | null): boolean {
@@ -74,8 +80,7 @@ function serverSnapshot(): AmountUnit {
 export function usePreferredUnit(): [AmountUnit, (unit: AmountUnit) => void] {
   const unit = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const setUnit = useCallback((next: AmountUnit) => {
-    sessionUnit = next;
-    writeUnit(browserStorage(), next);
+    sessionUnit = saveUnit(browserStorage(), next);
     window.dispatchEvent(new Event(UNIT_EVENT));
   }, []);
   return [unit, setUnit];
