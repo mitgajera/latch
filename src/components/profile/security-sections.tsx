@@ -99,8 +99,8 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
     return (
       <Section title="Send SOL" description="Move SOL from this wallet to another address, such as an exchange or a wallet app.">
         <div className="rounded-[20px] bg-amber px-5 py-4 text-[15px] text-amber-ink">
-          Set up an authenticator app under Security first. Sending stays locked until then, so a stolen email alone cannot
-          move your SOL.
+          Set up an authenticator app under Security to send SOL. Once it is on, sending needs its code as well as your
+          email sign-in.
         </div>
       </Section>
     );
