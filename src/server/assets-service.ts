@@ -38,6 +38,8 @@ async function loadAssets(): Promise<{ assets: AssetSummary[]; complete: boolean
   ]);
   const markets = readMarkets(marketsJson);
   const collaterals = readCollaterals(collateralJson);
+  // A reply that parses to nothing would mark every asset unsupported, so it fails instead of being kept.
+  if (!markets.length || !collaterals.length) throw new Error("Phoenix sent no usable market or collateral list");
   const symbols = pickerSymbols(markets);
   const results = await Promise.allSettled(symbols.map((symbol) => bounded(ctx.phoenix.api.markets().getLatestMarketStats(symbol) as Promise<unknown>)));
   const stats = new Map<string, StatsInfo>();
