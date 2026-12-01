@@ -9,6 +9,13 @@ export function change24hBps(hourlyUsd: readonly number[], priceMicroUsd: string
   return Math.round(((now - then) / then) * 10_000);
 }
 
+// The direction of the move as shown, to one decimal place, so colour and spoken words always
+// agree with the number on screen: a move that rounds to 0.0% is flat.
+export function changeDirection(bps: number): "up" | "down" | "flat" {
+  const tenths = Math.round(bps / 10);
+  return tenths > 0 ? "up" : tenths < 0 ? "down" : "flat";
+}
+
 // "+1.8%" or "−2.4%" (a true minus sign), to one decimal place. A move under 0.05% reads "0.0%".
 export function formatChange(bps: number): string {
   const tenths = Math.round(bps / 10);

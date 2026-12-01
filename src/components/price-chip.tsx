@@ -1,7 +1,7 @@
 "use client";
 
 import { Figure, usdFormat } from "./figure";
-import { formatChange } from "@/lib/client/change";
+import { changeDirection, formatChange } from "@/lib/client/change";
 
 const microUsd = usdFormat();
 const TITLE = "Live SOL price from Phoenix, updates every 15 seconds";
@@ -30,8 +30,9 @@ export function PriceChip({ priceMicroUsd, change24hBps = null }: { priceMicroUs
     );
   }
 
-  const up = change24hBps !== null && change24hBps > 0;
-  const down = change24hBps !== null && change24hBps < 0;
+  const direction = change24hBps === null ? "flat" : changeDirection(change24hBps);
+  const up = direction === "up";
+  const down = direction === "down";
   return (
     <span title={TITLE} className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2 text-[13px]">
       <span className="relative flex-none">

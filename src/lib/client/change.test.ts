@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { change24hBps, formatChange } from "./change";
+import { change24hBps, changeDirection, formatChange } from "./change";
 
 const day = (then: number, latest = then) => [...Array(30).fill(1), then, ...Array(23).fill(1), latest];
 
@@ -32,5 +32,15 @@ describe("formatChange", () => {
   it("reads a tiny move as flat", () => {
     expect(formatChange(4)).toBe("0.0%");
     expect(formatChange(-4)).toBe("0.0%");
+  });
+});
+
+describe("changeDirection", () => {
+  it("follows the rounded number, so a tiny move is flat", () => {
+    expect(changeDirection(180)).toBe("up");
+    expect(changeDirection(-240)).toBe("down");
+    expect(changeDirection(3)).toBe("flat");
+    expect(changeDirection(-4)).toBe("flat");
+    expect(changeDirection(5)).toBe("up");
   });
 });
