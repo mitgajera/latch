@@ -28,7 +28,7 @@ import {
   type Address,
   type Instruction,
 } from "@solana/kit";
-import { findAssociatedTokenPda } from "@solana-program/token";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { LatchPhoenixContext } from "./client";
 import type { ApiInstruction } from "./onboarding";
@@ -61,8 +61,8 @@ import {
 import type { LiveAccount } from "./unlatch";
 
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
-const ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGQPVA5DmrudmhSRAwKG4pM";
+const ATA_PROGRAM: string = ASSOCIATED_TOKEN_PROGRAM_ADDRESS;
+const TOKEN_PROGRAM: string = TOKEN_PROGRAM_ADDRESS;
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SYSTEM = "11111111111111111111111111111111";
 const WSOL_MINT = "So11111111111111111111111111111111111111112";
@@ -764,6 +764,15 @@ describe("assertNoOtherUserTokenAccounts", () => {
     const swap = assertSettlementSwap([await swapIx({ venue })], expectation());
     expect(swap.amountIn).toBe(2_000_000n);
     await expect(assertNoOtherUserTokenAccounts(rpcWith([null, account(w.wallet)]), w.wallet, [w.pool, userUsdt])).rejects.toThrow(
+      /another of the user's token accounts/,
+    );
+  });
+
+  it("recognises accounts of the real SPL Token program, as published on chain", async () => {
+    // Typed out on purpose: if the program id the checks use ever drifts from the real one, the guard
+    // would stop seeing the user's classic token accounts (cbBTC, USDC, wrapped SOL) and this fails.
+    const realTokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+    await expect(assertNoOtherUserTokenAccounts(rpcWith([account(w.wallet, realTokenProgram)]), w.wallet, [w.pool])).rejects.toThrow(
       /another of the user's token accounts/,
     );
   });
