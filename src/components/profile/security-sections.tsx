@@ -117,7 +117,8 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
 
   const walletLamports = account.status === "ready" ? BigInt(account.value.walletLamports) : null;
   const max = walletLamports === null ? null : maxWithdrawLamports(walletLamports);
-  const lamports = solToLamports(amount.trim());
+  // A decimal comma, as many keyboards type it, reads the same as a dot.
+  const lamports = solToLamports(amount.trim().replace(",", "."));
   const destinationValid = isAddress(destination.trim());
   const canReview = walletLamports !== null && destinationValid && lamports !== null && lamports > 0n && !checking;
 
