@@ -181,7 +181,7 @@ function Screen() {
   return (
     <>
       <RegionNotice />
-      <TopBar priceMicroUsd={price} change24hBps={change24hBps(prices, price)} />
+      <TopBar priceMicroUsd={price} change24hBps={change24hBps(prices, price)} stale={marketDown} />
       {(error || marketDown) && (
         <p role="alert" className="bg-amber px-5 py-2.5 text-sm text-amber-ink lg:px-14">
           {error ?? "Phoenix is not responding right now. Numbers may be out of date."}

@@ -19,7 +19,15 @@ function NavLink({ href, current, children }: { href: string; current: boolean; 
   );
 }
 
-export function TopBar({ priceMicroUsd, change24hBps = null }: { priceMicroUsd: string | null; change24hBps?: number | null }) {
+export function TopBar({
+  priceMicroUsd,
+  change24hBps = null,
+  stale = false,
+}: {
+  priceMicroUsd: string | null;
+  change24hBps?: number | null;
+  stale?: boolean;
+}) {
   const wallet = useWallet();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -48,7 +56,7 @@ export function TopBar({ priceMicroUsd, change24hBps = null }: { priceMicroUsd: 
         <NavLink href="/activity" current={pathname === "/activity"}>Activity</NavLink>
       </nav>
       <div ref={area} className="relative flex items-center gap-1 text-[13px] sm:gap-2.5">
-        <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} />
+        <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} stale={stale} />
         {wallet.address ? (
           <button
             type="button"
