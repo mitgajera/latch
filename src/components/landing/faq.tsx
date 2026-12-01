@@ -11,8 +11,8 @@ const QUESTIONS: { q: string; a: string[] }[] = [
   {
     q: "What does it cost?",
     a: [
-      "A small Phoenix trading fee when you latch and again when you unlatch, plus a tiny amount of SOL for network fees. While latched, you pay the hourly rate when it is negative and earn it when it is positive.",
-      "Every cost is shown in dollars before you sign.",
+      "A small Phoenix trading fee when you latch and again when you unlatch. The review step shows that fee in dollars before you sign.",
+      "Solana network fees are tiny. The first time, setting up your Phoenix account costs about 0.04 SOL, once. While latched, you pay the hourly rate when it is negative and earn it when it is positive.",
     ],
   },
   {
