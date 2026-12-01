@@ -111,9 +111,14 @@ export function useTween<T>(
   const running = current.progress < 1;
   const goal = current.to;
   useEffect(() => {
-    // With reduced motion the render below already shows the target, so no frames are spent.
-    if (!running || reduce) return;
+    if (!running) return;
     let frame = 0;
+    // With reduced motion the render below already shows the target. A tween caught mid-flight is
+    // marked finished on the next frame, so turning reduced motion off later cannot replay it.
+    if (reduce) {
+      frame = requestAnimationFrame(() => setTween((prev) => (prev.to === goal ? { ...prev, progress: 1 } : prev)));
+      return () => cancelAnimationFrame(frame);
+    }
     // The clock starts now, so the first frame already moves instead of committing progress 0.
     const startedAt = performance.now();
     const step = (now: number) => {
