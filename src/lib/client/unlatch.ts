@@ -28,6 +28,7 @@ export async function buildUnlatch(
   }
   if (built.step === "sign") return { transaction: built.transaction };
   if (built.step === "settle") return { reason: "The last fee is still settling. Try again in a moment." };
-  if (built.step === "login-needed") return { reason: SIGN_IN_REFUSED };
+  // Phoenix still wants a sign-in after the wallet signed its login: no transaction was signed.
+  if (built.step === "login-needed") return { reason: "Phoenix did not accept the sign-in. Nothing was sent. Please try again." };
   return { reason: nothingLeft };
 }
