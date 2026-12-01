@@ -7,7 +7,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 // The first focusable element after `element` in document order, outside it.
 function nextFocusable(element: HTMLElement): HTMLElement | null {
   const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE));
-  return all.find((candidate) => !element.contains(candidate) && element.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null;
+  // Skips controls hidden at this size (a phone-only or desktop-only button), which cannot take focus.
+  return (
+    all.find(
+      (candidate) =>
+        !element.contains(candidate) &&
+        element.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        candidate.getClientRects().length > 0,
+    ) ?? null
+  );
 }
 
 export const WELCOME_KEY = "latch:welcome-dismissed";
@@ -104,7 +112,7 @@ export function Welcome({
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 id={titleId}className="font-display text-[22px] leading-tight font-medium tracking-[-0.03em]">
+          <h2 id={titleId} className="font-display text-[22px] leading-tight font-medium tracking-[-0.03em]">
             Before your first latch
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">Three things worth knowing before you sign anything.</p>
