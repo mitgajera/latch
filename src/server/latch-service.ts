@@ -1,4 +1,4 @@
-import type { Authority } from "@ellipsis-labs/rise";
+import { PhoenixAuthClient, type Authority } from "@ellipsis-labs/rise";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
@@ -296,16 +296,47 @@ export function addSolMessage(neededLamports: bigint, walletLamports: bigint): s
 
 // After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
 // it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
+// A signature from the user's wallet over Phoenix's own login message, sent back after "login-needed".
+export interface PhoenixSignIn {
+  nonceId: string;
+  signature: string;
+}
+
+// Signs the user in to Phoenix for this one request. The session lives only in this function call: it
+// is not stored, logged or returned to the browser.
+async function phoenixAccessToken(ctx: LatchPhoenixContext, authority: Authority, signIn: PhoenixSignIn): Promise<string> {
+  try {
+    const session = await new PhoenixAuthClient({ apiUrl: ctx.apiUrl }).loginWithWalletSignature(authority, signIn.signature, signIn.nonceId);
+    return session.accessToken;
+  } catch {
+    throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+  }
+}
+
+// Phoenix's login message for this wallet, for the browser to check and the wallet to sign. Null when
+// Phoenix cannot give one right now; the browser then says so instead of asking for a signature.
+async function phoenixSignInChallenge(ctx: LatchPhoenixContext, authority: Authority) {
+  try {
+    const nonce = await new PhoenixAuthClient({ apiUrl: ctx.apiUrl }).getWalletNonce(authority);
+    return { nonceId: nonce.nonce_id, message: nonce.message };
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
 async function settlementTransaction(
   config: ServerConfig,
   ctx: LatchPhoenixContext,
   live: LiveMarket,
   authority: Authority,
   account: LiveAccount,
+  signIn?: PhoenixSignIn,
 ) {
   try {
+    const token = signIn ? await phoenixAccessToken(ctx, authority, signIn) : undefined;
     const plan = await asUserErrorAsync(
-      () => planSettlement(ctx, authority, account, live.markPriceMicroUsd, config.slippageBps),
+      () => planSettlement(ctx, authority, account, live.markPriceMicroUsd, config.slippageBps, token),
       409,
     );
     const rpc = createSolanaRpc(config.rpcUrl);
@@ -322,7 +353,11 @@ async function settlementTransaction(
     );
     return { step: "sign" as const, ...built };
   } catch (error) {
-    if (error instanceof SettlementLoginRequired) return { step: "login-needed" as const };
+    if (error instanceof SettlementLoginRequired) {
+      // Asked even with a fresh sign-in: Phoenix refused it, so ask again rather than loop forever.
+      if (signIn) throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+      return { step: "login-needed" as const, challenge: await phoenixSignInChallenge(ctx, authority) };
+    }
     if (error instanceof SettlementNeedsSol) throw new UserError(addSolMessage(error.neededLamports, error.walletLamports), 422);
     if (error instanceof SettlementTooLarge || error instanceof SettlementRejected) {
       console.error(error);
@@ -332,14 +367,14 @@ async function settlementTransaction(
   }
 }
 
-export async function unlatchTransaction(authority: Authority) {
+export async function unlatchTransaction(authority: Authority, signIn?: PhoenixSignIn) {
   const { config, ctx, live } = await session();
   const account = await tryReadAccount(ctx, authority);
   if (!account) return { step: "nothing" as const };
   const shortBaseLots = shortOf(account);
 
   if (shortBaseLots === 0n) {
-    if (account.debtMicroUsd > 0n) return settlementTransaction(config, ctx, live, authority, account);
+    if (account.debtMicroUsd > 0n) return settlementTransaction(config, ctx, live, authority, account, signIn);
     if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
     const instructions = await buildReleaseReserveInstructions(ctx, authority, account);
     return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
