@@ -108,8 +108,13 @@ export function Replay() {
     choice === "date" && points?.length && !dayInRange && !pending
       ? `Pick a day between ${formatDay(points[0][0], latestMs)} and ${formatDay(lastStart ?? latestMs - DAY_MS, latestMs)}.`
       : null;
+  // A picked day outside the prices on screen has no result yet: better blank than another day's.
   const latchAt =
-    points?.length && !dayProblem ? (choice === "date" && dayStart !== null && dayInRange ? pointIndexAt(points, dayStart) : 0) : -1;
+    points?.length && !dayProblem && !(choice === "date" && !dayInRange)
+      ? choice === "date" && dayStart !== null
+        ? pointIndexAt(points, dayStart)
+        : 0
+      : -1;
 
   // When picking a date, show some of the days before it so the latch point has context.
   const start = choice === "date" && latchAt > 0 ? Math.max(0, latchAt - Math.max(6, Math.round((points!.length - latchAt) / 3))) : 0;
@@ -281,6 +286,10 @@ export function Replay() {
               formatAxis={axis}
             />
           </div>
+        ) : pending ? (
+          <ChartState kind="loading" className={CHART_HEIGHT}>
+            Loading SOL prices
+          </ChartState>
         ) : points && (dayProblem || shown.length > 1) ? (
           <ChartState kind="empty" className={CHART_HEIGHT}>
             {dayProblem ? "Pick a day to replay your latch." : "Enter an amount to replay your latch."}
