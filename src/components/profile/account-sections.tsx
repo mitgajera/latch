@@ -3,12 +3,10 @@
 import { usePrivy, type User } from "@privy-io/react-auth";
 import { useExportWallet } from "@privy-io/react-auth/solana";
 import { useState } from "react";
-import { shortAddress } from "@/components/wallet";
+import { EMBEDDED_CLIENTS, shortAddress } from "@/components/wallet";
 import { icons, Pill, Row, Section, Group } from "./ui";
 
 type LinkedWallet = Extract<User["linkedAccounts"][number], { type: "wallet" }>;
-
-const EMBEDDED_CLIENTS = new Set(["privy", "privy-v2"]);
 
 function isEmbedded(wallet: LinkedWallet): boolean {
   return EMBEDDED_CLIENTS.has(wallet.walletClientType ?? "");

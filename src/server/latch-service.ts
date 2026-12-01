@@ -94,7 +94,7 @@ function shortOf(account: LiveAccount | null): bigint {
   return -account.position.baseLots;
 }
 
-async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instructions: Instruction[]) {
+export async function unsignedTransaction(rpcUrl: string, feePayer: Authority, instructions: Instruction[]) {
   const { value } = await createSolanaRpc(rpcUrl).getLatestBlockhash().send();
   const transaction = compileTransaction(
     pipe(
