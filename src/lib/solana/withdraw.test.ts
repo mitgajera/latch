@@ -63,6 +63,13 @@ describe("checkWithdraw", () => {
     expect(() => checkWithdraw({ ...base, destination: pda, lamports: SOL })).not.toThrow();
   });
 
+  it("refuses a wallet so small the fee would leave it below the rent minimum", () => {
+    const tiny = EMPTY_ACCOUNT_RENT_LAMPORTS + WITHDRAW_FEE_LAMPORTS - 1n;
+    expect(() => checkWithdraw({ ...base, walletLamports: tiny, lamports: maxWithdrawLamports(tiny) })).toThrow(/too little SOL/);
+    const enough = EMPTY_ACCOUNT_RENT_LAMPORTS + WITHDRAW_FEE_LAMPORTS;
+    expect(() => checkWithdraw({ ...base, walletLamports: enough, lamports: maxWithdrawLamports(enough) })).not.toThrow();
+  });
+
   it("needs enough to open a new address", () => {
     expect(() => checkWithdraw({ ...base, destinationAccount: null, lamports: EMPTY_ACCOUNT_RENT_LAMPORTS - 1n })).toThrow(/new to Solana/);
     expect(() => checkWithdraw({ ...base, destinationAccount: null, lamports: EMPTY_ACCOUNT_RENT_LAMPORTS })).not.toThrow();

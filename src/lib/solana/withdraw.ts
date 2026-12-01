@@ -71,6 +71,10 @@ export function checkWithdraw({
   }
   const max = maxWithdrawLamports(walletLamports);
   if (max === 0n) throw new RangeError("This wallet has no SOL to send.");
+  // Solana takes the fee first, and the wallet may not sit below the rent minimum in between.
+  if (max < EMPTY_ACCOUNT_RENT_LAMPORTS) {
+    throw new RangeError(`This wallet holds too little SOL to send: Solana needs at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS + WITHDRAW_FEE_LAMPORTS)} SOL in it.`);
+  }
   if (lamports > max) throw new RangeError(`Not enough SOL. You can send at most ${sol(max)} SOL after the network fee.`);
   const left = walletLamports - WITHDRAW_FEE_LAMPORTS - lamports;
   if (left > 0n && left < EMPTY_ACCOUNT_RENT_LAMPORTS) {
