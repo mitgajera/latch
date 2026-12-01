@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, EVENTS, eventById, inflationMonth, upcomingEvents } from "./calendar";
+import { countdown, EVENTS, eventById, inflationMonth, recentEvents, upcomingEvents } from "./calendar";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -7,8 +7,8 @@ const DAY = 24 * HOUR;
 
 describe("EVENTS", () => {
   it("lists every Fed decision and CPI release in time order", () => {
-    expect(EVENTS.filter((e) => e.kind === "rates")).toHaveLength(9);
-    expect(EVENTS.filter((e) => e.kind === "inflation")).toHaveLength(13);
+    expect(EVENTS.filter((e) => e.kind === "rates")).toHaveLength(11);
+    expect(EVENTS.filter((e) => e.kind === "inflation")).toHaveLength(16);
     for (let i = 1; i < EVENTS.length; i++) expect(EVENTS[i].at).toBeGreaterThan(EVENTS[i - 1].at);
     expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length);
   });
@@ -53,6 +53,33 @@ describe("upcomingEvents", () => {
   it("returns fewer, then none, at the end of the calendar", () => {
     expect(upcomingEvents(Date.parse("2027-11-15T00:00:00Z")).map((e) => e.id)).toEqual(["rates-2027-11-16", "inflation-2027-11"]);
     expect(upcomingEvents(Date.parse("2028-01-01T00:00:00Z"))).toEqual([]);
+  });
+});
+
+describe("recentEvents", () => {
+  const NOW = Date.parse("2026-12-01T12:00:00Z");
+
+  it("lists the last 90 days of announcements, most recent first", () => {
+    expect(recentEvents(NOW, 90 * DAY).map((e) => e.id)).toEqual([
+      "inflation-2026-10",
+      "rates-2026-10-27",
+      "inflation-2026-09",
+      "rates-2026-09-15",
+      "inflation-2026-08",
+    ]);
+  });
+
+  it("puts past releases at their Eastern times, summer and winter", () => {
+    expect(new Date(eventById("rates-2026-10-27")!.at).toISOString()).toBe("2026-10-28T18:00:00.000Z");
+    expect(new Date(eventById("inflation-2026-10")!.at).toISOString()).toBe("2026-11-10T13:30:00.000Z");
+  });
+
+  it("leaves out announcements too recent to have settled and ones past the window", () => {
+    const at = eventById("inflation-2026-10")!.at;
+    expect(recentEvents(at + HOUR, 90 * DAY, DAY)[0].id).toBe("rates-2026-10-27");
+    expect(recentEvents(at + DAY, 90 * DAY, DAY)[0].id).toBe("inflation-2026-10");
+    expect(recentEvents(NOW, 35 * DAY).map((e) => e.id)).toEqual(["inflation-2026-10", "rates-2026-10-27"]);
+    expect(recentEvents(NOW, 30 * DAY).map((e) => e.id)).toEqual(["inflation-2026-10"]);
   });
 });
 

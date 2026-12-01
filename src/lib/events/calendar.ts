@@ -36,7 +36,11 @@ const MONTH_NAMES = [
 
 // Two-day Fed meetings. The rate decision is published at 2:00 PM Eastern on the second day.
 // decisionUtc is that moment in UTC (19:00 in winter, 18:00 in summer).
+// The past entries feed the "how SOL moved last time" view; keep about 90 days of them, the reach of
+// the longest price history.
 const FOMC: { first: string; decisionUtc: string; tentative: boolean }[] = [
+  { first: "2026-09-15", decisionUtc: "2026-09-16T18:00:00Z", tentative: false },
+  { first: "2026-10-27", decisionUtc: "2026-10-28T18:00:00Z", tentative: false },
   { first: "2026-12-08", decisionUtc: "2026-12-09T19:00:00Z", tentative: false },
   { first: "2027-01-26", decisionUtc: "2027-01-27T19:00:00Z", tentative: true },
   { first: "2027-03-16", decisionUtc: "2027-03-17T18:00:00Z", tentative: true },
@@ -51,6 +55,9 @@ const FOMC: { first: string; decisionUtc: string; tentative: boolean }[] = [
 // CPI is released at 8:30 AM Eastern (13:30 UTC in winter, 12:30 in summer). month is the month
 // the report covers (1 to 12). From the BLS schedule, which BLS does not let servers fetch.
 const CPI: { year: number; month: number; releaseUtc: string }[] = [
+  { year: 2026, month: 8, releaseUtc: "2026-09-11T12:30:00Z" },
+  { year: 2026, month: 9, releaseUtc: "2026-10-14T12:30:00Z" },
+  { year: 2026, month: 10, releaseUtc: "2026-11-10T13:30:00Z" },
   { year: 2026, month: 11, releaseUtc: "2026-12-10T13:30:00Z" },
   { year: 2026, month: 12, releaseUtc: "2027-01-13T13:30:00Z" },
   { year: 2027, month: 1, releaseUtc: "2027-02-11T13:30:00Z" },
@@ -103,6 +110,11 @@ export const EVENTS: readonly MarketEvent[] = [...rateEvents(), ...inflationEven
 // The next few announcements that have not happened yet, soonest first.
 export function upcomingEvents(now: number, count = 3): MarketEvent[] {
   return EVENTS.filter((event) => event.at > now).slice(0, count);
+}
+
+// Announcements that landed at least `settledMs` ago and within the last `withinMs`, most recent first.
+export function recentEvents(now: number, withinMs: number, settledMs = 0): MarketEvent[] {
+  return EVENTS.filter((event) => event.at <= now - settledMs && event.at > now - withinMs).reverse();
 }
 
 export function eventById(id: string): MarketEvent | undefined {
