@@ -37,7 +37,8 @@ function statusOf(account: Account): { pill: ReactNode; detail: string } {
 }
 
 export function PhoenixSection({ address, account }: { address: string; account: Loadable<Account> }) {
-  const trader = usePhoenixAddress(address);
+  const derived = usePhoenixAddress(address);
+  const trader = derived.status === "ready" ? derived.trader : null;
   const status = account.status === "ready" ? statusOf(account.value) : null;
 
   return (
@@ -53,6 +54,10 @@ export function PhoenixSection({ address, account }: { address: string; account:
             trader ? (
               <span className="tabular" title={trader}>
                 {shortAddress(trader)}
+              </span>
+            ) : derived.status === "failed" ? (
+              <span role="alert" className="text-amber-ink">
+                We could not work out this account from your wallet address.
               </span>
             ) : (
               <Shimmer className="mt-1 h-3.5 w-24" />

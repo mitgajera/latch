@@ -15,17 +15,20 @@ export async function phoenixAccountAddress(authority: string): Promise<string> 
   });
 }
 
-// Derived locally, with no network call. Null while deriving or if the address is not valid.
-export function usePhoenixAddress(authority: string): string | null {
-  const [derived, setDerived] = useState<{ authority: string; trader: string } | null>(null);
+export type PhoenixAddress = { status: "loading" } | { status: "ready"; trader: string } | { status: "failed" };
+
+// Derived locally, with no network call. "failed" when the wallet address is not valid.
+export function usePhoenixAddress(authority: string): PhoenixAddress {
+  const [derived, setDerived] = useState<{ authority: string; result: PhoenixAddress } | null>(null);
   useEffect(() => {
     let alive = true;
-    phoenixAccountAddress(authority)
-      .then((trader) => alive && setDerived({ authority, trader }))
-      .catch(() => {});
+    phoenixAccountAddress(authority).then(
+      (trader) => alive && setDerived({ authority, result: { status: "ready", trader } }),
+      () => alive && setDerived({ authority, result: { status: "failed" } }),
+    );
     return () => {
       alive = false;
     };
   }, [authority]);
-  return derived?.authority === authority ? derived.trader : null;
+  return derived?.authority === authority ? derived.result : { status: "loading" };
 }
