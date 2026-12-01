@@ -10,7 +10,7 @@ export interface FeedItem {
   source: string;
 }
 
-export type Topic = "Fed" | "Inflation" | "Solana";
+export type Topic = "Fed" | "Inflation" | "Solana" | "Markets";
 
 export interface Headline extends FeedItem {
   topic: Topic;
@@ -66,13 +66,16 @@ const TOPICS: [Topic, RegExp][] = [
   // "SOL" only in capitals, so words like "sol" in other languages or names do not match.
   ["Solana", /\bsolana\b/i],
   ["Solana", /\bSOL\b/],
+  // Broad market moves, used only to fill the list after the topics above.
+  ["Markets", /\b(bitcoin|btc|ether|ethereum|crypto market|crypto prices?|etfs?|stablecoins?|stocks?|treasur(y|ies)|dollar|recession|jobs report|payrolls|tariffs?)\b/i],
 ];
 
 export function topicOf(title: string): Topic | null {
   return TOPICS.find(([, pattern]) => pattern.test(title))?.[0] ?? null;
 }
 
-// The newest relevant headlines, at most `perSource` from any one feed so no single outlet fills the list.
+// The newest relevant headlines: Fed, inflation and Solana stories first, then broad market stories to
+// fill the list, with at most `perSource` from any one feed so no single outlet fills it. Shown newest first.
 export function pickHeadlines(
   items: readonly FeedItem[],
   now: number,
@@ -81,17 +84,23 @@ export function pickHeadlines(
   const seen = new Set<string>();
   const counts = new Map<string, number>();
   const picked: Headline[] = [];
-  const sorted = items.filter((item) => item.publishedAt <= now + HOUR && now - item.publishedAt <= maxAgeMs).sort((a, b) => b.publishedAt - a.publishedAt);
-  for (const item of sorted) {
-    const topic = topicOf(item.title);
-    const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    if (!topic || seen.has(key) || (counts.get(item.source) ?? 0) >= perSource) continue;
-    seen.add(key);
-    counts.set(item.source, (counts.get(item.source) ?? 0) + 1);
-    picked.push({ ...item, topic });
-    if (picked.length >= limit) break;
+  const recent = items
+    .filter((item) => item.publishedAt <= now + HOUR && now - item.publishedAt <= maxAgeMs)
+    .sort((a, b) => b.publishedAt - a.publishedAt)
+    .map((item) => ({ ...item, topic: topicOf(item.title) }))
+    .filter((item): item is Headline => item.topic !== null);
+  const passes = [recent.filter((item) => item.topic !== "Markets"), recent.filter((item) => item.topic === "Markets")];
+  for (const pass of passes) {
+    for (const item of pass) {
+      if (picked.length >= limit) break;
+      const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (seen.has(key) || (counts.get(item.source) ?? 0) >= perSource) continue;
+      seen.add(key);
+      counts.set(item.source, (counts.get(item.source) ?? 0) + 1);
+      picked.push(item);
+    }
   }
-  return picked;
+  return picked.sort((a, b) => b.publishedAt - a.publishedAt);
 }
 
 // The Fed's own statement for each rate decision, matched from its monetary policy press releases.

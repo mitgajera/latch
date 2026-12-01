@@ -79,7 +79,8 @@ describe("topicOf", () => {
     expect(topicOf("US CPI cools in October")).toBe("Inflation");
     expect(topicOf("SOL tops $100 again")).toBe("Solana");
     expect(topicOf("Solana validators upgrade")).toBe("Solana");
-    expect(topicOf("Bitcoin researchers propose new signatures")).toBeNull();
+    expect(topicOf("Bitcoin heads for worst month since 2022")).toBe("Markets");
+    expect(topicOf("Galaxy leads a $103M deal for SKY")).toBeNull();
     expect(topicOf("El sol sale hoy")).toBeNull();
   });
 });
@@ -99,7 +100,7 @@ describe("pickHeadlines", () => {
         item("Fed holds rates", 5, "A"),
         item("Solana ETF flows rise", 1, "A"),
         item("Inflation cools", 2, "A"),
-        item("Bitcoin is up", 0.5, "B"),
+        item("Galaxy buys tokens", 0.2, "B"),
         item("Powell speaks today", 3, "B"),
         item("Old Fed story", 100, "B"),
       ],
@@ -110,6 +111,15 @@ describe("pickHeadlines", () => {
       ["Inflation cools", "Inflation"],
       ["Powell speaks today", "Fed"],
     ]);
+  });
+
+  it("fills spare places with market stories, without pushing out the main topics", () => {
+    const picked = pickHeadlines(
+      [item("Bitcoin falls 5%", 0.5, "A"), item("Stocks rally", 0.6, "B"), item("Ether ETF outflows", 0.7, "C"), item("Fed holds rates", 10, "D")],
+      NOW,
+      { limit: 3 },
+    );
+    expect(picked.map((h) => h.title)).toEqual(["Bitcoin falls 5%", "Stocks rally", "Fed holds rates"]);
   });
 
   it("drops the same story from a second outlet and respects the limit", () => {
