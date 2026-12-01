@@ -14,10 +14,11 @@ export function usdFormat(options: { cents?: boolean } = {}): (microUsd: number)
 
 // A number on screen that moves to its new value instead of jumping.
 //
-// "count" (the default) counts through the values in between. Use it where the user's own input
-//   changes the figure: an amount, a date, a slider.
+// "count" (the default) counts through the values in between. Use it for figures in the system
+//   face that the user's own input changes, such as an amount or a date.
 // "roll" rolls only the digits that changed, like a departures board. Use it for live figures that
-//   tick on their own, such as the SOL price.
+//   tick on their own, such as the SOL price, and for any figure in the display face: General Sans
+//   has proportional digits only, so counting there would make the text wobble in width.
 //
 // The moving digits are hidden from screen readers, which hear only the final value. With reduced
 // motion the new value shows at once.
