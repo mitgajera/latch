@@ -8,7 +8,8 @@ import { EventShield } from "./event-shield";
 import { Replay } from "./replay";
 import { Simulator } from "./simulator";
 import { ChartState } from "./state-panel";
-import { TopBar } from "./top-bar";import { useSend } from "./use-send";
+import { TopBar } from "./top-bar";
+import { Welcome } from "./welcome";import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
 import { change24hBps } from "@/lib/client/change";
@@ -222,6 +223,7 @@ function Screen() {
             <p className="mt-4 max-w-[520px] text-base leading-relaxed text-muted lg:mt-5 lg:text-lg">
               Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
             </p>
+            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-8 lg:mt-10" />
           </div>
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <LatchCard
