@@ -44,3 +44,13 @@ describe("changeDirection", () => {
     expect(changeDirection(5)).toBe("up");
   });
 });
+
+describe("half-way moves", () => {
+  it("round the same size up and down, so the signed and unsigned readings match", () => {
+    expect(formatChange(-25)).toBe("\u22120.3%");
+    expect(formatChange(25)).toBe("+0.3%");
+    expect(formatChange(Math.abs(-25)).replace("+", "")).toBe(formatChange(-25).replace("\u2212", ""));
+    expect(changeDirection(-5)).toBe("down");
+    expect(formatChange(-5)).toBe("\u22120.1%");
+  });
+});
