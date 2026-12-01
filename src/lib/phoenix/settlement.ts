@@ -24,7 +24,7 @@ import {
   type Address,
   type Instruction,
 } from "@solana/kit";
-import { findAssociatedTokenPda } from "@solana-program/token";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { worstSellPrice } from "@/lib/latch/quote";
 import { BPS, LAMPORTS_PER_SOL, divCeil } from "@/lib/latch/units";
 import type { LatchPhoenixContext } from "./client";
@@ -57,9 +57,10 @@ const MAX_TRANSACTION_BYTES = 1232;
 const MAX_ATA_INSTRUCTIONS = 2;
 
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
-const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+// From the token library rather than typed out, so a mistyped program id cannot slip past the checks.
+const ASSOCIATED_TOKEN_PROGRAM: string = ASSOCIATED_TOKEN_PROGRAM_ADDRESS;
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGQPVA5DmrudmhSRAwKG4pM";
+const TOKEN_PROGRAM: string = TOKEN_PROGRAM_ADDRESS;
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const SYSTEM_TRANSFER = 2;
