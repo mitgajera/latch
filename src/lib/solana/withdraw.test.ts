@@ -27,6 +27,7 @@ describe("checkWithdraw", () => {
     expect(() => checkWithdraw({ ...base, lamports: 0n })).toThrow(RangeError);
     expect(() => checkWithdraw({ ...base, destination: SENDER, lamports: SOL })).toThrow(/own address/);
     expect(() => checkWithdraw({ ...base, lamports: 2n * SOL })).toThrow(/at most 1.999995 SOL/);
+    expect(() => checkWithdraw({ ...base, walletLamports: 0n, lamports: SOL })).toThrow(/no SOL to send/);
   });
 
   it("refuses programs, token accounts and accounts that belong to an app", () => {

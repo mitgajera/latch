@@ -58,6 +58,7 @@ export function checkWithdraw({
     throw new RangeError(`That address is new to Solana, so it needs at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL to open.`);
   }
   const max = maxWithdrawLamports(walletLamports);
+  if (max === 0n) throw new RangeError("This wallet has no SOL to send.");
   if (lamports > max) throw new RangeError(`Not enough SOL. You can send at most ${sol(max)} SOL after the network fee.`);
   const left = walletLamports - WITHDRAW_FEE_LAMPORTS - lamports;
   if (left > 0n && left < EMPTY_ACCOUNT_RENT_LAMPORTS) {
