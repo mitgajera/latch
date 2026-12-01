@@ -49,6 +49,20 @@ function writeDismissed(key: string) {
   window.dispatchEvent(new Event(WELCOME_CHANGED));
 }
 
+// null before storage is read (on the server and during hydration).
+export function useWelcomeDismissed(storageKey = WELCOME_KEY): boolean | null {
+  return useSyncExternalStore(subscribe, () => readDismissed(storageKey), () => null);
+}
+
+export function showWelcomeAgain(storageKey = WELCOME_KEY) {
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // Nothing was saved, so the welcome already shows again.
+  }
+  window.dispatchEvent(new Event(WELCOME_CHANGED));
+}
+
 const CARDS = [
   {
     tone: "bg-mint text-mint-ink",
@@ -85,7 +99,7 @@ export function Welcome({
   className?: string;
 }) {
   // null on the server, so the welcome never flashes in before storage is read.
-  const stored = useSyncExternalStore(subscribe, () => readDismissed(storageKey), () => null);
+  const stored = useWelcomeDismissed(storageKey);
   const [closed, setClosed] = useState(false);
   const titleId = useId();
   const section = useRef<HTMLElement>(null);

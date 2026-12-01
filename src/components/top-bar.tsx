@@ -64,7 +64,7 @@ export function TopBar({
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="tabular flex items-center gap-2 rounded-full bg-card py-2 pr-3.5 pl-2 font-medium hover:bg-line"
+            className="tabular flex h-10 items-center gap-2 rounded-full bg-card pr-3.5 pl-2 font-medium hover:bg-line"
             aria-expanded={open}
           >
             <span className="size-[22px] rounded-full bg-[conic-gradient(from_120deg,#0f3d30,#cdeedd,#15306f,#0f3d30)]" aria-hidden="true" />
@@ -76,13 +76,13 @@ export function TopBar({
             onClick={wallet.login}
             disabled={!wallet.configured || !wallet.ready}
             title={wallet.configured ? undefined : "Wallet sign-in is not configured"}
-            className="h-10 rounded-full bg-ink px-4 font-medium text-paper hover:bg-[#26251f] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+            className="h-10 rounded-full bg-ink px-4 font-medium text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
           >
             Sign in
           </button>
         )}
         {open && wallet.address && (
-          <div className="absolute top-12 right-0 z-10 w-[min(300px,calc(100vw-40px))] rounded-2xl bg-paper p-4 shadow-[0_0_0_1px_var(--color-line),0_20px_40px_-20px_rgba(0,0,0,.3)]">
+          <div className="absolute top-12 right-0 z-10 w-[min(300px,calc(100vw-40px))] rounded-2xl bg-paper p-4 shadow-float">
             <p className="text-sm font-medium">Your wallet</p>
             <p className="tabular mt-1 text-[13px] break-all text-muted">{wallet.address}</p>
             <Link

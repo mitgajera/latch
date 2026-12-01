@@ -7,8 +7,9 @@ import { RegionNotice } from "./region-notice";
 import { EventShield } from "./event-shield";
 import { Replay } from "./replay";
 import { Simulator } from "./simulator";
+import { ChartState } from "./state-panel";
 import { TopBar } from "./top-bar";
-import { useSend } from "./use-send";
+import { Welcome } from "./welcome";import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
 import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
 import { change24hBps } from "@/lib/client/change";
@@ -189,8 +190,10 @@ function Screen() {
       )}
       {account && <LeftoverNotice account={account} onChanged={afterSend} />}
       {loading || (latched && !price) ? (
-        <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11" aria-busy="true">
-          <div className="h-[420px] animate-pulse rounded-[24px] bg-card lg:h-[560px]" aria-label="Loading your account" />
+        <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11">
+          <ChartState kind="loading" className="h-[420px] lg:h-[560px]">
+            Loading your account
+          </ChartState>
         </main>
       ) : latched && price ? (
         <>
@@ -220,6 +223,7 @@ function Screen() {
             <p className="mt-4 max-w-[520px] text-base leading-relaxed text-muted lg:mt-5 lg:text-lg">
               Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
             </p>
+            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-8 lg:mt-10" />
           </div>
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
             <LatchCard
@@ -235,11 +239,13 @@ function Screen() {
             {prices.length > 1 && price && locked ? (
               <Simulator pricesUsd={prices} currentUsd={Number(price) / 1e6} amountSol={locked.sol} lockedValueUsd={locked.value} />
             ) : prices.length > 1 ? (
-              <div className="flex h-[260px] items-center justify-center rounded-[24px] bg-card px-6 text-center text-sm text-muted lg:h-[352px]">
+              <ChartState kind="empty" className="h-[260px] lg:h-[352px]">
                 Enter an amount to see how your latch holds up.
-              </div>
+              </ChartState>
             ) : (
-              <div className="h-[260px] animate-pulse rounded-[24px] bg-card lg:h-[352px]" aria-label="Loading prices" />
+              <ChartState kind="loading" className="h-[260px] lg:h-[352px]">
+                Loading prices
+              </ChartState>
             )}
           </div>
           <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-3 lg:mt-6 lg:pt-14">
