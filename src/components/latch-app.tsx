@@ -155,8 +155,42 @@ function useAccount(address: string | null, held: boolean) {
   return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current, refresh };
 }
 
+const SIGN_IN_PROMPT_DELAY_MS = 4_000;
+const SIGN_IN_PROMPTED_KEY = "latch:sign-in-prompted";
+
+function alreadyPrompted(): boolean {
+  try {
+    return window.sessionStorage.getItem(SIGN_IN_PROMPTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markPrompted() {
+  try {
+    window.sessionStorage.setItem(SIGN_IN_PROMPTED_KEY, "1");
+  } catch {
+    // Not saved; the visitor may see the prompt once more on their next visit this session.
+  }
+}
+
+// A signed-out visitor gets Privy's sign-in window a few seconds after the app opens, once per browser
+// session: closing it means no, so it does not come back until a new session.
+function useSignInPrompt(wallet: ReturnType<typeof useWallet>) {
+  const { configured, ready, address, login } = wallet;
+  useEffect(() => {
+    if (!configured || !ready || address || alreadyPrompted()) return;
+    const timer = setTimeout(() => {
+      markPrompted();
+      login();
+    }, SIGN_IN_PROMPT_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [configured, ready, address, login]);
+}
+
 function Screen() {
   const wallet = useWallet();
+  useSignInPrompt(wallet);
   const { market, prices, marketDown } = useMarketData();
   // True while a latch or unlatch done step is on screen.
   const [holding, setHolding] = useState(false);
