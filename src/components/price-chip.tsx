@@ -22,7 +22,9 @@ function SolMark() {
 export function PriceChip({ priceMicroUsd, change24hBps = null }: { priceMicroUsd: string | null; change24hBps?: number | null }) {
   if (!priceMicroUsd) {
     return (
-      <span role="status" className="flex h-10 items-center gap-2 rounded-full bg-card pr-3.5 pl-2">
+      // Not a live region: it mounts already filled, so it would either stay silent or speak on every
+      // page load. The same padding as the loaded chip keeps it from shifting when the price lands.
+      <span className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2">
         <span className="size-5 flex-none rounded-full bg-line" />
         <span className="h-3 w-14 animate-pulse rounded-full bg-line motion-reduce:animate-none" />
         <span className="sr-only">Loading the SOL price</span>
