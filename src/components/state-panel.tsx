@@ -18,10 +18,10 @@ export function ChartState({
 }) {
   const loading = kind === "loading";
   return (
-    // Only loading is announced: empty and error text sit beside hints that already speak, and two
-    // live regions would read the same news twice.
+    // Loading is a polite status and an error is an alert, so a failure is heard along with its way
+    // out. Empty text sits beside hints that already speak, so it stays quiet to avoid a double read.
     <div
-      role={loading ? "status" : undefined}
+      role={loading ? "status" : kind === "error" ? "alert" : undefined}
       aria-busy={loading || undefined}
       className={`relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-card px-6 text-center ${className}`}
     >
