@@ -1,5 +1,5 @@
 import type { Authority } from "@ellipsis-labs/rise";
-import { handleError, json, readBody, requireAddress, requireLamports } from "@/server/http";
+import { ConfigError, handleError, json, readBody, requireAddress, requireLamports, UserError } from "@/server/http";
 import { clientIp, enforce } from "@/server/rate-limit";
 import { withdrawByIp } from "@/server/withdraw-limits";
 import { withdrawTransaction } from "@/server/withdraw-service";
@@ -13,6 +13,9 @@ export async function POST(request: Request) {
     const lamports = requireLamports(body.lamports, "lamports");
     return json(await withdrawTransaction(authority, destination, lamports));
   } catch (error) {
-    return handleError(error);
+    if (error instanceof UserError || error instanceof ConfigError) return handleError(error);
+    // Anything else here is a failed chain read, not Phoenix.
+    console.error(error);
+    return json({ error: "Could not reach the Solana network. Nothing was sent. Please try again." }, 502);
   }
 }

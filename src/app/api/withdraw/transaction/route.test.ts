@@ -23,6 +23,13 @@ describe("POST /api/withdraw/transaction", () => {
     expect(await response.json()).toMatchObject({ transaction: "AQ==", lamports: "5", feeLamports: "5000" });
   });
 
+  it("blames the Solana network, not Phoenix, when a chain read fails", async () => {
+    withdrawTransaction.mockRejectedValue(new Error("fetch failed"));
+    const response = await post({ authority: SENDER, destination: DEST, lamports: "5" });
+    expect(response.status).toBe(502);
+    expect((await response.json()).error).toMatch(/Solana network/);
+  });
+
   it("rejects a bad address or amount before touching the chain", async () => {
     expect((await post({ authority: SENDER, destination: "not-an-address", lamports: "5" })).status).toBe(400);
     expect((await post({ authority: SENDER, destination: DEST, lamports: "0" })).status).toBe(400);
