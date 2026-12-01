@@ -302,11 +302,25 @@ export interface PhoenixSignIn {
   signature: string;
 }
 
+const PHOENIX_AUTH_TIMEOUT_MS = 6_000;
+
+// Phoenix's auth client waits out rate limits on its own; capped here so a slow answer cannot hold a
+// server function for long.
+function phoenixAuthCall<T>(work: (auth: PhoenixAuthClient) => Promise<T>, ctx: LatchPhoenixContext): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Phoenix sign-in took too long")), PHOENIX_AUTH_TIMEOUT_MS);
+  });
+  return Promise.race([work(new PhoenixAuthClient({ apiUrl: ctx.apiUrl, timeout: PHOENIX_AUTH_TIMEOUT_MS })), late]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
 // Signs the user in to Phoenix for this one request. The session lives only in this function call: it
 // is not stored, logged or returned to the browser.
 async function phoenixAccessToken(ctx: LatchPhoenixContext, authority: Authority, signIn: PhoenixSignIn): Promise<string> {
   try {
-    const session = await new PhoenixAuthClient({ apiUrl: ctx.apiUrl }).loginWithWalletSignature(authority, signIn.signature, signIn.nonceId);
+    const session = await phoenixAuthCall((auth) => auth.loginWithWalletSignature(authority, signIn.signature, signIn.nonceId), ctx);
     return session.accessToken;
   } catch {
     throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
@@ -317,7 +331,7 @@ async function phoenixAccessToken(ctx: LatchPhoenixContext, authority: Authority
 // Phoenix cannot give one right now; the browser then says so instead of asking for a signature.
 async function phoenixSignInChallenge(ctx: LatchPhoenixContext, authority: Authority) {
   try {
-    const nonce = await new PhoenixAuthClient({ apiUrl: ctx.apiUrl }).getWalletNonce(authority);
+    const nonce = await phoenixAuthCall((auth) => auth.getWalletNonce(authority), ctx);
     return { nonceId: nonce.nonce_id, message: nonce.message };
   } catch (error) {
     console.error(error);

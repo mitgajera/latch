@@ -1,6 +1,8 @@
 import type { Authority } from "@ellipsis-labs/rise";
 import { handleError, json, readBody, requireAddress, UserError } from "@/server/http";
 import { unlatchTransaction, type PhoenixSignIn } from "@/server/latch-service";
+import { clientIp, enforce } from "@/server/rate-limit";
+import { phoenixSignInByWallet, unlatchByIp } from "@/server/unlatch-limits";
 
 const NONCE_ID = /^nonce-[0-9a-f-]{36}$/;
 // A 64 byte ed25519 signature in base58 is 86 to 88 characters.
@@ -18,9 +20,12 @@ function readSignIn(value: unknown): PhoenixSignIn | undefined {
 
 export async function POST(request: Request) {
   try {
+    enforce(unlatchByIp, `ip:${clientIp(request)}`);
     const body = await readBody(request);
     const authority = requireAddress(body.authority, "authority") as Authority;
-    return json(await unlatchTransaction(authority, readSignIn(body.phoenixSignIn)));
+    const signIn = readSignIn(body.phoenixSignIn);
+    if (signIn) enforce(phoenixSignInByWallet, `wallet:${authority}`);
+    return json(await unlatchTransaction(authority, signIn));
   } catch (error) {
     return handleError(error);
   }
