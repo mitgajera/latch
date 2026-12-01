@@ -16,17 +16,22 @@ export interface PhoenixSignInChallenge {
 const NONCE_ID = /^nonce-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EXPIRES_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 
-export function isPhoenixSignInMessage(challenge: PhoenixSignInChallenge, wallet: string): boolean {
+const MINUTE = 60_000;
+// Phoenix's logins last a few minutes. One that already expired, or that claims to last much longer,
+// is not one Phoenix just gave out. A little clock drift on either side is allowed.
+const CLOCK_DRIFT_MS = 2 * MINUTE;
+const MAX_LIFETIME_MS = 15 * MINUTE;
+
+export function isPhoenixSignInMessage(challenge: PhoenixSignInChallenge, wallet: string, now = Date.now()): boolean {
   const { nonceId, message } = challenge;
   if (!NONCE_ID.test(nonceId) || message.length > 400) return false;
   const lines = message.split("\n");
   if (lines.length !== 4) return false;
   const [version, walletLine, nonceLine, expiresLine] = lines;
-  return (
-    version === "phoenix-wallet-login-v1" &&
-    walletLine === `wallet:${wallet}` &&
-    nonceLine === `nonce:${nonceId}` &&
-    expiresLine.startsWith("expires_at:") &&
-    EXPIRES_AT.test(expiresLine.slice("expires_at:".length))
-  );
+  if (version !== "phoenix-wallet-login-v1" || walletLine !== `wallet:${wallet}` || nonceLine !== `nonce:${nonceId}`) return false;
+  if (!expiresLine.startsWith("expires_at:")) return false;
+  const expiresAt = expiresLine.slice("expires_at:".length);
+  if (!EXPIRES_AT.test(expiresAt)) return false;
+  const expires = Date.parse(expiresAt);
+  return Number.isFinite(expires) && expires > now - CLOCK_DRIFT_MS && expires < now + MAX_LIFETIME_MS + CLOCK_DRIFT_MS;
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const unlatchTransaction = vi.fn();
 vi.mock("./api", () => ({ api: { unlatchTransaction: (...args: unknown[]) => unlatchTransaction(...args) } }));
@@ -13,6 +13,13 @@ const NOTHING = "There is nothing left to bring back.";
 describe("buildUnlatch", () => {
   beforeEach(() => {
     unlatchTransaction.mockReset();
+    // The captured message expires at 10:33; check it as Phoenix had just given it out.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T10:28:31Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("returns the transaction to sign when no sign-in is needed", async () => {
