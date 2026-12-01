@@ -294,8 +294,6 @@ export function addSolMessage(neededLamports: bigint, walletLamports: bigint): s
   return `Add at least ${formatDecimal(short, 9)} SOL to your wallet to cover the network fee and a one-time account fee, then try again.`;
 }
 
-// After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
-// it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
 // A signature from the user's wallet over Phoenix's own login message, sent back after "login-needed".
 export interface PhoenixSignIn {
   nonceId: string;
@@ -346,6 +344,8 @@ async function phoenixSignInChallenge(ctx: LatchPhoenixContext, authority: Autho
   }
 }
 
+// After an unlatch leaves a USDC debt, one transaction sells just enough of the remaining SOL to clear
+// it and withdraws the rest to the wallet. It is simulated before the user is asked to sign.
 async function settlementTransaction(
   config: ServerConfig,
   ctx: LatchPhoenixContext,
@@ -375,7 +375,7 @@ async function settlementTransaction(
     return { step: "sign" as const, ...built };
   } catch (error) {
     if (error instanceof SettlementLoginRequired) {
-      // Asked even with a fresh sign-in: Phoenix refused it, so ask again rather than loop forever.
+      // Asked even with a fresh sign-in: Phoenix refused it, so tell the user rather than ask again in a loop.
       if (signIn) throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
       return { step: "login-needed" as const, challenge: await phoenixSignInChallenge(ctx, authority) };
     }
