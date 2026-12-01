@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { abs, sol, usd } from "@/lib/client/format";
-import { summarizeHistory } from "./history-summary";
+import { hasCounts, summarizeHistory } from "./history-summary";
 import { Section, Shimmer } from "./ui";
 import { type Account, type History, type Loadable } from "./use-profile-data";
 
@@ -83,7 +83,7 @@ export function HistorySection({
     const summary = summarizeHistory(entries);
     const counted = `your latest ${entries.length} transactions`;
     body =
-      summary.latches === 0 ? (
+      !hasCounts(summary) ? (
         <div className="rounded-[20px] border border-line px-4 py-8 text-center sm:px-5">
           <p className="text-[15px] font-medium">{partial ? `No latches in ${counted}` : "No latches yet"}</p>
           <p className="mt-1 text-[13px] text-muted">
@@ -96,7 +96,13 @@ export function HistorySection({
             <Stat label="SOL latched over time" value={`${sol(summary.latchedLamports, 4)} SOL`} />
             <Stat
               label={partial ? "Earliest latch counted" : "First latch"}
-              value={summary.firstLatchAt === null ? "Date unknown" : dateLabel(summary.firstLatchAt)}
+              value={
+                summary.latches === 0
+                  ? "None counted"
+                  : summary.firstLatchAt === null
+                    ? "Date unknown"
+                    : dateLabel(summary.firstLatchAt)
+              }
             />
             <Stat label="Latches" value={summary.latches} />
             <Stat label="Unlatches" value={summary.unlatches} />

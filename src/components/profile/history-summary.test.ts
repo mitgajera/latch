@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry } from "@/app/app/activity/activity-api";
-import { summarizeHistory } from "./history-summary";
+import { hasCounts, summarizeHistory } from "./history-summary";
 
 let n = 0;
 function entry(kind: ActivityEntry["kind"], lamports: string, time: number | null, ok = true): ActivityEntry {
@@ -33,5 +33,20 @@ describe("summarizeHistory", () => {
     const summary = summarizeHistory([entry("latch", "1", null), entry("latch", "1", 500), entry("latch", "1", 900)]);
     expect(summary.firstLatchAt).toBe(500);
     expect(summary.latches).toBe(3);
+  });
+
+  it("counts unlatches when the matching latch is older than what was read", () => {
+    const summary = summarizeHistory([entry("returned", "-1", 300), entry("unlatch", "-2000000000", 200)]);
+    expect(summary).toEqual({ latches: 0, unlatches: 1, latchedLamports: 0n, firstLatchAt: null });
+    expect(hasCounts(summary)).toBe(true);
+  });
+});
+
+describe("hasCounts", () => {
+  it("is false only when both counts are zero", () => {
+    const base = { latchedLamports: 0n, firstLatchAt: null };
+    expect(hasCounts({ ...base, latches: 0, unlatches: 0 })).toBe(false);
+    expect(hasCounts({ ...base, latches: 1, unlatches: 0 })).toBe(true);
+    expect(hasCounts({ ...base, latches: 0, unlatches: 2 })).toBe(true);
   });
 });

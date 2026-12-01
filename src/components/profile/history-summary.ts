@@ -28,3 +28,9 @@ export function summarizeHistory(entries: readonly ActivityEntry[]): HistorySumm
   }
   return { latches, unlatches, latchedLamports, firstLatchAt };
 }
+
+// Counts are worth showing when either is non-zero: a partial history can hold an unlatch
+// whose latch is older than what was read.
+export function hasCounts(summary: HistorySummary): boolean {
+  return summary.latches > 0 || summary.unlatches > 0;
+}
