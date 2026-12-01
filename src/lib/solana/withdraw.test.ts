@@ -1,6 +1,25 @@
-import { AccountRole } from "@solana/kit";
+import {
+  AccountRole,
+  address,
+  appendTransactionMessageInstructions,
+  type Blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getBase64EncodedWireTransaction,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import { describe, expect, it } from "vitest";
-import { checkWithdraw, EMPTY_ACCOUNT_RENT_LAMPORTS, maxWithdrawLamports, WITHDRAW_FEE_LAMPORTS, withdrawInstructions } from "./withdraw";
+import {
+  checkWithdraw,
+  EMPTY_ACCOUNT_RENT_LAMPORTS,
+  maxWithdrawLamports,
+  verifyWithdrawTransaction,
+  WITHDRAW_FEE_LAMPORTS,
+  withdrawInstructions,
+} from "./withdraw";
 
 const SENDER = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T";
 const DEST = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
@@ -61,5 +80,36 @@ describe("withdrawInstructions", () => {
     // Discriminator 2 (transfer), then the amount as a little-endian u64.
     expect(Array.from(ix.data!.slice(0, 4))).toEqual([2, 0, 0, 0]);
     expect(new DataView(ix.data!.buffer, ix.data!.byteOffset + 4, 8).getBigUint64(0, true)).toBe(SOL);
+  });
+});
+
+describe("verifyWithdrawTransaction", () => {
+  const BLOCKHASH = { blockhash: "EETubP5AKHgjPAhzPAFcb8BAY1hMH639CWCFTqi3hq1k" as Blockhash, lastValidBlockHeight: 1n };
+
+  function wire(feePayer: string, instructions: Instruction[]): string {
+    return getBase64EncodedWireTransaction(
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 0 }),
+          (m) => setTransactionMessageFeePayer(address(feePayer), m),
+          (m) => setTransactionMessageLifetimeUsingBlockhash(BLOCKHASH, m),
+          (m) => appendTransactionMessageInstructions(instructions, m),
+        ),
+      ),
+    );
+  }
+
+  it("accepts exactly the reviewed transfer", () => {
+    expect(() => verifyWithdrawTransaction(wire(SENDER, withdrawInstructions(SENDER, DEST, SOL)), SENDER, DEST, SOL)).not.toThrow();
+  });
+
+  it("refuses a different amount, destination, fee payer or any extra instruction", () => {
+    const good = withdrawInstructions(SENDER, DEST, SOL);
+    const other = "7sWm7mQmF1kYvqHEbH5aPQdT1N3Pm4p8xT8m2Xh7Zx1q";
+    expect(() => verifyWithdrawTransaction(wire(SENDER, withdrawInstructions(SENDER, DEST, 2n * SOL)), SENDER, DEST, SOL)).toThrow(/does not match/);
+    expect(() => verifyWithdrawTransaction(wire(SENDER, withdrawInstructions(SENDER, other, SOL)), SENDER, DEST, SOL)).toThrow(/does not match/);
+    expect(() => verifyWithdrawTransaction(wire(SENDER, [...good, ...withdrawInstructions(SENDER, other, 1n)]), SENDER, DEST, SOL)).toThrow(/does not match/);
+    expect(() => verifyWithdrawTransaction(wire(other, good), SENDER, DEST, SOL)).toThrow(/does not match/);
+    expect(() => verifyWithdrawTransaction("not base64 at all!", SENDER, DEST, SOL)).toThrow(/does not match/);
   });
 });

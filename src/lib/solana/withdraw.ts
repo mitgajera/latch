@@ -1,6 +1,14 @@
 import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { address, createNoopSigner, type Address, type Instruction } from "@solana/kit";
+import {
+  address,
+  createNoopSigner,
+  getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
+  getTransactionDecoder,
+  type Address,
+  type Instruction,
+} from "@solana/kit";
 
 // Sending SOL out of a Latch (Privy) wallet to another address. All amounts are lamports.
 
@@ -66,6 +74,34 @@ export function checkWithdraw({
       `That would leave less than ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL, which Solana does not allow. Send it all with Max, or leave at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL.`,
     );
   }
+}
+
+// Checks, in the browser, that a transaction to be signed is exactly the reviewed withdrawal: one system
+// transfer of `lamports` from `sender` to `destination`, paid by `sender`, nothing else. Whatever the
+// server sends, the wallet never signs anything different from what the user approved.
+export function verifyWithdrawTransaction(base64: string, sender: string, destination: string, lamports: bigint): void {
+  const fail = () => {
+    throw new Error("The transaction to sign does not match what you reviewed. Nothing was sent.");
+  };
+  let message;
+  try {
+    const { messageBytes } = getTransactionDecoder().decode(getBase64Encoder().encode(base64));
+    message = getCompiledTransactionMessageDecoder().decode(messageBytes);
+  } catch {
+    return fail();
+  }
+  if (message.version !== 0 || (message.addressTableLookups?.length ?? 0) > 0) return fail();
+  const { header, staticAccounts, instructions } = message;
+  if (header.numSignerAccounts !== 1 || header.numReadonlySignerAccounts !== 0 || header.numReadonlyNonSignerAccounts !== 1) return fail();
+  if (staticAccounts.length !== 3 || staticAccounts[0] !== sender || staticAccounts[1] !== destination || staticAccounts[2] !== SYSTEM_PROGRAM_ADDRESS) {
+    return fail();
+  }
+  if (instructions.length !== 1) return fail();
+  const [ix] = instructions;
+  const data = ix.data;
+  if (ix.programAddressIndex !== 2 || ix.accountIndices?.length !== 2 || ix.accountIndices[0] !== 0 || ix.accountIndices[1] !== 1) return fail();
+  if (!data || data.length !== 12 || data[0] !== 2 || data[1] !== 0 || data[2] !== 0 || data[3] !== 0) return fail();
+  if (new DataView(data.buffer, data.byteOffset + 4, 8).getBigUint64(0, true) !== lamports) return fail();
 }
 
 // The one instruction a withdrawal needs: a plain system transfer, signed by the sender.
