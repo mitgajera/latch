@@ -1,0 +1,79 @@
+import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { address, createNoopSigner, type Address, type Instruction } from "@solana/kit";
+
+// Sending SOL out of a Latch (Privy) wallet to another address. All amounts are lamports.
+
+// The rent-exempt minimum for an account with no data. Solana refuses to open a new account below it
+// and refuses to leave an existing account with a balance between zero and it.
+export const EMPTY_ACCOUNT_RENT_LAMPORTS = 890_880n;
+// One signature's base fee. Latch adds no priority fee to this transaction.
+export const WITHDRAW_FEE_LAMPORTS = 5_000n;
+
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+export interface DestinationAccount {
+  owner: string;
+  executable: boolean;
+}
+
+function sol(lamports: bigint): string {
+  const whole = lamports / 1_000_000_000n;
+  const fraction = (lamports % 1_000_000_000n).toString().padStart(9, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+// The most that can be sent: everything but the fee, which leaves the wallet empty and so allowed.
+export function maxWithdrawLamports(walletLamports: bigint): bigint {
+  return walletLamports > WITHDRAW_FEE_LAMPORTS ? walletLamports - WITHDRAW_FEE_LAMPORTS : 0n;
+}
+
+// Checks a withdrawal and throws a RangeError, worded for the user, when it cannot or should not be sent.
+// `destinationAccount` is null when nothing exists at that address yet.
+export function checkWithdraw({
+  sender,
+  destination,
+  lamports,
+  walletLamports,
+  destinationAccount,
+}: {
+  sender: string;
+  destination: string;
+  lamports: bigint;
+  walletLamports: bigint;
+  destinationAccount: DestinationAccount | null;
+}): void {
+  if (lamports <= 0n) throw new RangeError("Enter an amount to send.");
+  if (destination === sender) throw new RangeError("That is this wallet's own address. Enter the address you want to send to.");
+  if (destinationAccount) {
+    if (destinationAccount.executable) throw new RangeError("That address is a program, not a wallet. SOL sent there could not be got back.");
+    const owner = destinationAccount.owner;
+    if (owner === TOKEN_PROGRAM_ADDRESS || owner === TOKEN_2022_PROGRAM || owner === ASSOCIATED_TOKEN_PROGRAM_ADDRESS) {
+      throw new RangeError("That address is a token account, not a wallet. Send to the wallet's own address instead.");
+    }
+    if (owner !== SYSTEM_PROGRAM_ADDRESS) {
+      throw new RangeError("That address belongs to an app, not a wallet. SOL sent there could get stuck. Send to a wallet address.");
+    }
+  } else if (lamports < EMPTY_ACCOUNT_RENT_LAMPORTS) {
+    throw new RangeError(`That address is new to Solana, so it needs at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL to open.`);
+  }
+  const max = maxWithdrawLamports(walletLamports);
+  if (lamports > max) throw new RangeError(`Not enough SOL. You can send at most ${sol(max)} SOL after the network fee.`);
+  const left = walletLamports - WITHDRAW_FEE_LAMPORTS - lamports;
+  if (left > 0n && left < EMPTY_ACCOUNT_RENT_LAMPORTS) {
+    throw new RangeError(
+      `That would leave less than ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL, which Solana does not allow. Send it all with Max, or leave at least ${sol(EMPTY_ACCOUNT_RENT_LAMPORTS)} SOL.`,
+    );
+  }
+}
+
+// The one instruction a withdrawal needs: a plain system transfer, signed by the sender.
+export function withdrawInstructions(sender: string, destination: string, lamports: bigint): Instruction[] {
+  return [
+    getTransferSolInstruction({
+      source: createNoopSigner(address(sender)),
+      destination: address(destination) as Address,
+      amount: lamports,
+    }),
+  ];
+}

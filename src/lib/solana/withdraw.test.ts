@@ -1,0 +1,64 @@
+import { AccountRole } from "@solana/kit";
+import { describe, expect, it } from "vitest";
+import { checkWithdraw, EMPTY_ACCOUNT_RENT_LAMPORTS, maxWithdrawLamports, WITHDRAW_FEE_LAMPORTS, withdrawInstructions } from "./withdraw";
+
+const SENDER = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T";
+const DEST = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+const SYSTEM = "11111111111111111111111111111111";
+const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const SOL = 1_000_000_000n;
+
+const base = { sender: SENDER, destination: DEST, walletLamports: 2n * SOL, destinationAccount: { owner: SYSTEM, executable: false } };
+
+describe("maxWithdrawLamports", () => {
+  it("is everything but the network fee, and never negative", () => {
+    expect(maxWithdrawLamports(2n * SOL)).toBe(2n * SOL - WITHDRAW_FEE_LAMPORTS);
+    expect(maxWithdrawLamports(1_000n)).toBe(0n);
+  });
+});
+
+describe("checkWithdraw", () => {
+  it("accepts a send to an existing wallet, including sending it all", () => {
+    expect(() => checkWithdraw({ ...base, lamports: SOL })).not.toThrow();
+    expect(() => checkWithdraw({ ...base, lamports: maxWithdrawLamports(base.walletLamports) })).not.toThrow();
+  });
+
+  it("refuses nothing, its own address and more than the wallet holds", () => {
+    expect(() => checkWithdraw({ ...base, lamports: 0n })).toThrow(RangeError);
+    expect(() => checkWithdraw({ ...base, destination: SENDER, lamports: SOL })).toThrow(/own address/);
+    expect(() => checkWithdraw({ ...base, lamports: 2n * SOL })).toThrow(/at most 1.999995 SOL/);
+  });
+
+  it("refuses programs, token accounts and accounts that belong to an app", () => {
+    expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: "BPFLoaderUpgradeab1e11111111111111111111111", executable: true } })).toThrow(/program/);
+    expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: TOKEN, executable: false } })).toThrow(/token account/);
+    expect(() => checkWithdraw({ ...base, lamports: SOL, destinationAccount: { owner: "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY", executable: false } })).toThrow(/belongs to an app/);
+  });
+
+  it("needs enough to open a new address", () => {
+    expect(() => checkWithdraw({ ...base, destinationAccount: null, lamports: EMPTY_ACCOUNT_RENT_LAMPORTS - 1n })).toThrow(/new to Solana/);
+    expect(() => checkWithdraw({ ...base, destinationAccount: null, lamports: EMPTY_ACCOUNT_RENT_LAMPORTS })).not.toThrow();
+  });
+
+  it("refuses to leave a balance Solana would reject", () => {
+    const tooLittleLeft = base.walletLamports - WITHDRAW_FEE_LAMPORTS - 100n;
+    expect(() => checkWithdraw({ ...base, lamports: tooLittleLeft })).toThrow(/Send it all with Max/);
+    const enoughLeft = base.walletLamports - WITHDRAW_FEE_LAMPORTS - EMPTY_ACCOUNT_RENT_LAMPORTS;
+    expect(() => checkWithdraw({ ...base, lamports: enoughLeft })).not.toThrow();
+  });
+});
+
+describe("withdrawInstructions", () => {
+  it("is one system transfer from the sender, who signs, to the destination", () => {
+    const [ix, ...rest] = withdrawInstructions(SENDER, DEST, SOL);
+    expect(rest).toHaveLength(0);
+    expect(ix.programAddress).toBe(SYSTEM);
+    expect(ix.accounts?.map((a) => [a.address, a.role])).toEqual([
+      [SENDER, AccountRole.WRITABLE_SIGNER],
+      [DEST, AccountRole.WRITABLE],
+    ]);
+    // Discriminator 2 (transfer), then the amount as a little-endian u64.
+    expect(Array.from(ix.data!.slice(0, 4))).toEqual([2, 0, 0, 0]);
+    expect(new DataView(ix.data!.buffer, ix.data!.byteOffset + 4, 8).getBigUint64(0, true)).toBe(SOL);
+  });
+});
