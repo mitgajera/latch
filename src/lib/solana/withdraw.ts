@@ -55,7 +55,7 @@ export function checkWithdraw({
   if (lamports <= 0n) throw new RangeError("Enter an amount to send.");
   if (destination === sender) throw new RangeError("That is this wallet's own address. Enter the address you want to send to.");
   if (destinationAccount) {
-    if (destinationAccount.executable) throw new RangeError("That address is a program, not a wallet. SOL sent there could not be got back.");
+    if (destinationAccount.executable) throw new RangeError("That address is a program, not a wallet. SOL sent there could not be recovered.");
     const owner = destinationAccount.owner;
     if (owner === TOKEN_PROGRAM_ADDRESS || owner === TOKEN_2022_PROGRAM || owner === ASSOCIATED_TOKEN_PROGRAM_ADDRESS) {
       throw new RangeError("That address is a token account, not a wallet. Send to the wallet's own address instead.");
