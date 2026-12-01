@@ -47,7 +47,11 @@ export function SignInSection({ address }: { address: string }) {
         {email ? (
           <Row icon={icons.mail} label="Email" detail={<span className="break-all">{email.address}</span>} />
         ) : (
-          <Row icon={icons.mail} label="Email" detail="Sign in with a code sent to your inbox">
+          <Row
+            icon={icons.mail}
+            label="Email"
+            detail="Add one so you can always sign in to see your latch, even on a device without your wallet app. Your wallet app still approves every transaction."
+          >
             <button type="button" onClick={linkEmail} className={smallButton}>
               Link email
             </button>
