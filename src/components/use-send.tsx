@@ -47,6 +47,11 @@ export function useSend(onDone: () => void) {
           setState({ status: "stopped", message: built.reason });
           return;
         }
+        // Without a wallet that can sign, nothing gets signed; say so rather than "may have gone through".
+        if (!wallet.canSign) {
+          setState({ status: "stopped", message: "Sign in to continue. Nothing was sent." });
+          return;
+        }
         setState({ status: "working", label: "Confirm in your wallet" });
         signing = true;
         const signature = built.submit
