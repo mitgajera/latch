@@ -433,7 +433,12 @@ export async function planSettlement(
   if (lamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("swap amount too large");
 
   const api = phoenixAccessToken
-    ? new PhoenixHttpClient({ apiUrl: ctx.apiUrl, extraHeaders: () => ({ Authorization: `Bearer ${phoenixAccessToken}` }) })
+    ? new PhoenixHttpClient({
+        apiUrl: ctx.apiUrl,
+        extraHeaders: () => ({ Authorization: `Bearer ${phoenixAccessToken}` }),
+        // A one-off client: fail fast on a rate limit rather than wait it out alone.
+        rateLimitRetry: false,
+      })
     : ctx.phoenix.api;
   let response: BuildSwapTransactionResponse;
   try {
