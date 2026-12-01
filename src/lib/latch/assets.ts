@@ -10,7 +10,8 @@ export interface AssetSummary {
   symbol: string;
   name: string;
   logoUrl: string | null;
-  priceMicroUsd: bigint;
+  // Null when Phoenix's stats did not load in time.
+  priceMicroUsd: bigint | null;
   change24hBps: number | null;
   // Today's funding rate as a yearly percent: what a latch earns at today's rate (negative: it costs).
   annualRatePercent: number | null;
@@ -95,12 +96,12 @@ export function buildAssetList(
   collaterals: readonly CollateralInfo[],
   stats: ReadonlyMap<string, StatsInfo>,
 ): AssetSummary[] {
-  return pickerSymbols(markets, collaterals).flatMap((symbol) => {
+  return pickerSymbols(markets, collaterals).map((symbol) => {
     const market = markets.find((m) => m.symbol === symbol)!;
-    const stat = stats.get(symbol);
-    if (!stat) return [];
+    // An asset whose price did not load still shows, so the picker never loses SOL to a slow answer.
+    const stat = stats.get(symbol) ?? { priceMicroUsd: null, change24hBps: null, annualRatePercent: null };
     const collateral = collaterals.find((c) => c.perpAssetIndex === market.assetId) ?? null;
     const status: AssetStatus = !collateral ? "unsupported" : LATCH_READY.has(symbol) ? "live" : "soon";
-    return [{ symbol, name: market.name, logoUrl: market.logoUrl, ...stat, status, collateralSymbol: collateral?.symbol ?? null }];
+    return { symbol, name: market.name, logoUrl: market.logoUrl, ...stat, status, collateralSymbol: collateral?.symbol ?? null };
   });
 }

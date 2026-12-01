@@ -78,8 +78,10 @@ describe("buildAssetList", () => {
     expect(list[1].name).toBe("Bitcoin");
   });
 
-  it("leaves out an asset whose price did not load", () => {
-    const list = buildAssetList(markets, collaterals, new Map([["SOL", stat(73)]]));
-    expect(list.map((a) => a.symbol)).toEqual(["SOL"]);
+  it("keeps an asset whose price did not load, without a price", () => {
+    const list = buildAssetList(markets, collaterals, new Map([["BTC", stat(60748)]]));
+    expect(list.map((a) => a.symbol)).toEqual(["SOL", "BTC", "ETH", "HYPE", "XRP"]);
+    expect(list[0]).toMatchObject({ symbol: "SOL", status: "live", priceMicroUsd: null, change24hBps: null });
+    expect(list[1].priceMicroUsd).toBe(60_748_000_000n);
   });
 });

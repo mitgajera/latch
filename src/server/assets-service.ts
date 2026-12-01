@@ -27,7 +27,7 @@ function bounded<T>(promise: Promise<T>): Promise<T> {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
-async function loadAssets(): Promise<AssetSummary[]> {
+async function loadAssets(): Promise<{ assets: AssetSummary[]; complete: boolean }> {
   const { ctx } = phoenixContext();
   const [marketsJson, collateralJson] = await Promise.all([
     fetch(MARKETS_URL, { headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }).then((response) => {
@@ -41,19 +41,23 @@ async function loadAssets(): Promise<AssetSummary[]> {
   const symbols = pickerSymbols(markets, collaterals);
   const results = await Promise.allSettled(symbols.map((symbol) => bounded(ctx.phoenix.api.markets().getLatestMarketStats(symbol) as Promise<unknown>)));
   const stats = new Map<string, StatsInfo>();
+  const failed: string[] = [];
   results.forEach((result, index) => {
     const stat = result.status === "fulfilled" ? readStats(result.value) : null;
     if (stat) stats.set(symbols[index], stat);
+    else failed.push(`${symbols[index]}: ${result.status === "rejected" ? String(result.reason) : "unreadable stats"}`);
   });
-  return buildAssetList(markets, collaterals, stats);
+  if (failed.length) console.warn(`Assets: ${failed.length} price(s) did not load`, failed);
+  return { assets: buildAssetList(markets, collaterals, stats), complete: failed.length === 0 };
 }
 
 export async function assetList(): Promise<AssetSummary[]> {
   if (cached && Date.now() - cached.at <= ASSETS_TTL_MS) return cached.assets;
   if (!loading) {
     loading = loadAssets()
-      .then((assets) => {
-        cached = { assets, at: Date.now() };
+      .then(({ assets, complete }) => {
+        // A partial list is served but not kept, so the next request tries the missing prices again.
+        cached = complete ? { assets, at: Date.now() } : null;
         return assets;
       })
       .finally(() => {
