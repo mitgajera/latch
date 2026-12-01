@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { pageMetadata, staticOrigin } from "@/lib/page-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Latch",
-  description: "Lock the dollar value of your SOL with one tap. Keep the SOL.",
+  metadataBase: staticOrigin(),
+  ...pageMetadata({ title: "Latch", description: "Lock the dollar value of your SOL with one tap. Keep the SOL.", path: "/" }),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
