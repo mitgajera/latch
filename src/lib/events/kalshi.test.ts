@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dollarsToBps, pickSolMarket, quoteOf, readCpi, readFedDecision, solEventTickers } from "./kalshi";
+﻿import { describe, expect, it } from "vitest";
+import { dollarsToBps, pickSolMarket, quoteOf, readCpi, readCpiResult, readFedDecision, readFedResult, solEventTickers } from "./kalshi";
 
 // Trimmed from live Kalshi answers on 20 Nov 2026.
 const NOW = Date.parse("2026-11-20T08:29:00Z");
@@ -202,5 +202,50 @@ describe("readCpi", () => {
 
   it("returns null for an empty event", () => {
     expect(readCpi({ markets: [] }, "November", NOW)).toBeNull();
+  });
+});
+
+describe("readFedResult", () => {
+  const market = (suffix: string, result: string) => ({ ticker: `KXFEDDECISION-26OCT-${suffix}`, event_ticker: "KXFEDDECISION-26OCT", status: "finalized", result });
+
+  it("names the decision from the one market that settled yes", () => {
+    const answer = readFedResult({ markets: [market("H25", "no"), market("H0", "yes"), market("C25", "no")] });
+    expect(answer).toEqual({ text: "The Fed held rates steady", source: "Kalshi", url: "https://kalshi.com/markets/kxfeddecision/kxfeddecision-26oct" });
+    expect(readFedResult({ markets: [market("C25", "yes"), market("H0", "no")] })!.text).toBe("The Fed cut rates by 0.25 points");
+  });
+
+  it("says nothing before settlement, with two winners, or for an unknown outcome", () => {
+    expect(readFedResult({ markets: [market("H0", ""), market("C25", "")] })).toBeNull();
+    expect(readFedResult({ markets: [market("H0", "yes"), market("C25", "yes")] })).toBeNull();
+    expect(readFedResult({ markets: [market("X9", "yes")] })).toBeNull();
+    expect(readFedResult(null)).toBeNull();
+  });
+});
+
+describe("readCpiResult", () => {
+  const market = (strike: number, result: string) => ({
+    ticker: `KXCPI-26OCT-T${strike}`,
+    event_ticker: "KXCPI-26OCT",
+    strike_type: "greater",
+    floor_strike: strike,
+    status: "finalized",
+    result,
+  });
+
+  it("pins the figure where neighbouring strikes switch from yes to no", () => {
+    const answer = readCpiResult({ markets: [market(0.1, "yes"), market(0.2, "yes"), market(0.3, "no"), market(0.4, "no")] }, "October");
+    expect(answer).toEqual({ text: "October inflation came in at 0.3%", source: "Kalshi", url: "https://kalshi.com/markets/kxcpi/kxcpi-26oct" });
+    expect(readCpiResult({ markets: [market(-0.2, "yes"), market(-0.1, "no")] }, "May")!.text).toBe("May inflation came in at -0.1%");
+  });
+
+  it("gives a range or a bound when the strikes do not pin it", () => {
+    expect(readCpiResult({ markets: [market(0.1, "yes"), market(0.4, "no")] }, "October")!.text).toBe("October inflation came in above 0.1%, at most 0.4%");
+    expect(readCpiResult({ markets: [market(0.1, "yes")] }, "October")!.text).toBe("October inflation came in above 0.1%");
+    expect(readCpiResult({ markets: [market(0.1, "no")] }, "October")!.text).toBe("October inflation came in at 0.1% or less");
+  });
+
+  it("says nothing before settlement or when results contradict", () => {
+    expect(readCpiResult({ markets: [market(0.2, ""), market(0.3, "")] }, "October")).toBeNull();
+    expect(readCpiResult({ markets: [market(0.3, "yes"), market(0.2, "no")] }, "October")).toBeNull();
   });
 });
