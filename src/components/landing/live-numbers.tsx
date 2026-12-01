@@ -37,15 +37,37 @@ function useMarket() {
   return { market, at, failed: failed && market === null };
 }
 
+const ODDS_REFRESH_MS = 60_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+// The open Kalshi SOL market, refreshed with the server's one-minute cache. An answer without an open
+// market clears the line, and a market that closes while the page is open is dropped at its close.
 function useSolOdds() {
   const [odds, setOdds] = useState<SolOddsJson | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
-    fetchOdds(controller.signal).then((o) => {
-      if (o.available && o.sol && Date.parse(o.sol.closesAt) > Date.now()) setOdds(o.sol);
-    });
-    return () => controller.abort();
+    let alive = true;
+    let controller = new AbortController();
+    const load = () => {
+      controller.abort();
+      controller = new AbortController();
+      fetchOdds(controller.signal).then((o) => {
+        if (!alive) return;
+        setOdds(o.available && o.sol && Date.parse(o.sol.closesAt) > Date.now() ? o.sol : null);
+      });
+    };
+    load();
+    const timer = setInterval(load, ODDS_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      controller.abort();
+    };
   }, []);
+  useEffect(() => {
+    if (!odds) return;
+    const timer = setTimeout(() => setOdds(null), Math.min(Math.max(Date.parse(odds.closesAt) - Date.now(), 0), MAX_TIMEOUT_MS));
+    return () => clearTimeout(timer);
+  }, [odds]);
   return odds;
 }
 
