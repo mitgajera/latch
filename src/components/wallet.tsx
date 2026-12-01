@@ -83,7 +83,8 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const address = authenticated ? linkedSolanaAddress(user) : null;
   const wallet = address ? (wallets.find((w) => w.address === address) ?? null) : null;
   const embedded = isEmbeddedAddress(user, address);
-  const authenticatorOn = Boolean(user?.mfaMethods.includes("totp"));
+  // Any enrolled method counts: Privy enforces whichever one is set, so Latch must not show it as off.
+  const authenticatorOn = (user?.mfaMethods.length ?? 0) > 0;
 
   const signAndSend = useCallback(
     async (base64Transaction: string) => {
