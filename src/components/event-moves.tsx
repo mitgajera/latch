@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChartState } from "./state-panel";
 import { api } from "@/lib/client/api";
+import type { BriefingJson, OutcomeJson, StatementJson } from "@/lib/client/briefing";
 import { changeDirection, formatChange } from "@/lib/client/change";
 import { recentEvents } from "@/lib/events/calendar";
 import { averageSwingBps, moveAround, MOVE_SPAN_MS, type EventMove } from "@/lib/events/moves";
@@ -58,7 +59,9 @@ function Spark({ move }: { move: EventMove }) {
   );
 }
 
-function MoveRow({ move }: { move: EventMove }) {
+const linkClass = "underline decoration-line underline-offset-2 hover:decoration-ink";
+
+function MoveRow({ move, outcome, statement }: { move: EventMove; outcome?: OutcomeJson; statement?: StatementJson }) {
   const direction = changeDirection(move.swingBps);
   const tone = direction === "up" ? "bg-mint text-mint-ink" : direction === "down" ? "bg-amber text-amber-ink" : "bg-card text-ink";
   const spoken = direction === "flat" ? "barely moved" : `moved ${direction} as much as ${formatChange(move.swingBps).slice(1)}`;
@@ -67,6 +70,24 @@ function MoveRow({ move }: { move: EventMove }) {
       <div className="min-w-0 flex-1">
         <div className="tabular text-[13px] text-muted">{dateFormat.format(move.event.at)}</div>
         <div className="truncate text-[15px] font-medium">{move.event.kind === "rates" ? "Rate decision" : "Inflation report"}</div>
+        {(outcome || statement) && (
+          <p className="mt-0.5 text-[13px] leading-snug text-muted">
+            {outcome && (
+              <>
+                {outcome.text}.{" "}
+                <a href={outcome.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                  Kalshi<span className="sr-only"> result (opens in a new tab)</span>
+                </a>
+              </>
+            )}
+            {outcome && statement && <span aria-hidden="true"> · </span>}
+            {statement && (
+              <a href={statement.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+                Fed statement<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
+          </p>
+        )}
       </div>
       <Spark move={move} />
       <span className={`tabular w-[68px] flex-none rounded-full py-1 text-center text-[13px] font-medium ${tone}`}>
@@ -78,7 +99,7 @@ function MoveRow({ move }: { move: EventMove }) {
 }
 
 // How far SOL moved within a day of each announcement in the last 90 days, from Phoenix prices.
-export function EventMoves({ now }: { now: number | null }) {
+export function EventMoves({ now, briefing }: { now: number | null; briefing: BriefingJson }) {
   const { points, failed, retry } = usePriceHistory();
   const moves =
     now === null || !points
@@ -116,7 +137,12 @@ export function EventMoves({ now }: { now: number | null }) {
           </p>
           <ul className="mt-4">
             {moves.map((move) => (
-              <MoveRow key={move.event.id} move={move} />
+              <MoveRow
+                key={move.event.id}
+                move={move}
+                outcome={briefing.outcomes.find((o) => o.eventId === move.event.id)}
+                statement={briefing.statements.find((s) => s.eventId === move.event.id)}
+              />
             ))}
           </ul>
           <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted">

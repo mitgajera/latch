@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventMoves } from "./event-moves";
+import { EventNews } from "./event-news";
+import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
 import { ChartState } from "./state-panel";
 import { usd } from "@/lib/client/format";
-import { chance, fetchOdds, type EventOddsJson, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
+import { chance, fetchOdds, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
 import { countdown, eventById, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 
 const ODDS_REFRESH_MS = 60_000;
+const BRIEFING_REFRESH_MS = 10 * 60_000;
 const CLOCK_TICK_MS = 15_000;
 const MINUTE = 60_000;
 const REMINDERS_KEY = "latch:unlatch-reminders";
@@ -98,6 +101,21 @@ function useOdds(): OddsJson | null {
     };
   }, []);
   return odds;
+}
+
+function useBriefing(): BriefingJson {
+  const [briefing, setBriefing] = useState<BriefingJson>(EMPTY_BRIEFING);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => fetchBriefing(controller.signal).then((next) => !controller.signal.aborted && setBriefing(next));
+    load();
+    const timer = setInterval(load, BRIEFING_REFRESH_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+  return briefing;
 }
 
 function localDay(ms: number): string {
@@ -251,13 +269,32 @@ function ReminderControl({ event, when, reminder }: { event: MarketEvent; when: 
   );
 }
 
-function OddsNote({ odds }: { odds: EventOddsJson }) {
+// Odds on one announcement from any prediction market, each line naming and linking its source.
+type SourcedOdds = { source: string; outcome: string; probabilityPercent: number; url: string };
+
+const sourceLinkClass = "font-medium underline decoration-line underline-offset-2 hover:decoration-ink";
+
+function SourceLink({ odds }: { odds: SourcedOdds }) {
+  return (
+    <a href={odds.url} target="_blank" rel="noopener noreferrer" className={sourceLinkClass}>
+      {odds.source}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function OddsNote({ odds }: { odds: SourcedOdds[] }) {
   return (
     <div className="rounded-[14px] bg-card px-3.5 py-2.5">
-      <p className="text-sm leading-snug text-ink">
-        Kalshi traders put <span className="tabular font-semibold">{chance(odds.probabilityPercent)}</span> on {odds.outcome}.
-      </p>
-      <SourceNote url={odds.url} />
+      <ul className="grid gap-1">
+        {odds.map((entry) => (
+          <li key={entry.source} className="text-sm leading-snug text-ink">
+            <SourceLink odds={entry} /> traders put <span className="tabular font-semibold">{chance(entry.probabilityPercent)}</span> on{" "}
+            {entry.outcome}.
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-xs text-muted">Market odds, not advice.</p>
     </div>
   );
 }
@@ -267,7 +304,7 @@ function whenText(event: MarketEvent): string {
 }
 
 // The next announcement, large: what it is, how long until it lands, the market's odds, a reminder.
-function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: EventOddsJson | undefined; reminder: Reminder }) {
+function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: SourcedOdds[]; reminder: Reminder }) {
   const when = whenText(event);
   return (
     <article aria-labelledby={`event-${event.id}`} className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
@@ -295,7 +332,7 @@ function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: numbe
           </span>
         ))}
       </p>
-      {odds && (
+      {odds.length > 0 && (
         <div className="mt-5">
           <OddsNote odds={odds} />
         </div>
@@ -308,7 +345,7 @@ function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: numbe
 }
 
 // The ones after that, one line each.
-function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: EventOddsJson | undefined; reminder: Reminder }) {
+function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: SourcedOdds[]; reminder: Reminder }) {
   const when = whenText(event);
   const { toggledRef, removeButtonRef, remindButtonRef } = useReminderFocus(reminder.reminded);
   const titleId = `event-${event.id}`;
@@ -326,14 +363,11 @@ function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: num
           <span aria-hidden="true"> · </span>
           {countdown(event.at, now)}
         </p>
-        {odds && (
-          <p className="mt-1 text-[13px] text-muted">
-            Kalshi: <span className="tabular font-medium text-ink">{chance(odds.probabilityPercent)}</span> on {odds.outcome}.{" "}
-            <a href={odds.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">
-              Source<span className="sr-only"> on Kalshi (opens in a new tab)</span>
-            </a>
+        {odds.map((entry) => (
+          <p key={entry.source} className="mt-1 text-[13px] text-muted">
+            <SourceLink odds={entry} />: <span className="tabular font-medium text-ink">{chance(entry.probabilityPercent)}</span> on {entry.outcome}.
           </p>
-        )}
+        ))}
       </div>
       {reminder.canRemind &&
         (reminder.reminded ? (
@@ -442,8 +476,12 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
     const event = eventById(id);
     return event && event.at <= now ? [event] : [];
   });
+  const briefing = useBriefing();
   const available = odds?.available ? odds : null;
-  const oddsFor = (event: MarketEvent) => available?.events.find((o) => o.eventId === event.id);
+  const oddsFor = (event: MarketEvent): SourcedOdds[] => [
+    ...(available?.events.filter((o) => o.eventId === event.id) ?? []),
+    ...briefing.polymarket.filter((o) => o.eventId === event.id),
+  ];
   const reminderFor = (event: MarketEvent): Reminder => ({
     reminded: reminders.ids.includes(event.id),
     canRemind: reminders.ready,
@@ -462,7 +500,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         <p className="mt-3 max-w-[520px] text-base leading-relaxed text-muted">
           {latched
             ? "Your latch is on. Here is what is ahead, so you can plan when to unlatch."
-            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land, and how SOL moved after the last ones."}
+            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land, what markets expect, how SOL moved after the last ones, and the latest news."}
         </p>
       </div>
       <div className="lg:col-start-2 lg:self-end">
@@ -504,8 +542,10 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
       </div>
 
       <div className="lg:col-start-2 lg:row-span-1 lg:self-start">
-        <EventMoves now={now} />
+        <EventMoves now={now} briefing={briefing} />
       </div>
+
+      <EventNews headlines={briefing.headlines} now={now} />
 
       <ShieldBand />
     </section>
