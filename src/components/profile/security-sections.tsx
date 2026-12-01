@@ -72,8 +72,17 @@ export function SecuritySection() {
               </button>
             )
           ) : (
-            <button type="button" disabled={state === "working"} onClick={() => act(wallet.setUpAuthenticator)} className={smallButton}>
-              {state === "working" ? "Opening…" : "Set up"}
+            // Privy's window may not settle its promise when closed, so the button never waits on it: On and
+            // Off come from the account itself.
+            <button
+              type="button"
+              onClick={() => {
+                setState("idle");
+                wallet.setUpAuthenticator().catch(() => setState("error"));
+              }}
+              className={smallButton}
+            >
+              Set up
             </button>
           )}
         </Row>
