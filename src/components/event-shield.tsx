@@ -212,7 +212,7 @@ function ReminderControl({ event, when, reminder }: { event: MarketEvent; when: 
   const label = (
     <span className="sr-only">
       {" "}
-      for the {event.title}, {when}
+      {reminder.reminded ? "for the" : "the"} {event.title}, {when}
     </span>
   );
   return reminder.reminded ? (
