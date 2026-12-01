@@ -8,6 +8,7 @@ import { EventShield } from "./event-shield";
 import { Replay } from "./replay";
 import { Simulator } from "./simulator";
 import { ChartState } from "./state-panel";
+import { AssetPicker, AssetPreview, useAssets } from "./asset-picker";
 import { TopBar } from "./top-bar";
 import { Welcome } from "./welcome";import { useSend } from "./use-send";
 import { WalletProvider, useWallet } from "./wallet";
@@ -178,6 +179,10 @@ function Screen() {
 
   const price = market?.markPriceMicroUsd ?? null;
   const latched = account?.status === "latched" ? account : null;
+  const assets = useAssets();
+  const [picked, setPicked] = useState("SOL");
+  // Another asset is only previewed: SOL is the one Latch can latch today.
+  const previewing = assets.find((asset) => asset.symbol === picked && asset.status !== "live") ?? null;
 
   return (
     <>
@@ -226,14 +231,19 @@ function Screen() {
             <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-8 lg:mt-10" />
           </div>
           <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <LatchCard
-              walletLamports={account ? BigInt(account.walletLamports) : null}
-              priceMicroUsd={price}
-              slippageBps={market?.slippageBps ?? null}
-              onPreview={onPreview}
-              onLatched={afterSend}
-              onHoldChange={setHolding}
-            />
+            {!holding && <AssetPicker assets={assets} selected={previewing?.symbol ?? "SOL"} onSelect={setPicked} />}
+            {previewing && <AssetPreview asset={previewing} onBack={() => setPicked("SOL")} />}
+            {/* Kept mounted while another asset is previewed, so a typed amount is not lost. */}
+            <div hidden={Boolean(previewing)}>
+              <LatchCard
+                walletLamports={account ? BigInt(account.walletLamports) : null}
+                priceMicroUsd={price}
+                slippageBps={market?.slippageBps ?? null}
+                onPreview={onPreview}
+                onLatched={afterSend}
+                onHoldChange={setHolding}
+              />
+            </div>
           </div>
           <div className="lg:col-start-1 lg:row-start-2">
             {prices.length > 1 && price && locked ? (
