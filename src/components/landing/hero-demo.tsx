@@ -4,14 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { FlatlineChart } from "@/components/flatline-chart";
 import { api } from "@/lib/client/api";
 import { useWide } from "@/lib/client/use-wide";
+import { HIGH_LOOKBACK_DAYS, pickHeroExample, type Point } from "./hero-example";
 
 // An example holding, clearly labelled as one. The prices under it are real.
 const EXAMPLE_SOL = 10;
-// The example latches near the start of the week, so almost all of the week's moves happen after it.
-const LATCH_AT = 0.05;
 const REFRESH_MS = 60_000;
-
-type Point = [number, number];
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -33,7 +30,7 @@ function pillsOverlap(market: number[], held: number): boolean {
   return span > 0 ? (Math.abs(held - market[market.length - 1]) / span) * 0.8 < 0.14 : true;
 }
 
-function useWeek() {
+function usePrices() {
   const [points, setPoints] = useState<Point[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +38,7 @@ function useWeek() {
     let alive = true;
     const load = () =>
       api
-        .history("7d")
+        .history("90d")
         .then((h) => {
           if (!alive) return;
           const next = h.points.map(([t, p]): Point => [t, Number(p) / 1e6]).filter(([, p]) => p > 0);
@@ -62,7 +59,8 @@ function useWeek() {
     };
   }, [attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { points, failed: failed && points === null, retry };
+  // Prices that load but cannot make an example count as failed too, so the retry state shows.
+  return { points, failed: (failed && points === null) || (points !== null && pickHeroExample(points) === null), retry };
 }
 
 // The page's one authored motion: on first load the lines draw in from the left, once.
@@ -90,11 +88,13 @@ function useDrawIn(ready: boolean) {
 
 export function HeroDemo() {
   const wide = useWide();
-  const { points, failed, retry } = useWeek();
+  const { points: prices, failed, retry } = usePrices();
+  const example = prices ? pickHeroExample(prices) : null;
+  const points = example?.points ?? null;
   const cover = useDrawIn(points !== null);
 
   const market = points?.map(([, p]) => p * EXAMPLE_SOL) ?? [];
-  const latchIndex = Math.round((market.length - 1) * LATCH_AT);
+  const latchIndex = example?.latchIndex ?? 0;
   const held = market[latchIndex] ?? 0;
   const now = market[market.length - 1] ?? 0;
   const latchedOn = points ? dayFormat.format(points[latchIndex][0]) : null;
@@ -113,10 +113,12 @@ export function HeroDemo() {
           </p>
           <p className="tabular mt-1 text-[15px] text-muted">
             {points
-              ? `Not latched, it swung between ${money.format(low)} and ${money.format(high)}. Latched, it held at ${money.format(held)}.`
+              ? example?.kind === "high"
+                ? `Not latched, it is worth ${money.format(now)} today. Latched, it held at ${money.format(held)}.`
+                : `Not latched, it swung between ${money.format(low)} and ${money.format(high)}. Latched, it held at ${money.format(held)}.`
               : failed
                 ? "Prices did not load."
-                : "Loading this week's prices from Phoenix."}
+                : "Loading SOL prices from Phoenix."}
           </p>
         </div>
         <ul className="flex items-center gap-4 text-[13px] font-medium text-ink-2" aria-label="Chart key">
@@ -175,8 +177,10 @@ export function HeroDemo() {
       </div>
 
       <figcaption className="max-w-[640px] text-[13px] leading-relaxed text-muted">
-        Real hourly SOL prices from Phoenix over the last 7 days. The 10 SOL is an example amount, and the chart leaves
-        out earnings and fees.
+        {example?.kind === "high"
+          ? `Real SOL prices from Phoenix, every 4 hours. To show a fall, the example latches at the highest price of the last ${HIGH_LOOKBACK_DAYS} days; a latch on any day holds that day's value the same way. `
+          : "Real SOL prices from Phoenix, every 4 hours over the last 7 days. "}
+        The 10 SOL is an example amount, and the chart leaves out earnings and fees.
       </figcaption>
     </figure>
   );
