@@ -45,7 +45,13 @@ export function PriceChip({ priceMicroUsd, change24hBps = null }: { priceMicroUs
         />
       </span>
       <span className="sr-only">SOL price, live from Phoenix: </span>
-      <Figure value={Number(priceMicroUsd)} format={microUsd} animate="roll" className="font-medium text-ink" />
+      {/* Named in words too: a touch screen never shows the title, and the mark alone is not a label. */}
+      <span className="flex items-baseline gap-1">
+        <span aria-hidden="true" className="text-muted">
+          SOL
+        </span>
+        <Figure value={Number(priceMicroUsd)} format={microUsd} animate="roll" className="font-medium text-ink" />
+      </span>
       {change24hBps !== null && (
         <span
           className={`hidden h-5 items-center rounded-full px-1.5 text-[12px] font-medium tabular-nums sm:inline-flex ${
