@@ -56,7 +56,7 @@ export function LatchedView({
     const authority = wallet.address;
     if (!authority) return;
     setSentPlan(summary.unlatch.plan);
-    void send.run(() => buildUnlatch(authority, wallet.signMessage, "There is nothing to unlatch."));
+    void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing to unlatch.", setLabel));
   };
   const wide = useWide();
   const shortSol = Number(summary.shortLamports) / 1e9;

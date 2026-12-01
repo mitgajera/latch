@@ -66,7 +66,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   const bringBack = () => {
     const authority = wallet.address;
     if (!authority) return;
-    void send.run(() => buildUnlatch(authority, wallet.signMessage, "There is nothing left to bring back."));
+    void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing left to bring back.", setLabel));
   };
 
   return (

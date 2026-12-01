@@ -12,6 +12,7 @@ export async function buildUnlatch(
   authority: string,
   signMessage: (text: string) => Promise<string>,
   nothingLeft: string,
+  onStatus?: (label: string) => void,
 ): Promise<UnlatchBuild> {
   let built: UnlatchTransaction = await api.unlatchTransaction(authority);
   if (built.step === "login-needed") {
@@ -19,6 +20,7 @@ export async function buildUnlatch(
     if (!challenge) return { reason: "Phoenix could not start its sign-in right now. Your SOL is safe. Try again in a minute." };
     if (!isPhoenixSignInMessage(challenge, authority)) return { reason: SIGN_IN_REFUSED };
     let signature: string;
+    onStatus?.("Sign in to Phoenix in your wallet");
     try {
       signature = await signMessage(challenge.message);
     } catch {

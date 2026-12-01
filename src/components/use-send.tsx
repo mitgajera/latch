@@ -14,7 +14,8 @@ export type SendState =
 // A build step returns the base64 transaction to sign, or a sentence explaining why there is nothing to sign.
 // With `submit`, the wallet only signs and `submit` hands the signed transaction to the server, which gets
 // it co-signed and broadcast; it returns the signature.
-export type Build = () => Promise<
+// `setLabel` lets a build step say what it is waiting on, for example a sign-in in the wallet.
+export type Build = (setLabel: (label: string) => void) => Promise<
   { transaction: string; submit?: (signedTransaction: string) => Promise<string> } | { reason: string }
 >;
 
@@ -42,7 +43,7 @@ export function useSend(onDone: () => void) {
       setState({ status: "working", label: "Preparing" });
       let signing = false;
       try {
-        const built = await build();
+        const built = await build((label) => setState({ status: "working", label }));
         if ("reason" in built) {
           setState({ status: "stopped", message: built.reason });
           return;
