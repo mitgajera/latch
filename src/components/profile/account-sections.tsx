@@ -38,6 +38,8 @@ export function SignInSection({ address }: { address: string }) {
   const email = user?.linkedAccounts.find((account) => account.type === "email");
   const wallets = solanaWallets(user);
   const hasExternal = wallets.some((wallet) => !isEmbedded(wallet));
+  // Signed in with email, Latch holds the wallet; linking a wallet app as well would only blur which one is in use.
+  const usingLatchWallet = wallets.some((wallet) => wallet.address === address && isEmbedded(wallet));
 
   return (
     <Section title="Sign-in methods" description="Any of these signs you in to the same Latch wallet.">
@@ -45,7 +47,11 @@ export function SignInSection({ address }: { address: string }) {
         {email ? (
           <Row icon={icons.mail} label="Email" detail={<span className="break-all">{email.address}</span>} />
         ) : (
-          <Row icon={icons.mail} label="Email" detail="Sign in with a code sent to your inbox">
+          <Row
+            icon={icons.mail}
+            label="Email"
+            detail="Add one so you can always sign in to see your latch, even on a device without your wallet app. Your wallet app still approves every transaction."
+          >
             <button type="button" onClick={linkEmail} className={smallButton}>
               Link email
             </button>
@@ -61,7 +67,7 @@ export function SignInSection({ address }: { address: string }) {
             {wallet.address === address && <Pill tone="plain">In use</Pill>}
           </Row>
         ))}
-        {!hasExternal && (
+        {!hasExternal && !usingLatchWallet && (
           <Row icon={icons.wallet} label="Wallet app" detail="Phantom, Solflare or Backpack">
             <button type="button" onClick={() => linkWallet({ walletChainType: "solana-only" })} className={smallButton}>
               Link a wallet
