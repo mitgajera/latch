@@ -1,4 +1,5 @@
 import type { HistoryRange } from "@/lib/latch/history";
+import type { PhoenixSignInChallenge } from "@/lib/phoenix/sign-in";
 
 type Amount = string;
 
@@ -112,9 +113,6 @@ export function quoteStillHolds(shown: LatchPreview["quote"], fresh: LatchPrevie
 
 export type OnboardTransaction = { step: "ready" } | ({ step: "sign" } & UnsignedTransaction);
 
-// A leftover fee is now settled by a "sign" transaction too. "settle" is no longer sent by the server and
-// stays only until every caller stops checking for it. "login-needed": Phoenix wants a signed-in session
-// before it builds the settlement swap, which Latch does not support yet.
 export interface WithdrawTransaction {
   transaction: string;
   lamports: Amount;
@@ -123,11 +121,20 @@ export interface WithdrawTransaction {
   newAddress: boolean;
 }
 
+// A leftover fee is now settled by a "sign" transaction too. "settle" is no longer sent by the server and
+// stays only until every caller stops checking for it. "login-needed": Phoenix wants the wallet signed in
+// before it builds the settlement swap; `challenge` is Phoenix's login message to sign, or null when
+// Phoenix could not give one.
 export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
-  | { step: "login-needed" }
+  | { step: "login-needed"; challenge: PhoenixSignInChallenge | null }
   | ({ step: "sign" } & UnsignedTransaction);
+
+export interface PhoenixSignIn {
+  nonceId: string;
+  signature: string;
+}
 
 export const api = {
   market: () => call<MarketSummary>("/api/market"),
@@ -142,7 +149,8 @@ export const api = {
     ),
   latchTransaction: (authority: string, lamports: bigint) =>
     call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
-  unlatchTransaction: (authority: string) => call<UnlatchTransaction>("/api/unlatch/transaction", { authority }),
+  unlatchTransaction: (authority: string, phoenixSignIn?: PhoenixSignIn) =>
+    call<UnlatchTransaction>("/api/unlatch/transaction", phoenixSignIn ? { authority, phoenixSignIn } : { authority }),
   withdrawTransaction: (authority: string, destination: string, lamports: bigint) =>
     call<WithdrawTransaction>("/api/withdraw/transaction", { authority, destination, lamports: lamports.toString() }),
   onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),
