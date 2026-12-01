@@ -6,6 +6,7 @@ import { changeDirection, formatChange } from "@/lib/client/change";
 const microUsd = usdFormat();
 const TITLE = "Live SOL price from Phoenix, updates every 15 seconds";
 const STALE_TITLE = "Last known SOL price. Phoenix is not responding, so it may be out of date";
+const PLAIN_TITLE = "SOL price from Phoenix";
 
 // A small SOL mark: three slanted bars in a dark disc, drawn here rather than borrowed.
 function SolMark() {
@@ -20,11 +21,13 @@ function SolMark() {
 // The live SOL price in the top bar. The price rolls only the digits that change, a quiet dot on
 // the mark says it is live, and the day's move sits beside it in the meaning colours (mint up,
 // amber down) where there is room. Until the first price arrives it holds its shape as a skeleton.
-// `stale` (Phoenix not answering) stills the dot and says the price is the last known one.
+// `stale` says how fresh the price is. false: the page saw its latest poll succeed, so the chip
+// says live. true: Phoenix is not answering, so the dot stills and the price is the last known one.
+// Left out: freshness is unknown, so the chip shows the price without claiming it is live.
 export function PriceChip({
   priceMicroUsd,
   change24hBps = null,
-  stale = false,
+  stale,
 }: {
   priceMicroUsd: string | null;
   change24hBps?: number | null;
@@ -42,19 +45,24 @@ export function PriceChip({
     );
   }
 
+  const live = stale === false;
   const direction = change24hBps === null ? "flat" : changeDirection(change24hBps);
   const up = direction === "up";
   const down = direction === "down";
   return (
-    <span title={stale ? STALE_TITLE : TITLE} className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2 text-[13px]">
+    <span title={live ? TITLE : stale ? STALE_TITLE : PLAIN_TITLE} className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2 text-[13px]">
       <span className="relative flex-none">
         <SolMark />
-        <span
-          aria-hidden="true"
-          className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card ${stale ? "bg-decor" : "bg-live motion-safe:animate-live"}`}
-        />
+        {stale !== undefined && (
+          <span
+            aria-hidden="true"
+            className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card ${live ? "bg-live motion-safe:animate-live" : "bg-decor"}`}
+          />
+        )}
       </span>
-      <span className="sr-only">{stale ? "SOL price, last known, Phoenix is not responding: " : "SOL price, live from Phoenix: "}</span>
+      <span className="sr-only">
+        {live ? "SOL price, live from Phoenix: " : stale ? "SOL price, last known, Phoenix is not responding: " : "SOL price from Phoenix: "}
+      </span>
       {/* Named in words too: a touch screen never shows the title, and the mark alone is not a label. */}
       <span className="flex items-baseline gap-1">
         <span aria-hidden="true" className="text-muted">

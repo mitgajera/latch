@@ -22,10 +22,11 @@ function NavLink({ href, current, children }: { href: string; current: boolean; 
 export function TopBar({
   priceMicroUsd,
   change24hBps = null,
-  stale = false,
+  stale,
 }: {
   priceMicroUsd: string | null;
   change24hBps?: number | null;
+  // Left out, the price chip shows the price without claiming it is live.
   stale?: boolean;
 }) {
   const wallet = useWallet();

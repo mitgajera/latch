@@ -37,15 +37,21 @@ function usePreviewAddress(): string | null {
   );
 }
 
+// The latest SOL price and whether the last poll failed, so the top bar never calls an old price live.
 function usePrice() {
   const [price, setPrice] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () =>
       api
         .market()
-        .then((m) => alive && setPrice(m.markPriceMicroUsd))
-        .catch(() => {});
+        .then((m) => {
+          if (!alive) return;
+          setPrice(m.markPriceMicroUsd);
+          setStale(false);
+        })
+        .catch(() => alive && setStale(true));
     load();
     const timer = setInterval(load, MARKET_REFRESH_MS);
     return () => {
@@ -53,7 +59,7 @@ function usePrice() {
       clearInterval(timer);
     };
   }, []);
-  return price;
+  return { price, stale };
 }
 
 function Glyph({ children }: { children: ReactNode }) {
@@ -329,13 +335,13 @@ function ActivityList({ address }: { address: string }) {
 
 function Screen() {
   const wallet = useWallet();
-  const price = usePrice();
+  const { price, stale } = usePrice();
   const preview = usePreviewAddress();
   const address = wallet.address ?? preview;
 
   return (
     <>
-      <TopBar priceMicroUsd={price} />
+      <TopBar priceMicroUsd={price} stale={stale} />
       <main className="mx-auto w-full max-w-[760px] flex-1 px-5 pt-8 pb-10 lg:pt-[52px]">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h1 className="font-display text-[40px] leading-none font-medium tracking-[-0.04em] lg:text-[56px]">Activity</h1>
