@@ -37,7 +37,7 @@ const QUESTIONS: { q: string; a: string[] }[] = [
   {
     q: "Where is my SOL?",
     a: [
-      "In a Phoenix account owned by your wallet, on Solana. Latch cannot move it and only your wallet can withdraw. After you unlatch it returns to your wallet, apart from a small reserve that follows once settlement clears.",
+      "In a Phoenix account owned by your wallet, on Solana. Latch cannot move it and only your wallet can withdraw. After you unlatch it returns to your wallet, apart from a small reserve. Once settlement clears, you bring that back yourself with one more approval in the app.",
     ],
   },
   {

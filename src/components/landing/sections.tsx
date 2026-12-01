@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: "Unlatch",
-    body: "Unlatch whenever you like, with one approval. Most of your SOL comes back right away and a small reserve follows once settlement clears. Same dollars, so fewer SOL if the price went up.",
+    body: "Unlatch whenever you like, with one approval. Most of your SOL comes back right away. A small reserve stays behind until settlement clears, then you bring it back with one more approval. Same dollars, so fewer SOL if the price went up.",
     tag: "Any time",
     tone: "bg-amber text-amber-ink",
   },
@@ -87,7 +87,7 @@ const SAFETY = [
   {
     Icon: DoorIcon,
     title: "Unlatch any time",
-    body: "No lockup and no waiting period. One approval closes your latch and sends most of the SOL back to your wallet. A small reserve follows once settlement clears.",
+    body: "No lockup and no waiting period. One approval closes your latch and sends most of the SOL back to your wallet. A small reserve waits until settlement clears, then one more approval brings it back.",
   },
 ];
 
