@@ -6,7 +6,7 @@ import { SendNote, useSend } from "@/components/use-send";
 import { useWallet } from "@/components/wallet";
 import { api, ApiError } from "@/lib/client/api";
 import { lamportsToSolInput, sol, solToLamports } from "@/lib/client/format";
-import { maxWithdrawLamports, WITHDRAW_FEE_LAMPORTS } from "@/lib/solana/withdraw";
+import { maxWithdrawLamports, verifyWithdrawTransaction, WITHDRAW_FEE_LAMPORTS } from "@/lib/solana/withdraw";
 import { Group, Pill, Row, Section } from "./ui";
 import type { Account, Loadable } from "./use-profile-data";
 
@@ -127,11 +127,16 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
     }
   };
 
-  // Built again at send time so the transaction is fresh, and signed only if it still matches the review.
+  // Built again at send time so the transaction is fresh. The browser decodes it and only signs if it is
+  // exactly the reviewed transfer, whatever the server sent back.
   const confirm = (approved: Review) =>
     send.run(async () => {
       const built = await api.withdrawTransaction(sender, approved.destination, approved.lamports);
-      if (BigInt(built.lamports) !== approved.lamports) return { reason: "The amount changed. Check it and try again." };
+      try {
+        verifyWithdrawTransaction(built.transaction, sender, approved.destination, approved.lamports);
+      } catch (error) {
+        return { reason: error instanceof Error ? error.message : "The transaction did not match. Nothing was sent." };
+      }
       return { transaction: built.transaction };
     });
 
