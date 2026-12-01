@@ -59,12 +59,17 @@ let cachedMarket: { live: LiveMarket; at: number } | null = null;
 const cachedHistory = new Map<HistoryRange, { points: [number, bigint][]; at: number }>();
 const loadingHistory = new Map<HistoryRange, Promise<[number, bigint][]>>();
 
-async function session(): Promise<Session> {
+// The one Phoenix connection, made on first use. Read-only callers (the asset picker) share it.
+export function phoenixContext(): { config: ServerConfig; ctx: LatchPhoenixContext } {
   if (!shared) {
     const config = serverConfig();
     shared = { config, ctx: createLatchPhoenixContext(config.rpcUrl) };
   }
-  const { config, ctx } = shared;
+  return shared;
+}
+
+async function session(): Promise<Session> {
+  const { config, ctx } = phoenixContext();
   if (!cachedMarket || Date.now() - cachedMarket.at > MARKET_TTL_MS) {
     const live = await loadLiveMarket(ctx, { builderFeeBps: config.builderFeeBps, slippageBps: config.slippageBps });
     cachedMarket = { live, at: Date.now() };
