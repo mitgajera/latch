@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Figure, usdFormat } from "./figure";
 import { changeDirection, formatChange } from "@/lib/client/change";
 
@@ -8,12 +9,25 @@ const TITLE = "Live SOL price from Phoenix, updates every 15 seconds";
 const STALE_TITLE = "Last known SOL price. Phoenix is not responding, so it may be out of date";
 const PLAIN_TITLE = "SOL price from Phoenix";
 
-// A small SOL mark: three slanted bars in a dark disc, drawn here rather than borrowed.
+// The Solana logomark in its brand gradient, on a black disc as the coin icon.
 function SolMark() {
+  const gradient = `sol-${useId()}`;
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5 flex-none">
-      <circle cx="10" cy="10" r="10" fill="var(--color-ink)" />
-      <path d="M7.2 6.4h6.6l-1 1.4H6.2zM6.2 9.3h6.6l1 1.4H7.2zM7.2 12.2h6.6l-1 1.4H6.2z" fill="var(--color-paper)" />
+      <circle cx="10" cy="10" r="10" fill="#000" />
+      <svg x="4.6" y="5.7" width="10.8" height="8.6" viewBox="0 0 397.7 311.7">
+        <defs>
+          <linearGradient id={gradient} x1="360.88" y1="351.46" x2="141.21" y2="-69.29" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#00FFA3" />
+            <stop offset="1" stopColor="#DC1FFF" />
+          </linearGradient>
+        </defs>
+        <g fill={`url(#${gradient})`}>
+          <path d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1z" />
+          <path d="M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1z" />
+          <path d="M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1z" />
+        </g>
+      </svg>
     </svg>
   );
 }
