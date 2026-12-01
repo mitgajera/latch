@@ -43,9 +43,14 @@ function browserStorage(): Storage | null {
 // Kept in memory too, so the choice holds for this visit even when storage refuses it.
 let sessionUnit: AmountUnit | null = null;
 
+// Another tab changed the unit, or cleared all site data (a clear event has a null key).
+export function affectsUnit(key: string | null): boolean {
+  return key === null || key === UNIT_KEY;
+}
+
 function subscribe(onChange: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key !== UNIT_KEY) return;
+    if (!affectsUnit(event.key)) return;
     sessionUnit = null;
     onChange();
   };

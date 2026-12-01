@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readUnit, UNIT_KEY, writeUnit } from "./preferences";
+import { affectsUnit, readUnit, UNIT_KEY, writeUnit } from "./preferences";
 
 function memory(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
@@ -45,5 +45,16 @@ describe("writeUnit", () => {
   it("reports a failed save instead of throwing", () => {
     expect(writeUnit(throwing, "usd")).toBe(false);
     expect(writeUnit(null, "usd")).toBe(false);
+  });
+});
+
+describe("affectsUnit", () => {
+  it("reacts to the unit key and to storage being cleared", () => {
+    expect(affectsUnit(UNIT_KEY)).toBe(true);
+    expect(affectsUnit(null)).toBe(true);
+  });
+
+  it("ignores other keys", () => {
+    expect(affectsUnit("latch:reminders")).toBe(false);
   });
 });
