@@ -37,6 +37,8 @@ describe("moveAround", () => {
     expect(moveAround(event, [])).toBeNull();
     expect(moveAround(event, series().filter(([time]) => time > at))).toBeNull();
     expect(moveAround(event, series().filter(([time]) => time <= at + 4 * HOUR))).toBeNull();
+    // Enough closes after, but history stops halfway through the day.
+    expect(moveAround(event, series().filter(([time]) => time <= at + 12 * HOUR))).toBeNull();
     // The nearest close before is too far back to stand for the price at the announcement.
     expect(moveAround(event, series().filter(([time]) => time <= at - 12 * HOUR || time > at))).toBeNull();
   });

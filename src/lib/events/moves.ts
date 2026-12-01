@@ -26,6 +26,9 @@ export function moveAround(event: MarketEvent, points: readonly [number, bigint]
   }
   if (!start || start[1] <= 0n || event.at - start[0] > MAX_START_GAP_MS) return null;
 
+  // The whole day after must be covered, or a bigger move late in it would go unseen.
+  const last = points.at(-1);
+  if (!last || last[0] < event.at + MOVE_SPAN_MS) return null;
   const after = points.filter(([time]) => time > event.at && time <= event.at + MOVE_SPAN_MS);
   if (after.length < MIN_POINTS_AFTER) return null;
 
