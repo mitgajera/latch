@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { EventMoves } from "./event-moves";
+import { EventNews } from "./event-news";
+import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
+import { ChartState } from "./state-panel";
 import { usd } from "@/lib/client/format";
-import { chance, fetchOdds, type EventOddsJson, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
+import { chance, fetchOdds, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
 import { countdown, eventById, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 
 const ODDS_REFRESH_MS = 60_000;
+const BRIEFING_REFRESH_MS = 10 * 60_000;
 const CLOCK_TICK_MS = 15_000;
 const MINUTE = 60_000;
 const REMINDERS_KEY = "latch:unlatch-reminders";
@@ -98,6 +103,21 @@ function useOdds(): OddsJson | null {
   return odds;
 }
 
+function useBriefing(): BriefingJson {
+  const [briefing, setBriefing] = useState<BriefingJson>(EMPTY_BRIEFING);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => fetchBriefing(controller.signal).then((next) => !controller.signal.aborted && setBriefing(next));
+    load();
+    const timer = setInterval(load, BRIEFING_REFRESH_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+  return briefing;
+}
+
 function localDay(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -159,100 +179,225 @@ function CheckIcon({ className = "size-4" }: { className?: string }) {
   );
 }
 
-function EventRow({
-  event,
-  now,
-  odds,
-  reminded,
-  canRemind,
-  onRemind,
-  onForget,
-}: {
-  event: MarketEvent;
-  now: number;
-  odds: EventOddsJson | undefined;
+type Reminder = {
   reminded: boolean;
   canRemind: boolean;
   onRemind: () => void;
   onForget: () => void;
-}) {
-  const titleId = `event-${event.id}`;
-  const when = `${dayFormat.format(event.at)}, ${timeFormat.format(event.at)}`;
-  // Setting or removing a reminder swaps one button for another. Focus follows to the new one so a
-  // keyboard user is not dropped back at the top of the page.
-  const toggled = useRef(false);
-  const removeButton = useRef<HTMLButtonElement>(null);
-  const remindButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!toggled.current) return;
-    toggled.current = false;
-    (reminded ? removeButton : remindButton).current?.focus();
-  }, [reminded]);
+};
+
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// The time left as two big parts: "8 days 7 hours", "5 hours 12 minutes" or "9 minutes".
+function countdownParts(at: number, now: number): { value: number; unit: string }[] {
+  const left = Math.max(0, at - now);
+  const part = (value: number, unit: string) => ({ value, unit: value === 1 ? unit : `${unit}s` });
+  if (left >= DAY) return [part(Math.floor(left / DAY), "day"), part(Math.floor((left % DAY) / HOUR), "hour")];
+  if (left >= HOUR) return [part(Math.floor(left / HOUR), "hour"), part(Math.floor((left % HOUR) / MINUTE), "minute")];
+  return [part(Math.max(1, Math.floor(left / MINUTE)), "minute")];
+}
+
+function KindIcon({ event, className = "size-4" }: { event: MarketEvent; className?: string }) {
   return (
-    <li aria-labelledby={titleId} className="border-t border-line py-5 first:border-t-0 first:pt-1 last:pb-1">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="tabular text-[13px] text-muted">
-            <time dateTime={new Date(event.at).toISOString()}>{when}</time>
-          </div>
-          <h3 id={titleId} className="mt-1 font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
-            {event.title}
-          </h3>
-        </div>
-        <span className="tabular mt-0.5 flex-none rounded-full bg-card px-2.5 py-1 text-xs font-medium whitespace-nowrap text-ink">
-          {countdown(event.at, now)}
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none ${className}`}>
+      {event.kind === "rates" ? (
+        <path d="M4 10h16M5 10V19M9.5 10V19M14.5 10V19M19 10V19M3.5 19.5h17M12 3.5l8 4.5H4l8-4.5z" />
+      ) : (
+        <path d="M4 18l5-5 3.5 3.5L20 9M15 9h5v5" />
+      )}
+    </svg>
+  );
+}
+
+// Setting or removing a reminder swaps one control for another. Focus follows to the new one so a
+// keyboard user is not dropped back at the top of the page.
+function useReminderFocus(reminded: boolean) {
+  const toggledRef = useRef(false);
+  const removeButtonRef = useRef<HTMLButtonElement>(null);
+  const remindButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!toggledRef.current) return;
+    toggledRef.current = false;
+    (reminded ? removeButtonRef : remindButtonRef).current?.focus();
+  }, [reminded]);
+  return { toggledRef, removeButtonRef, remindButtonRef };
+}
+
+function ReminderControl({ event, when, reminder }: { event: MarketEvent; when: string; reminder: Reminder }) {
+  const { toggledRef, removeButtonRef, remindButtonRef } = useReminderFocus(reminder.reminded);
+  if (!reminder.canRemind) return null;
+  const label = (
+    <span className="sr-only">
+      {" "}
+      {reminder.reminded ? "for the" : "the"} {event.title}, {when}
+    </span>
+  );
+  return reminder.reminded ? (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[14px] bg-mint px-3.5 py-2.5 text-sm text-mint-ink">
+      <span className="flex items-center gap-2 font-medium">
+        <CheckIcon />
+        We will remind you here to unlatch after this.
+      </span>
+      <button
+        ref={removeButtonRef}
+        type="button"
+        onClick={() => {
+          toggledRef.current = true;
+          reminder.onForget();
+        }}
+        className="text-[13px] underline decoration-mint-ink/40 underline-offset-2 transition-colors hover:decoration-mint-ink"
+      >
+        Remove reminder
+        {label}
+      </button>
+    </div>
+  ) : (
+    <button
+      ref={remindButtonRef}
+      type="button"
+      onClick={() => {
+        toggledRef.current = true;
+        reminder.onRemind();
+      }}
+      className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
+    >
+      <BellIcon />
+      Remind me to unlatch after
+      {label}
+    </button>
+  );
+}
+
+// Odds on one announcement from any prediction market, each line naming and linking its source.
+type SourcedOdds = { source: string; outcome: string; probabilityPercent: number; url: string };
+
+const sourceLinkClass = "font-medium underline decoration-line underline-offset-2 hover:decoration-ink";
+
+function SourceLink({ odds }: { odds: SourcedOdds }) {
+  return (
+    <a href={odds.url} target="_blank" rel="noopener noreferrer" className={sourceLinkClass}>
+      {odds.source}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function OddsNote({ odds }: { odds: SourcedOdds[] }) {
+  return (
+    <div className="rounded-[14px] bg-card px-3.5 py-2.5">
+      <ul className="grid gap-1">
+        {odds.map((entry) => (
+          <li key={entry.source} className="text-sm leading-snug text-ink">
+            <SourceLink odds={entry} /> traders put <span className="tabular font-semibold">{chance(entry.probabilityPercent)}</span> on{" "}
+            {entry.outcome}.
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-xs text-muted">Market odds, not advice.</p>
+    </div>
+  );
+}
+
+function whenText(event: MarketEvent): string {
+  return `${dayFormat.format(event.at)}, ${timeFormat.format(event.at)}`;
+}
+
+// The next announcement, large: what it is, how long until it lands, the market's odds, a reminder.
+function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: SourcedOdds[]; reminder: Reminder }) {
+  const when = whenText(event);
+  return (
+    <article aria-labelledby={`event-${event.id}`} className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+      <div className="flex items-center justify-between gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-sky px-2.5 py-1 text-xs font-medium text-sky-ink">
+          <KindIcon event={event} className="size-3.5" />
+          Next up
         </span>
+        <time dateTime={new Date(event.at).toISOString()} className="tabular text-[13px] text-muted">
+          {when}
+        </time>
       </div>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+      <h3 id={`event-${event.id}`} className="mt-4 font-display text-[26px] leading-tight font-medium tracking-[-0.025em] lg:text-[30px]">
+        {event.title}
+      </h3>
+      <p className="mt-1.5 max-w-[460px] text-sm leading-relaxed text-muted">
         {event.detail}
         {event.tentative ? " The Fed lists this date as tentative." : ""}
       </p>
-      {odds && (
-        <div className="mt-3 rounded-[14px] bg-card px-3.5 py-2.5">
-          <p className="text-sm leading-snug text-ink">
-            Kalshi traders put <span className="tabular font-semibold">{chance(odds.probabilityPercent)}</span> on {odds.outcome}.
-          </p>
-          <SourceNote url={odds.url} />
+      <p className="tabular mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-label={countdown(event.at, now)}>
+        {countdownParts(event.at, now).map((part) => (
+          <span key={part.unit} className="flex items-baseline gap-1.5">
+            <span className="font-display text-[48px] leading-none font-medium tracking-[-0.04em] lg:text-[56px]">{part.value}</span>
+            <span className="text-sm text-muted">{part.unit}</span>
+          </span>
+        ))}
+      </p>
+      {odds.length > 0 && (
+        <div className="mt-5">
+          <OddsNote odds={odds} />
         </div>
       )}
-      {canRemind &&
-        (reminded ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[14px] bg-mint px-3.5 py-2.5 text-sm text-mint-ink">
-            <span className="flex items-center gap-2 font-medium">
-              <CheckIcon />
-              We will remind you here to unlatch after this.
-            </span>
-            <button
-              ref={removeButton}
-              type="button"
-              onClick={() => {
-                toggled.current = true;
-                onForget();
-              }}
-              className="text-[13px] underline decoration-mint-ink/40 underline-offset-2 transition-colors hover:decoration-mint-ink"
-            >
-              Remove reminder
-              <span className="sr-only">
-                {" "}
-                for the {event.title}, {when}
-              </span>
-            </button>
-          </div>
-        ) : (
+      <div className="mt-4">
+        <ReminderControl event={event} when={when} reminder={reminder} />
+      </div>
+    </article>
+  );
+}
+
+// The ones after that, one line each.
+function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: SourcedOdds[]; reminder: Reminder }) {
+  const when = whenText(event);
+  const { toggledRef, removeButtonRef, remindButtonRef } = useReminderFocus(reminder.reminded);
+  const titleId = `event-${event.id}`;
+  return (
+    <li aria-labelledby={titleId} className="flex items-center gap-3.5 border-t border-line py-3.5 first:border-t-0 first:pt-1 last:pb-1">
+      <span className="flex size-10 flex-none items-center justify-center rounded-full bg-card text-ink-2">
+        <KindIcon event={event} className="size-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h4 id={titleId} className="text-[15px] font-medium">
+          {event.title}
+        </h4>
+        <p className="tabular mt-0.5 text-[13px] text-muted">
+          <time dateTime={new Date(event.at).toISOString()}>{when}</time>
+          <span aria-hidden="true"> · </span>
+          {countdown(event.at, now)}
+        </p>
+        {odds.map((entry) => (
+          <p key={entry.source} className="mt-1 text-[13px] text-muted">
+            <SourceLink odds={entry} />: <span className="tabular font-medium text-ink">{chance(entry.probabilityPercent)}</span> on {entry.outcome}.
+          </p>
+        ))}
+      </div>
+      {reminder.canRemind &&
+        (reminder.reminded ? (
           <button
-            ref={remindButton}
+            ref={removeButtonRef}
             type="button"
             onClick={() => {
-              toggled.current = true;
-              onRemind();
+              toggledRef.current = true;
+              reminder.onForget();
             }}
-            className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
+            className="flex size-10 flex-none items-center justify-center rounded-full bg-mint text-mint-ink transition-transform duration-200 ease-out active:scale-95 motion-reduce:transition-none"
+          >
+            <CheckIcon />
+            <span className="sr-only">
+              Reminder set. Remove the reminder for the {event.title}, {when}
+            </span>
+          </button>
+        ) : (
+          <button
+            ref={remindButtonRef}
+            type="button"
+            onClick={() => {
+              toggledRef.current = true;
+              reminder.onRemind();
+            }}
+            className="flex size-10 flex-none items-center justify-center rounded-full bg-card text-ink transition-[background-color,transform] duration-200 ease-out hover:bg-line active:scale-95 motion-reduce:transition-none"
           >
             <BellIcon />
-            Remind me to unlatch after
             <span className="sr-only">
-              {" "}
-              the {event.title}, {when}
+              Remind me to unlatch after the {event.title}, {when}
             </span>
           </button>
         ))}
@@ -288,20 +433,64 @@ const STEPS = [
   { title: "Unlatch after", body: "Once things settle, unlatch and your SOL moves with the market again." },
 ];
 
+function ShieldBand() {
+  return (
+    <div className="rounded-[24px] bg-forest p-5 text-paper sm:rounded-[28px] sm:p-[26px] lg:col-span-2 lg:px-9 lg:py-8">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,240px)_1fr] lg:gap-12">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <ShieldIcon className="size-5 text-forest-soft" />
+            <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">Event shield</h3>
+          </div>
+          <p className="mt-2 text-sm leading-relaxed text-forest-soft">A simple way to sit out a big announcement without selling.</p>
+        </div>
+        <ol className="grid gap-4 sm:grid-cols-3 sm:gap-6">
+          {STEPS.map((step, index) => (
+            <li key={step.title} className="flex gap-3 sm:block">
+              <span className="tabular flex size-6 flex-none items-center justify-center rounded-full bg-forest-soft text-xs font-semibold text-forest">
+                {index + 1}
+              </span>
+              <div className="sm:mt-3">
+                <div className="text-[15px] font-medium">{step.title}</div>
+                <p className="mt-0.5 text-sm leading-relaxed text-forest-soft">{step.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="mt-6 flex items-center gap-2 border-t border-white/15 pt-4 text-[13px] text-forest-soft">
+        <ArrowIcon className="size-4" />
+        Automatic unlatch coming soon. For now, set a reminder and unlatch yourself.
+      </p>
+    </div>
+  );
+}
+
 // latched: the viewer has a latch on, so the intro speaks to deciding when to unlatch.
 export function EventShield({ latched = false }: { latched?: boolean }) {
   const now = useNow();
   const odds = useOdds();
   const reminders = useReminders();
-  const events = now === null ? [] : upcomingEvents(now);
+  const [next, ...later] = now === null ? [] : upcomingEvents(now, 4);
   const due = now === null ? [] : reminders.ids.flatMap((id) => {
     const event = eventById(id);
     return event && event.at <= now ? [event] : [];
   });
+  const briefing = useBriefing();
   const available = odds?.available ? odds : null;
+  const oddsFor = (event: MarketEvent): SourcedOdds[] => [
+    ...(available?.events.filter((o) => o.eventId === event.id) ?? []),
+    ...briefing.polymarket.filter((o) => o.eventId === event.id),
+  ];
+  const reminderFor = (event: MarketEvent): Reminder => ({
+    reminded: reminders.ids.includes(event.id),
+    canRemind: reminders.ready,
+    onRemind: () => reminders.add(event.id),
+    onForget: () => reminders.remove(event.id),
+  });
 
   return (
-    <section aria-labelledby="events-title" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-6">
+    <section aria-labelledby="events-title" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8">
       <DueReminders events={due} onDone={reminders.remove} />
 
       <div className="lg:col-start-1">
@@ -311,76 +500,54 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         <p className="mt-3 max-w-[520px] text-base leading-relaxed text-muted">
           {latched
             ? "Your latch is on. Here is what is ahead, so you can plan when to unlatch."
-            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land."}
+            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land, what markets expect, how SOL moved after the last ones, and the latest news."}
         </p>
+      </div>
+      <div className="lg:col-start-2 lg:self-end">
         {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
-
-        <div className="mt-6 max-w-[520px] rounded-[24px] bg-forest p-5 text-paper sm:p-[26px]">
-          <div className="flex items-center gap-2.5">
-            <ShieldIcon className="size-5 text-forest-soft" />
-            <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">Event shield</h3>
-          </div>
-          <ol className="mt-4 grid gap-3.5">
-            {STEPS.map((step, index) => (
-              <li key={step.title} className="flex gap-3">
-                <span className="tabular flex size-6 flex-none items-center justify-center rounded-full bg-forest-soft text-xs font-semibold text-forest">
-                  {index + 1}
-                </span>
-                <div>
-                  <div className="text-[15px] font-medium">{step.title}</div>
-                  <p className="mt-0.5 text-sm leading-relaxed text-forest-soft">{step.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-5 flex items-center gap-2 border-t border-white/15 pt-4 text-[13px] text-forest-soft">
-            <ArrowIcon className="size-4" />
-            Automatic unlatch coming soon. For now, set a reminder and unlatch yourself.
-          </p>
-        </div>
       </div>
 
-      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-1 lg:self-start">
+      <div className="grid content-start gap-5 lg:col-start-1">
         {now === null ? (
-          <div role="status" aria-busy="true" className="grid animate-pulse gap-5 motion-reduce:animate-none">
-            {[0, 1, 2].map((row) => (
-              <div key={row} className="grid gap-2 border-t border-line pt-5 first:border-t-0 first:pt-1">
-                <div className="h-3 w-32 rounded-full bg-card" />
-                <div className="h-6 w-56 max-w-full rounded-full bg-card" />
-                <div className="h-3.5 w-full rounded-full bg-card" />
-              </div>
-            ))}
-            <span className="sr-only">Loading the calendar</span>
-          </div>
-        ) : events.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted">No announcements on the calendar yet. Check back soon.</p>
+          <ChartState kind="loading" className="h-[320px]">
+            Loading the calendar
+          </ChartState>
+        ) : !next ? (
+          <p className="rounded-[24px] bg-card px-6 py-10 text-center text-sm text-muted">
+            No announcements on the calendar yet. Check back soon.
+          </p>
         ) : (
           <>
-            <ul>
-              {events.map((event) => (
-                <EventRow
-                  key={event.id}
-                  event={event}
-                  now={now}
-                  odds={available?.events.find((o) => o.eventId === event.id)}
-                  reminded={reminders.ids.includes(event.id)}
-                  canRemind={reminders.ready}
-                  onRemind={() => reminders.add(event.id)}
-                  onForget={() => reminders.remove(event.id)}
-                />
-              ))}
-            </ul>
+            <NextUp event={next} now={now} odds={oddsFor(next)} reminder={reminderFor(next)} />
+            {later.length > 0 && (
+              <div className="rounded-[24px] bg-paper px-5 pt-4 pb-3 shadow-card sm:rounded-[28px] sm:px-[26px]">
+                <h3 className="text-[13px] font-medium text-muted">After that</h3>
+                <ul className="mt-2">
+                  {later.map((event) => (
+                    <LaterRow key={event.id} event={event} now={now} odds={oddsFor(event)} reminder={reminderFor(event)} />
+                  ))}
+                </ul>
+              </div>
+            )}
             {reminders.failed && (
-              <p role="alert" className="mt-3 text-sm text-amber-ink">
+              <p role="alert" className="text-sm text-amber-ink">
                 This browser would not save the reminder. Private windows sometimes block it.
               </p>
             )}
-            <p className="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+            <p className="text-xs leading-relaxed text-muted">
               Times are in your time zone. Reminders stay in this browser and show on this page.
             </p>
           </>
         )}
       </div>
+
+      <div className="lg:col-start-2 lg:row-span-1 lg:self-start">
+        <EventMoves now={now} briefing={briefing} />
+      </div>
+
+      <EventNews headlines={briefing.headlines} now={now} />
+
+      <ShieldBand />
     </section>
   );
 }

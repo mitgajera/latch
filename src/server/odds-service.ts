@@ -1,6 +1,5 @@
 import { inflationMonth, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import {
-  KALSHI_API,
   SOL_SERIES,
   pickSolMarket,
   readCpi,
@@ -9,6 +8,7 @@ import {
   type EventOdds,
   type SolOdds,
 } from "@/lib/events/kalshi";
+import { kalshi } from "./kalshi-client";
 import { marketSummary } from "./latch-service";
 
 // Odds are information, read from Kalshi's public market data with no key. Any failure only hides
@@ -25,17 +25,6 @@ export type Odds =
 
 let cached: { odds: Odds; at: number } | null = null;
 let loading: Promise<Odds> | null = null;
-
-async function kalshi(path: string, params: Record<string, string>): Promise<unknown> {
-  const url = `${KALSHI_API}${path}?${new URLSearchParams(params)}`;
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`Kalshi ${path} answered ${response.status}`);
-  return response.json();
-}
 
 // The live SOL price from Phoenix, or null if it is not back in time. The odds then fall back to
 // the market nearest even odds.

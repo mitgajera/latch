@@ -158,6 +158,62 @@ export function readFedDecision(marketsJson: unknown, now: number): EventOdds | 
   return best && best.midBps >= 5_000 ? best.odds : null;
 }
 
+export interface EventResult {
+  // What happened, as a short plain sentence.
+  text: string;
+  source: "Kalshi";
+  url: string;
+}
+
+const FED_RESULTS: Record<string, string> = {
+  H0: "The Fed held rates steady",
+  H25: "The Fed raised rates by 0.25 points",
+  H26: "The Fed raised rates by more than 0.25 points",
+  C25: "The Fed cut rates by 0.25 points",
+  C26: "The Fed cut rates by more than 0.25 points",
+};
+
+function settled(market: Raw): "yes" | "no" | null {
+  return market.result === "yes" || market.result === "no" ? market.result : null;
+}
+
+// What the Fed decided, from the one KXFEDDECISION market that settled yes.
+export function readFedResult(marketsJson: unknown): EventResult | null {
+  const winners = list(marketsJson, "markets").filter((market) => settled(market) === "yes" && typeof market.ticker === "string");
+  if (winners.length !== 1) return null;
+  const ticker = winners[0].ticker as string;
+  const text = FED_RESULTS[ticker.slice(ticker.lastIndexOf("-") + 1)];
+  return text ? { text, source: "Kalshi", url: marketUrl(winners[0], "KXFEDDECISION") } : null;
+}
+
+// The monthly CPI figure, from where the settled "above X%" markets switch from yes to no. Kalshi's
+// strikes step by 0.1 and CPI is reported to one decimal, so neighbouring yes and no strikes pin it.
+export function readCpiResult(marketsJson: unknown, month: string): EventResult | null {
+  let highestYes: number | null = null;
+  let lowestNo: number | null = null;
+  let sample: Raw | null = null;
+  for (const market of list(marketsJson, "markets")) {
+    const result = settled(market);
+    const strike = market.floor_strike;
+    if (!result || market.strike_type !== "greater" || typeof strike !== "number" || !Number.isFinite(strike)) continue;
+    sample ??= market;
+    if (result === "yes" && (highestYes === null || strike > highestYes)) highestYes = strike;
+    if (result === "no" && (lowestNo === null || strike < lowestNo)) lowestNo = strike;
+  }
+  if (!sample || (highestYes !== null && lowestNo !== null && highestYes >= lowestNo)) return null;
+  let text: string;
+  if (highestYes !== null && lowestNo !== null && Math.round((lowestNo - highestYes) * 10) === 1) {
+    text = `${month} inflation came in at ${formatChange(lowestNo)}`;
+  } else if (highestYes !== null && lowestNo !== null) {
+    text = `${month} inflation came in above ${formatChange(highestYes)}, at most ${formatChange(lowestNo)}`;
+  } else if (highestYes !== null) {
+    text = `${month} inflation came in above ${formatChange(highestYes)}`;
+  } else {
+    text = `${month} inflation came in at ${formatChange(lowestNo!)} or less`;
+  }
+  return { text, source: "Kalshi", url: marketUrl(sample, "KXCPI") };
+}
+
 function formatChange(value: number): string {
   const rounded = Math.round(value * 10) / 10;
   return `${rounded < 0 ? "-" : ""}${Math.abs(rounded).toFixed(1)}%`;
