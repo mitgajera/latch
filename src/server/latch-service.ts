@@ -1,4 +1,4 @@
-import { PhoenixAuthClient, type Authority } from "@ellipsis-labs/rise";
+import { PhoenixAuthClient, PhoenixAuthError, PhoenixHttpError, type Authority } from "@ellipsis-labs/rise";
 import {
   appendTransactionMessageInstructions,
   compileTransaction,
@@ -322,8 +322,15 @@ async function phoenixAccessToken(ctx: LatchPhoenixContext, authority: Authority
   try {
     const session = await phoenixAuthCall((auth) => auth.loginWithWalletSignature(authority, signIn.signature, signIn.nonceId), ctx);
     return session.accessToken;
-  } catch {
-    throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+  } catch (error) {
+    const status = error instanceof PhoenixAuthError || error instanceof PhoenixHttpError ? error.status : undefined;
+    // Only Phoenix turning the signature down is a refused sign-in; anything else is Phoenix being busy.
+    if (status === 400 || status === 401 || status === 403) {
+      throw new UserError("Phoenix did not accept the sign-in. Nothing was sent. Please try again.", 409);
+    }
+    // Never the error itself: a response that failed to parse could hold session data.
+    console.error("Phoenix sign-in failed", { status, code: error instanceof PhoenixAuthError ? error.code : undefined });
+    throw new UserError("Phoenix is busy right now. Nothing was sent. Please try again in a minute.", 503);
   }
 }
 
