@@ -15,4 +15,12 @@ export const OG_COLORS = {
   forestSoft: "#b9dccb",
   ink: "#0b0b0a",
   paper: "#ffffff",
+  card: "#f4f4f0",
+  canvas: "#ecebe6",
+  line: "#e6e5df",
+  muted: "#5f5e57",
+  market: "#8f8e86",
+  mintInk: "#0b3226",
+  live: "#23a36d",
+  riskInk: "#a8321f",
 } as const;

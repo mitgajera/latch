@@ -9,6 +9,7 @@ import { LandingHeader } from "@/components/landing/landing-header";
 import { LiveNumbers } from "@/components/landing/live-numbers";
 import { HowItWorks, ShieldTeaser, WhySafe } from "@/components/landing/sections";
 import { container, primaryButton, sectionTitle, textLink } from "@/components/landing/styles";
+import { pageMetadata } from "@/lib/page-metadata";
 import { pageOrigin } from "@/server/page-origin";
 
 const TITLE = "Latch: lock the dollar value of your SOL";
@@ -18,20 +19,7 @@ const DESCRIPTION = "Lock the price of your SOL and keep the SOL. Built on Phoen
 // host the request came in on, so previews and local runs point at themselves.
 export async function generateMetadata(): Promise<Metadata> {
   const origin = await pageOrigin();
-  return {
-    metadataBase: new URL(origin),
-    title: TITLE,
-    description: DESCRIPTION,
-    openGraph: {
-      title: TITLE,
-      description: DESCRIPTION,
-      siteName: "Latch",
-      type: "website",
-      url: "/",
-      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Latch. Lock the price of your SOL. Keep the SOL." }],
-    },
-    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/og.png"] },
-  };
+  return { metadataBase: new URL(origin), ...pageMetadata({ title: TITLE, description: DESCRIPTION, path: "/" }) };
 }
 
 // The metadata reads the request, so Cache Components needs the page marked as request-time. This
