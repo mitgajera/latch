@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
 import { HistorySection } from "@/components/profile/history-section";
 import { PhoenixSection } from "@/components/profile/phoenix-section";
+import { SecuritySection, SendSection } from "@/components/profile/security-sections";
 import { HelpSection, PreferencesSection } from "@/components/profile/settings-sections";
 import { Shimmer } from "@/components/profile/ui";
 import { useAccount, useHistory, usePrice } from "@/components/profile/use-profile-data";
@@ -46,6 +47,8 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   return (
     <div>
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
+      {signedIn && <SendSection account={account} onSent={retryAccount} />}
+      {signedIn && <SecuritySection />}
       {signedIn && <SignInSection address={address} />}
       {signedIn && <ExportSection address={address} />}
       <PhoenixSection address={address} account={account} />
