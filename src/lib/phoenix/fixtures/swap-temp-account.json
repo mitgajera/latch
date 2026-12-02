@@ -1,0 +1,521 @@
+{
+ "note": "Phoenix's real /v1/ix/swap answer for Latch's settlement on 2026-12-02 (mainnet, demo wallet). Public transaction data only.",
+ "venue": "jupiter",
+ "amountInAtoms": 199400,
+ "addressLookupTableAddresses": [
+  "8BNMiq1CM4g3zZbhbWQHn27631FPAJLGMF2c52y3Vs5i",
+  "9s9wVKWUxsawPPEHwKaTuK7SKnfLSrxDRyVdRshuwwsi"
+ ],
+ "expected": {
+  "quoteAccount": "E62owA82wjVoUcC1iVYVDUo7Dgcrxdbn2Ei8wRtqdnMe",
+  "wrappedSolAccount": "BSGVXJm6di8yNdPyWi9hctJFpZL9g7vv8Cm2YXTbpFhj",
+  "canonicalMint": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A"
+ },
+ "instructions": [
+  {
+   "programId": "ComputeBudget111111111111111111111111111111",
+   "keys": [],
+   "data": [
+    2,
+    128,
+    79,
+    18,
+    0
+   ]
+  },
+  {
+   "programId": "PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL",
+   "keys": [
+    {
+     "pubkey": "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo",
+     "isSigner": true,
+     "isWritable": true
+    },
+    {
+     "pubkey": "396C1GeYjkNTAgQGWJEqJVzAEkhvpuagfXzhvWjsSbDZ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "11111111111111111111111111111111",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "isSigner": false,
+     "isWritable": false
+    }
+   ],
+   "data": [
+    18,
+    116,
+    216,
+    188,
+    131,
+    137,
+    235,
+    68
+   ]
+  },
+  {
+   "programId": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+   "keys": [
+    {
+     "pubkey": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "csZXgw2G58hbiWc9ndxaxrQVYVvqdXgQzYLuznEzHJu",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "11111111111111111111111111111111",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "HDCYsq3HdhhRUuxiVBTQD1Bvp3EwdFHAeiyXgjSMtbJ6",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo",
+     "isSigner": true,
+     "isWritable": true
+    },
+    {
+     "pubkey": "396C1GeYjkNTAgQGWJEqJVzAEkhvpuagfXzhvWjsSbDZ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "914u5MUEYaDr3bVE7HnhcG5nRZL2G5bS2169oSyP4kbb",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "3c3NTwpg7yW91FxijkHBXwVH1xUifun3Z8TC5eW5Si3K",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo",
+     "isSigner": true,
+     "isWritable": true
+    },
+    {
+     "pubkey": "BSGVXJm6di8yNdPyWi9hctJFpZL9g7vv8Cm2YXTbpFhj",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "So11111111111111111111111111111111111111112",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "11111111111111111111111111111111",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "EhtKqVrWwUsm1853A6rzmsiZ1ZbahCfNZAffZwirxDsf",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "CapuXNQoDviLvU1PxFiizLgPNQCxrsag1uMeyk6zLVps",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "91bUbswo6Di8235jAPwim1At4cPZLbG2pkpneyqKg4NQ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "Gjmjory7TWKJXD2Jc6hKzAG991wWutFhtbXudzJqgx3p",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "BiSoNHVpsVZW2F7rx2eQ59yQwKxzU5NvBcmKshCSUypi",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "8FnX3xo2yYw3EUE6w3nQA4GfXGS9wpK6oj3veJpbFzLo",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "ATRsNGv2nDw7hSMfkUTBoVUDsFDwN7po7KbecyiGWNB4",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "2Y7HATmn9aJBcxCskE5V2U2epmjvkZmB51zTJBbhj4cU",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "Sysvar1nstructions1111111111111111111111111",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "J1to1yufRnoWn81KYg1XkTWzmKjnYSnmE2VY8DGUJ9Qv",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "4cG31VNF9TzFinNc7BmnjhFvGjxkY3sCETVMtMgbrhPs",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "9mYEd71VzXZoa8a3B3Zw5TG6C3N7qLRGnw2JdtocsrrS",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "6ur7v6AXNpnHeEb6xuk7PyezvZ1i5GrgYyWZkNCpzbRz",
+     "isSigner": false,
+     "isWritable": false
+    },
+    {
+     "pubkey": "PhUsd11YkbjSaWjFncfAAmatntsjx3MgDR9B6g1ks3A",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "396C1GeYjkNTAgQGWJEqJVzAEkhvpuagfXzhvWjsSbDZ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "FKcEb4TdPDTRuMnQDpSEPQBcrm15S73xiUD6Qf8ZLUkq",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy",
+     "isSigner": false,
+     "isWritable": false
+    }
+   ],
+   "data": [
+    88,
+    147,
+    177,
+    186,
+    129,
+    234,
+    239,
+    231,
+    0,
+    232,
+    10,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    13,
+    56,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    7,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    1,
+    6,
+    0,
+    0,
+    0,
+    7,
+    9,
+    4,
+    12,
+    16,
+    20,
+    4,
+    12,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    232,
+    10,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    7,
+    9,
+    5,
+    1,
+    0,
+    0,
+    0,
+    17,
+    1,
+    0,
+    0,
+    0,
+    9,
+    6,
+    8,
+    0,
+    0,
+    0,
+    18,
+    116,
+    216,
+    188,
+    131,
+    137,
+    235,
+    68,
+    5,
+    0,
+    0,
+    0,
+    7,
+    29,
+    32,
+    16,
+    20,
+    9,
+    41,
+    0,
+    0,
+    0,
+    209,
+    152,
+    83,
+    147,
+    124,
+    254,
+    216,
+    233,
+    5,
+    232,
+    10,
+    3,
+    0,
+    0,
+    0,
+    0,
+    0,
+    85,
+    56,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    50,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    205,
+    1,
+    16,
+    39,
+    0,
+    1,
+    28,
+    0,
+    0,
+    0,
+    40,
+    6,
+    9,
+    45,
+    49,
+    29,
+    12,
+    32,
+    20,
+    20,
+    52,
+    36,
+    56,
+    40,
+    61,
+    65,
+    69,
+    45,
+    49,
+    20,
+    20,
+    12,
+    32,
+    72,
+    76,
+    36,
+    80,
+    84,
+    5,
+    1,
+    0,
+    0,
+    0,
+    9,
+    3,
+    0,
+    0,
+    0,
+    9,
+    5,
+    6,
+    6,
+    9,
+    0,
+    0,
+    0,
+    214,
+    135,
+    250,
+    73,
+    19,
+    156,
+    167,
+    1,
+    1,
+    9,
+    0,
+    0,
+    0,
+    7,
+    88,
+    32,
+    93,
+    29,
+    97,
+    101,
+    20,
+    104
+   ]
+  },
+  {
+   "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+   "keys": [
+    {
+     "pubkey": "396C1GeYjkNTAgQGWJEqJVzAEkhvpuagfXzhvWjsSbDZ",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo",
+     "isSigner": false,
+     "isWritable": true
+    },
+    {
+     "pubkey": "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo",
+     "isSigner": true,
+     "isWritable": false
+    }
+   ],
+   "data": [
+    9
+   ]
+  }
+ ]
+}

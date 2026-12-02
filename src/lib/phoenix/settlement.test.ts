@@ -211,6 +211,7 @@ function expectation(overrides: Partial<SettlementExpectation> = {}): Settlement
     withdrawQueue: w.withdrawQueue,
     quoteAccount: w.quoteAccount,
     wrappedSolAccount: w.wrappedSol,
+    quoteMint: w.mint,
     arenas: [...w.globalTraderIndex, ...w.activeTraderBuffer],
     maxLamportsIn: 2_000_000n,
     debtMicroUsd: DEBT,
