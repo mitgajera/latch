@@ -50,10 +50,6 @@ export const WITHDRAW_COMPUTE_UNITS = 100_000;
 export const MAX_COMPUTE_UNITS = 1_400_000;
 // Same cap as onboarding: at most 1 lamport per compute unit, about 0.0014 SOL in all.
 export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000_000n;
-// The most the wallet may end up short of "balance before + SOL withdrawn" when the transaction is
-// simulated: network fee, the priority fee above and token account rent fit well inside it.
-// Network fee, at most 0.0014 SOL of priority fee, and rent for up to two new token accounts.
-export const MAX_WALLET_COST_LAMPORTS = 6_000_000n;
 const MAX_TRANSACTION_BYTES = 1232;
 const MAX_ATA_INSTRUCTIONS = 2;
 
@@ -72,7 +68,6 @@ const SWAP_NATIVE_ID: readonly number[] = Array.from(DISCRIMINANTS.SWAP_NATIVE);
 // a token close returns to the user in the same transaction. Its upgrade authority is Phoenix's root key.
 const TEMP_ACCOUNT_PROGRAM = "PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL";
 const CREATE_TEMP_ACCOUNT_ID: readonly number[] = [0x12, 0x74, 0xd8, 0xbc, 0x83, 0x89, 0xeb, 0x44];
-const JUPITER_V6_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 
 // SwapNative's fixed accounts, before the index arenas and then the venue's accounts.
 const SWAP_PROGRAM = 0;
@@ -241,15 +236,12 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, c
 
   const venueAccounts = keys.slice(SWAP_FIXED_ACCOUNTS + expected.arenas.length);
   // A temporary dollar account is created and closed inside the transaction, so the balance simulation
-  // cannot see it. With one, the venue is held to Phoenix's helper, Jupiter and the already restricted
-  // system and token programs, and only Phoenix's helper may write to the temporary account.
+  // cannot see it. Only Phoenix's helper may write to it; the aggregator Phoenix routes through (it rotates,
+  // for example Jupiter or Titan) never touches the account the proceeds land in.
   const usesTempAccount = quoteAccount !== expected.quoteAccount;
   for (const venueIx of swap.venue) {
     const program = venueAccounts[venueIx.programIdIndex];
     if (!program) throw new Error("settlement venue instruction points past its accounts");
-    if (usesTempAccount && !TEMP_FLOW_VENUE_PROGRAMS.has(program)) {
-      throw new Error(`settlement venue uses a program not allowed with a temporary account: ${program}`);
-    }
     const accounts = venueIx.accounts.map((meta) => {
       const account = venueAccounts[meta.index];
       if (!account) throw new Error("settlement venue instruction points past its accounts");
@@ -294,14 +286,6 @@ function assertVenueInstruction(
     assertAssociatedTokenCreate({ programId: program, data: Array.from(data), keys: accounts.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false })) }, expected.authority);
   }
 }
-
-const TEMP_FLOW_VENUE_PROGRAMS: ReadonlySet<string> = new Set([
-  TEMP_ACCOUNT_PROGRAM,
-  JUPITER_V6_PROGRAM,
-  SYSTEM_PROGRAM,
-  TOKEN_PROGRAM,
-  ASSOCIATED_TOKEN_PROGRAM,
-]);
 
 // Phoenix's CreateTempAccount, exactly: the user pays, one new account, Phoenix's dollar mint, and the
 // system and token programs. Returns the temporary account.
@@ -435,27 +419,33 @@ function u64le(value: bigint): number[] {
 
 // Phoenix's estimate covers only the swap, so the withdraw's compute is added and Phoenix's priority
 // price is kept, capped.
+// With a priority price but no estimate, the limit is set to the maximum explicitly: the runtime's
+// default limit would make the fee paid smaller than the fee allowed for in the simulation check.
 export function computeBudgetInstructions(swapUnits: number | null, microLamportsPerUnit: bigint | null): Instruction[] {
   const program = address(COMPUTE_BUDGET_PROGRAM);
   const out: Instruction[] = [];
-  if (swapUnits && swapUnits > 0) {
-    const units = Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS);
-    out.push({ programAddress: program, data: Uint8Array.from([2, ...u32le(units)]) });
+  const price = priorityPrice(microLamportsPerUnit);
+  if ((swapUnits && swapUnits > 0) || price > 0n) {
+    out.push({ programAddress: program, data: Uint8Array.from([2, ...u32le(computeUnits(swapUnits))]) });
   }
-  if (microLamportsPerUnit && microLamportsPerUnit > 0n) {
-    const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
-    out.push({ programAddress: program, data: Uint8Array.from([3, ...u64le(price)]) });
-  }
+  if (price > 0n) out.push({ programAddress: program, data: Uint8Array.from([3, ...u64le(price)]) });
   return out;
 }
 
-// The most the priority fee can cost: the capped price over the limit set, or the network maximum when
-// no limit is set.
+// What the priority fee costs: the capped price over the limit computeBudgetInstructions sets.
 export function maxPriorityFeeLamports(swapUnits: number | null, microLamportsPerUnit: bigint | null): bigint {
+  const price = priorityPrice(microLamportsPerUnit);
+  if (price === 0n) return 0n;
+  return divCeil(BigInt(computeUnits(swapUnits)) * price, 1_000_000n);
+}
+
+function computeUnits(swapUnits: number | null): number {
+  return swapUnits && swapUnits > 0 ? Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS) : MAX_COMPUTE_UNITS;
+}
+
+function priorityPrice(microLamportsPerUnit: bigint | null): bigint {
   if (!microLamportsPerUnit || microLamportsPerUnit <= 0n) return 0n;
-  const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
-  const units = swapUnits && swapUnits > 0 ? Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS) : MAX_COMPUTE_UNITS;
-  return divCeil(BigInt(units) * price, 1_000_000n);
+  return microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
 }
 
 export interface SettlementPlan {
@@ -780,9 +770,14 @@ export async function assertSettlementSimulation(
   transaction: string,
   withdrawLamports: bigint,
   tokenAccounts: readonly Address[],
-  writableAccounts: readonly Address[] = [],
+  writableAccounts: readonly Address[],
+  // What the transaction may legitimately cost the wallet, and nothing more: the base fee, Latch's own
+  // priority fee, and the rent of accounts it was checked to create that still exist afterwards.
+  costs: { createdAccounts: readonly Address[]; priorityFeeLamports: bigint },
 ): Promise<void> {
-  const others = writableAccounts.filter((account) => account !== authority && !tokenAccounts.includes(account));
+  const others = [...writableAccounts, ...costs.createdAccounts].filter(
+    (account, i, all) => account !== authority && !tokenAccounts.includes(account) && all.indexOf(account) === i,
+  );
   const watched = [authority, ...tokenAccounts, ...others];
   const before = await readAccounts(rpc, watched);
   const { value } = await rpc
@@ -826,7 +821,17 @@ export async function assertSettlementSimulation(
     }
   }
 
-  if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - MAX_WALLET_COST_LAMPORTS) {
+  // Rent the wallet paid into accounts the checks allowed it to create and that the transaction kept open,
+  // at most one token account's rent each. Anything created and closed again costs nothing overall, and
+  // an idempotent create of an account that already existed costs nothing at all.
+  let rentKept = 0n;
+  for (const created of costs.createdAccounts) {
+    const i = watched.indexOf(created);
+    const now = post[i];
+    if (now && !pre[i]) rentKept += now.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? now.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS;
+  }
+  const maxCost = SIGNATURE_FEE_LAMPORTS + costs.priorityFeeLamports + rentKept;
+  if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - maxCost) {
     throw new SettlementRejected("settlement would take more SOL from the wallet than expected");
   }
 }

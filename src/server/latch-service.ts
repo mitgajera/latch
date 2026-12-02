@@ -371,6 +371,7 @@ async function settlementTransaction(
       plan.withdrawLamports,
       plan.tokenAccounts,
       plan.writableAccounts,
+      { createdAccounts: plan.createdAccounts, priorityFeeLamports: plan.priorityFeeLamports },
     );
     return { step: "sign" as const, ...built };
   } catch (error) {

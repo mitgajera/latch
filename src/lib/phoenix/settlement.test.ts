@@ -35,7 +35,6 @@ import type { ApiInstruction } from "./onboarding";
 import {
   MAX_COMPUTE_UNITS,
   MAX_MICRO_LAMPORTS_PER_UNIT,
-  MAX_WALLET_COST_LAMPORTS,
   SETTLE_BUFFER_BPS,
   SettlementLoginRequired,
   SettlementNeedsSol,
@@ -409,6 +408,15 @@ describe("computeBudgetInstructions", () => {
     expect(new DataView(maxPrice.data!.buffer).getBigUint64(1, true)).toBe(MAX_MICRO_LAMPORTS_PER_UNIT);
     expect(computeBudgetInstructions(null, null)).toEqual([]);
   });
+
+  it("sets the limit it charges for when there is a price but no estimate", () => {
+    for (const units of [null, 0]) {
+      const [limit, price] = computeBudgetInstructions(units, 1_000n);
+      expect(new DataView(limit.data!.buffer).getUint32(1, true)).toBe(MAX_COMPUTE_UNITS);
+      expect(new DataView(price.data!.buffer).getBigUint64(1, true)).toBe(1_000n);
+      expect(maxPriorityFeeLamports(units, 1_000n)).toBe(BigInt(MAX_COMPUTE_UNITS) / 1_000n);
+    }
+  });
 });
 
 describe("planSettlement", () => {
@@ -700,14 +708,16 @@ describe("assertSettlementSimulation", () => {
     return { rpc, calls };
   }
 
-  const run = (rpc: RpcClient) => assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol]);
+  const noCosts = { createdAccounts: [], priorityFeeLamports: 0n };
+  const run = (rpc: RpcClient, costs: Parameters<typeof assertSettlementSimulation>[6] = noCosts) =>
+    assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol], [], costs);
 
-  it("passes when the wallet gets its SOL back less fees and the token accounts are untouched", async () => {
+  it("passes when the wallet gets its SOL back less the fees and the token accounts are untouched", async () => {
     const { rpc, calls } = fakeRpc(
       [wallet(BEFORE), token(7n), null],
-      [wallet(BEFORE + WITHDRAW - RENT - 1_000_000n), token(7n), null],
+      [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - 1_000_000n), token(7n), null],
     );
-    await expect(run(rpc)).resolves.toBeUndefined();
+    await expect(run(rpc, { createdAccounts: [], priorityFeeLamports: 1_000_000n })).resolves.toBeUndefined();
     expect(calls[0]).toMatchObject({
       sigVerify: false,
       replaceRecentBlockhash: true,
@@ -721,11 +731,41 @@ describe("assertSettlementSimulation", () => {
     await expect(run(rpc)).rejects.toBeInstanceOf(SettlementRejected);
   });
 
-  it("rejects a transaction that would take more of the wallet's SOL than fees", async () => {
-    const { rpc } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - MAX_WALLET_COST_LAMPORTS - 1n), null, null]);
+  it("rejects a transaction that would take even one lamport more than its known costs", async () => {
+    const { rpc: exact } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS), null, null]);
+    await expect(run(exact)).resolves.toBeUndefined();
+    const { rpc } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - 1n), null, null]);
     await expect(run(rpc)).rejects.toThrow(/more SOL/);
+    // What a fixed allowance used to let through: a venue quietly taking a little SOL.
+    const { rpc: skimmed } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - 100_000n), null, null]);
+    await expect(run(skimmed)).rejects.toThrow(/more SOL/);
     const { rpc: silent } = fakeRpc([wallet(BEFORE), null, null], null);
     await expect(run(silent)).rejects.toThrow(/did not report/);
+  });
+
+  it("allows the rent of an account it was checked to create, only while that account stays open", async () => {
+    const created = { createdAccounts: [w.wrappedSol], priorityFeeLamports: 0n };
+    const kept = (lamports: bigint) => fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - RENT), null, token(0n, undefined, undefined, lamports)]);
+    await expect(run(kept(RENT).rpc, created)).resolves.toBeUndefined();
+    // A created account holding more than rent does not stretch the allowance.
+    const { rpc: overfilled } = fakeRpc(
+      [wallet(BEFORE), null, null],
+      [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - RENT - 1n), null, token(0n, undefined, undefined, RENT + 5_000_000n)],
+    );
+    await expect(run(overfilled, created)).rejects.toThrow(/more SOL/);
+    // Created and closed again within the transaction: no rent is allowed.
+    const { rpc: closed } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - RENT), null, null]);
+    await expect(run(closed, created)).rejects.toThrow(/more SOL/);
+  });
+
+  it("allows no rent for an idempotent create of an account that already existed", async () => {
+    // The route names the user's existing wrapped SOL account as created, then moves one rent's worth away.
+    const created = { createdAccounts: [w.wrappedSol], priorityFeeLamports: 0n };
+    const { rpc } = fakeRpc(
+      [wallet(BEFORE), null, token(0n)],
+      [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - RENT), null, token(0n)],
+    );
+    await expect(run(rpc, created)).rejects.toThrow(/more SOL/);
   });
 
   it("rejects losing tokens or gaining a delegate on the user's token accounts", async () => {
@@ -741,7 +781,7 @@ describe("assertSettlementSimulation", () => {
   it("rejects a venue draining another token account of the user's that it writes to", async () => {
     const other = await fresh();
     const runWith = (rpc: RpcClient) =>
-      assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol], [other, w.wallet]);
+      assertSettlementSimulation(rpc, w.wallet, "AA==", WITHDRAW, [w.quoteAccount, w.wrappedSol], [other, w.wallet], noCosts);
     const ok = wallet(BEFORE + WITHDRAW);
     const { rpc: drained, calls } = fakeRpc([wallet(BEFORE), null, null, token(500n)], [ok, null, null, token(0n)]);
     await expect(runWith(drained)).rejects.toThrow(/takes tokens/);
@@ -759,10 +799,10 @@ describe("assertSettlementSimulation", () => {
     const refund = RENT + WRAPPED;
     const { rpc: back } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + refund), null, null]);
     await expect(run(back)).resolves.toBeUndefined();
-    // Only the rent coming back, with the wrapped 0.003 SOL kept elsewhere, is beyond the fee allowance.
-    const { rpc: rentOnly } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT - MAX_WALLET_COST_LAMPORTS), null, null]);
+    // Only the rent coming back, with the wrapped 0.003 SOL kept elsewhere, is refused.
+    const { rpc: rentOnly } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + RENT - SIGNATURE_FEE_LAMPORTS), null, null]);
     await expect(run(rentOnly)).rejects.toThrow(/more SOL/);
-    const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + refund - MAX_WALLET_COST_LAMPORTS - 1n), null, null]);
+    const { rpc: lost } = fakeRpc(pre, [wallet(BEFORE + WITHDRAW + refund - SIGNATURE_FEE_LAMPORTS - 1n), null, null]);
     await expect(run(lost)).rejects.toThrow(/more SOL/);
   });
 });
