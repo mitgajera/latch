@@ -68,6 +68,10 @@ const SYSTEM_TRANSFER = 2;
 const TOKEN_CLOSE_ACCOUNT = 9;
 const TOKEN_SYNC_NATIVE = 17;
 const SWAP_NATIVE_ID: readonly number[] = Array.from(DISCRIMINANTS.SWAP_NATIVE);
+// Phoenix's helper that creates a temporary token account for its dollar token, which the swap fills and
+// a token close returns to the user in the same transaction. Its upgrade authority is Phoenix's root key.
+const TEMP_ACCOUNT_PROGRAM = "PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL";
+const CREATE_TEMP_ACCOUNT_ID: readonly number[] = [0x12, 0x74, 0xd8, 0xbc, 0x83, 0x89, 0xeb, 0x44];
 
 // SwapNative's fixed accounts, before the index arenas and then the venue's accounts.
 const SWAP_PROGRAM = 0;
@@ -163,6 +167,8 @@ export interface SettlementExpectation {
   // The user's associated token accounts for the quote mint and for wrapped SOL.
   quoteAccount: string;
   wrappedSolAccount: string;
+  // Phoenix's dollar token, the only mint a temporary account may be made for.
+  quoteMint: string;
   arenas: readonly string[];
   maxLamportsIn: bigint;
   debtMicroUsd: bigint;
@@ -203,7 +209,8 @@ function assertAssociatedTokenCreate(ix: ApiInstruction, authority: string): voi
   }
 }
 
-function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, created: string[]): SwapNativeData {
+// The quote account is the user's own, or the temporary account this transaction created and closes.
+function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, created: string[], quoteAccount: string): SwapNativeData {
   const keys = ix.keys.map((key) => key.pubkey);
   const fixed: [number, string, string][] = [
     [SWAP_PROGRAM, expected.phoenixProgram, "program"],
@@ -211,7 +218,7 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, c
     [SWAP_PERP_ASSET_MAP, expected.perpAssetMap, "asset map"],
     [SWAP_GLOBAL_VAULT, expected.globalVault, "vault"],
     [SWAP_SIGNER, expected.authority, "signer"],
-    [SWAP_QUOTE_ACCOUNT, expected.quoteAccount, "quote token account"],
+    [SWAP_QUOTE_ACCOUNT, quoteAccount, "quote token account"],
     [SWAP_TRADER, expected.traderAccount, "trader account"],
     [SWAP_WITHDRAW_QUEUE, expected.withdrawQueue, "withdraw queue"],
   ];
@@ -277,10 +284,43 @@ function assertVenueInstruction(
   }
 }
 
+// Phoenix's CreateTempAccount, exactly: the user pays, one new account, Phoenix's dollar mint, and the
+// system and token programs. Returns the temporary account.
+function assertCreateTempAccount(ix: ApiInstruction, expected: SettlementExpectation): string {
+  const fail = (): never => {
+    throw new Error("settlement creates an unexpected temporary account");
+  };
+  if (ix.data.length !== CREATE_TEMP_ACCOUNT_ID.length || ix.data.some((byte, i) => byte !== CREATE_TEMP_ACCOUNT_ID[i])) fail();
+  if (ix.keys.length !== 5) fail();
+  const [payer, temp, mint, system, token] = ix.keys;
+  if (payer.pubkey !== expected.authority || !payer.isSigner || !payer.isWritable) fail();
+  const reserved = [expected.authority, expected.quoteAccount, expected.wrappedSolAccount, expected.traderAccount];
+  if (temp.isSigner || !temp.isWritable || reserved.includes(temp.pubkey)) fail();
+  if (mint.pubkey !== expected.quoteMint || mint.isSigner || mint.isWritable) fail();
+  if (system.pubkey !== SYSTEM_PROGRAM || system.isWritable || token.pubkey !== TOKEN_PROGRAM || token.isWritable) fail();
+  return temp.pubkey;
+}
+
+// A token CloseAccount of the temporary account, its rent going back to the user, who signs as its owner.
+function isTempAccountClose(ix: ApiInstruction, temp: string | null, authority: string): boolean {
+  if (ix.programId !== TOKEN_PROGRAM || !temp || ix.data.length !== 1 || ix.data[0] !== TOKEN_CLOSE_ACCOUNT) return false;
+  const [account, destination, owner, ...rest] = ix.keys;
+  return (
+    rest.length === 0 &&
+    account?.pubkey === temp &&
+    account.isWritable &&
+    destination?.pubkey === authority &&
+    destination.isWritable &&
+    owner?.pubkey === authority &&
+    owner.isSigner
+  );
+}
+
 // The user's wallet signs this, so only these are accepted: compute budget settings (replaced later),
-// creating the user's own token account, and exactly one Phoenix SwapNative that sells at most the SOL
-// asked for, guarantees at least the debt back, and runs only on the user's accounts. No instruction may
-// need a signer other than the user.
+// creating the user's own token account, Phoenix's temporary dollar account (created before the swap and
+// closed back to the user after it), and exactly one Phoenix SwapNative that sells at most the SOL asked
+// for, guarantees at least the debt back, and runs only on the user's accounts. No instruction may need a
+// signer other than the user.
 export function assertSettlementSwap(instructions: ApiInstruction[], expected: SettlementExpectation): ValidatedSwap {
   let swap: SwapNativeData | null = null;
   let computeUnitLimit: number | null = null;
@@ -289,10 +329,27 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
   const kept: Instruction[] = [];
   const otherBudget: Instruction[] = [];
   const createdAccounts: string[] = [];
+  let tempAccount: string | null = null;
+  let tempClosed = false;
 
   for (const ix of instructions) {
     const stranger = ix.keys.find((key) => key.isSigner && key.pubkey !== expected.authority);
     if (stranger) throw new Error(`settlement needs an unexpected signer: ${stranger.pubkey}`);
+
+    if (ix.programId === TEMP_ACCOUNT_PROGRAM) {
+      if (tempAccount) throw new Error("settlement creates more than one temporary account");
+      if (swap) throw new Error("settlement creates a temporary account after the swap");
+      tempAccount = assertCreateTempAccount(ix, expected);
+      createdAccounts.push(tempAccount);
+      kept.push(toKitInstruction(ix));
+      continue;
+    }
+    if (isTempAccountClose(ix, tempAccount, expected.authority)) {
+      if (!swap || tempClosed) throw new Error("settlement closes the temporary account out of order");
+      tempClosed = true;
+      kept.push(toKitInstruction(ix));
+      continue;
+    }
 
     if (ix.programId === COMPUTE_BUDGET_PROGRAM) {
       const setting = readComputeBudget(ix.data);
@@ -312,7 +369,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
     }
     if (ix.programId === expected.phoenixProgram) {
       if (swap) throw new Error("settlement contains more than one swap");
-      swap = assertSwapNative(ix, expected, createdAccounts);
+      swap = assertSwapNative(ix, expected, createdAccounts, tempAccount ?? expected.quoteAccount);
       kept.push(toKitInstruction(ix));
       continue;
     }
@@ -320,6 +377,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
   }
 
   if (!swap) throw new Error("settlement contains no swap");
+  if (tempAccount && !tempClosed) throw new Error("settlement leaves its temporary account open");
   return {
     instructions: kept,
     amountIn: swap.amountIn,
@@ -508,6 +566,7 @@ export async function planSettlement(
     withdrawQueue: exchange.withdrawQueue,
     quoteAccount,
     wrappedSolAccount,
+    quoteMint: exchange.canonicalMint,
     arenas: [...exchange.globalTraderIndex, ...exchange.activeTraderBuffer],
     maxLamportsIn: lamports,
     debtMicroUsd: live.debtMicroUsd,
