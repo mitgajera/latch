@@ -65,6 +65,39 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     expect(() => assertSettlementSwap(extra, expected)).toThrow(/temporary account/);
   });
 
+  it("refuses a temp account that is an account Latch already knows", () => {
+    for (const reserved of [WALLET, expected.quoteAccount, expected.wrappedSolAccount, expected.traderAccount, expected.globalVault, ...expected.arenas]) {
+      const reused = answer();
+      reused[create].keys[1].pubkey = reserved;
+      expect(() => assertSettlementSwap(reused, expected), reserved).toThrow(/temporary account/);
+    }
+  });
+
+  it("refuses a temp account paid without the user's signature or write access", () => {
+    for (const flag of ["isSigner", "isWritable"] as const) {
+      const unsigned = answer();
+      unsigned[create].keys[0][flag] = false;
+      expect(() => assertSettlementSwap(unsigned, expected), flag).toThrow(/temporary account/);
+    }
+  });
+
+  it("refuses a temp account whose mint, system or token account is writable or swapped", () => {
+    for (const index of [2, 3, 4]) {
+      const writable = answer();
+      writable[create].keys[index].isWritable = true;
+      expect(() => assertSettlementSwap(writable, expected), String(index)).toThrow(/temporary account/);
+    }
+    const swapped = answer();
+    [swapped[create].keys[3], swapped[create].keys[4]] = [swapped[create].keys[4], swapped[create].keys[3]];
+    expect(() => assertSettlementSwap(swapped, expected)).toThrow(/temporary account/);
+  });
+
+  it("refuses a swap that ignores the temp account it created", () => {
+    const ignored = answer();
+    ignored[swap].keys[9].pubkey = expected.quoteAccount;
+    expect(() => assertSettlementSwap(ignored, expected)).toThrow(/quote token account/);
+  });
+
   it("refuses a temp account that is never closed, or closed with its rent going elsewhere", () => {
     const leftOpen = answer().slice(0, close);
     expect(() => assertSettlementSwap(leftOpen, expected)).toThrow(/temporary account/);

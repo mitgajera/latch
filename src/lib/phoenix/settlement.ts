@@ -286,7 +286,7 @@ function assertVenueInstruction(
 
 // Phoenix's CreateTempAccount, exactly: the user pays, one new account, Phoenix's dollar mint, and the
 // system and token programs. Returns the temporary account.
-function assertCreateTempAccount(ix: ApiInstruction, expected: SettlementExpectation): string {
+function assertCreateTempAccount(ix: ApiInstruction, expected: SettlementExpectation, created: readonly string[]): string {
   const fail = (): never => {
     throw new Error("settlement creates an unexpected temporary account");
   };
@@ -294,7 +294,20 @@ function assertCreateTempAccount(ix: ApiInstruction, expected: SettlementExpecta
   if (ix.keys.length !== 5) fail();
   const [payer, temp, mint, system, token] = ix.keys;
   if (payer.pubkey !== expected.authority || !payer.isSigner || !payer.isWritable) fail();
-  const reserved = [expected.authority, expected.quoteAccount, expected.wrappedSolAccount, expected.traderAccount];
+  // Never an account Latch already knows, nor one this transaction creates for another purpose.
+  const reserved = [
+    expected.authority,
+    expected.quoteAccount,
+    expected.wrappedSolAccount,
+    expected.traderAccount,
+    expected.phoenixProgram,
+    expected.globalConfig,
+    expected.perpAssetMap,
+    expected.globalVault,
+    expected.withdrawQueue,
+    ...expected.arenas,
+    ...created,
+  ];
   if (temp.isSigner || !temp.isWritable || reserved.includes(temp.pubkey)) fail();
   if (mint.pubkey !== expected.quoteMint || mint.isSigner || mint.isWritable) fail();
   if (system.pubkey !== SYSTEM_PROGRAM || system.isWritable || token.pubkey !== TOKEN_PROGRAM || token.isWritable) fail();
@@ -339,7 +352,7 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
     if (ix.programId === TEMP_ACCOUNT_PROGRAM) {
       if (tempAccount) throw new Error("settlement creates more than one temporary account");
       if (swap) throw new Error("settlement creates a temporary account after the swap");
-      tempAccount = assertCreateTempAccount(ix, expected);
+      tempAccount = assertCreateTempAccount(ix, expected, createdAccounts);
       createdAccounts.push(tempAccount);
       kept.push(toKitInstruction(ix));
       continue;
