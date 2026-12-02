@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/swap-temp-account.json";
 import type { ApiInstruction } from "./onboarding";
-import { assertSettlementSwap, type SettlementExpectation } from "./settlement";
+import { address } from "@solana/kit";
+import {
+  assertSettlementSwap,
+  assertWalletCoversSettlement,
+  SettlementNeedsSol,
+  SIGNATURE_FEE_LAMPORTS,
+  TOKEN_ACCOUNT_RENT_LAMPORTS,
+  type SettlementExpectation,
+} from "./settlement";
 
 // Phoenix's real swap answer for Latch's settlement (see the fixture's note). Since late 2026 Phoenix's
 // swap first creates a temporary account for its dollar token, swaps into it, then closes it back to the
@@ -158,6 +166,20 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     const noCreate = answer();
     noCreate.splice(create, 1);
     expect(() => assertSettlementSwap(noCreate, expected)).toThrow(/quote token account/);
+  });
+
+  it("makes the wallet cover the temp account's rent up front", async () => {
+    const { createdAccounts } = assertSettlementSwap(answer(), expected);
+    const rpcWith = (walletLamports: bigint) =>
+      ({
+        getMultipleAccounts: () => ({
+          send: async () => ({ value: [{ lamports: walletLamports }, ...createdAccounts.map(() => null)] }),
+        }),
+      }) as unknown as Parameters<typeof assertWalletCoversSettlement>[0];
+    const plan = { createdAccounts: createdAccounts.map((a) => address(a)), priorityFeeLamports: 0n };
+    const needed = SIGNATURE_FEE_LAMPORTS + BigInt(createdAccounts.length) * TOKEN_ACCOUNT_RENT_LAMPORTS;
+    await expect(assertWalletCoversSettlement(rpcWith(needed), address(WALLET), plan)).resolves.toBeUndefined();
+    await expect(assertWalletCoversSettlement(rpcWith(needed - 1n), address(WALLET), plan)).rejects.toBeInstanceOf(SettlementNeedsSol);
   });
 
   it("still refuses an unknown program", () => {
