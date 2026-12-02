@@ -72,7 +72,6 @@ const SWAP_NATIVE_ID: readonly number[] = Array.from(DISCRIMINANTS.SWAP_NATIVE);
 // a token close returns to the user in the same transaction. Its upgrade authority is Phoenix's root key.
 const TEMP_ACCOUNT_PROGRAM = "PrtuqNtGg3ssmMP3mwj4cqzCm1yM69qdjexfgUQTqkL";
 const CREATE_TEMP_ACCOUNT_ID: readonly number[] = [0x12, 0x74, 0xd8, 0xbc, 0x83, 0x89, 0xeb, 0x44];
-const JUPITER_V6_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 
 // SwapNative's fixed accounts, before the index arenas and then the venue's accounts.
 const SWAP_PROGRAM = 0;
@@ -241,15 +240,12 @@ function assertSwapNative(ix: ApiInstruction, expected: SettlementExpectation, c
 
   const venueAccounts = keys.slice(SWAP_FIXED_ACCOUNTS + expected.arenas.length);
   // A temporary dollar account is created and closed inside the transaction, so the balance simulation
-  // cannot see it. With one, the venue is held to Phoenix's helper, Jupiter and the already restricted
-  // system and token programs, and only Phoenix's helper may write to the temporary account.
+  // cannot see it. Only Phoenix's helper may write to it; the aggregator Phoenix routes through (it rotates,
+  // for example Jupiter or Titan) never touches the account the proceeds land in.
   const usesTempAccount = quoteAccount !== expected.quoteAccount;
   for (const venueIx of swap.venue) {
     const program = venueAccounts[venueIx.programIdIndex];
     if (!program) throw new Error("settlement venue instruction points past its accounts");
-    if (usesTempAccount && !TEMP_FLOW_VENUE_PROGRAMS.has(program)) {
-      throw new Error(`settlement venue uses a program not allowed with a temporary account: ${program}`);
-    }
     const accounts = venueIx.accounts.map((meta) => {
       const account = venueAccounts[meta.index];
       if (!account) throw new Error("settlement venue instruction points past its accounts");
@@ -294,14 +290,6 @@ function assertVenueInstruction(
     assertAssociatedTokenCreate({ programId: program, data: Array.from(data), keys: accounts.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false })) }, expected.authority);
   }
 }
-
-const TEMP_FLOW_VENUE_PROGRAMS: ReadonlySet<string> = new Set([
-  TEMP_ACCOUNT_PROGRAM,
-  JUPITER_V6_PROGRAM,
-  SYSTEM_PROGRAM,
-  TOKEN_PROGRAM,
-  ASSOCIATED_TOKEN_PROGRAM,
-]);
 
 // Phoenix's CreateTempAccount, exactly: the user pays, one new account, Phoenix's dollar mint, and the
 // system and token programs. Returns the temporary account.

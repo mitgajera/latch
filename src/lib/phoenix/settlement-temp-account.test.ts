@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/swap-temp-account.json";
+import titanFixture from "./fixtures/swap-temp-account-titan.json";
 import type { ApiInstruction } from "./onboarding";
 import { address } from "@solana/kit";
 import {
@@ -182,10 +183,17 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     await expect(assertWalletCoversSettlement(rpcWith(needed - 1n), address(WALLET), plan)).rejects.toBeInstanceOf(SettlementNeedsSol);
   });
 
-  it("holds the venue to Phoenix's helper, Jupiter and the token programs when a temp account is used", () => {
-    const rogue = answer();
-    for (const key of rogue[swap].keys) if (key.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") key.pubkey = STRANGER;
-    expect(() => assertSettlementSwap(rogue, expected)).toThrow(/not allowed with a temporary account/);
+  it("accepts Phoenix's real answer routed through another aggregator (Titan)", () => {
+    const result = assertSettlementSwap(structuredClone(titanFixture.instructions) as ApiInstruction[], expected);
+    expect(result.amountIn).toBe(197_435n);
+    expect(result.createdAccounts).toContain(TEMP);
+  });
+
+  it("refuses any aggregator that writes to the temp account, whichever it is", () => {
+    const titanUsdc = "EhtKqVrWwUsm1853A6rzmsiZ1ZbahCfNZAffZwirxDsf";
+    const redirected = structuredClone(titanFixture.instructions) as ApiInstruction[];
+    for (const key of redirected[swap].keys) if (key.pubkey === titanUsdc) key.pubkey = TEMP;
+    expect(() => assertSettlementSwap(redirected, expected)).toThrow(/outside Phoenix's helper/);
   });
 
   it("lets only Phoenix's helper write to the temp account", () => {
