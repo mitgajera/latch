@@ -363,6 +363,10 @@ export function assertSettlementSwap(instructions: ApiInstruction[], expected: S
       kept.push(toKitInstruction(ix));
       continue;
     }
+    // Any other close of the temporary account sends its rent, or its control, somewhere else.
+    if (tempAccount && ix.keys[0]?.pubkey === tempAccount && (ix.programId === TOKEN_PROGRAM || ix.programId === TOKEN_2022_PROGRAM)) {
+      throw new Error("settlement closes the temporary account to someone other than the user");
+    }
 
     if (ix.programId === COMPUTE_BUDGET_PROGRAM) {
       const setting = readComputeBudget(ix.data);

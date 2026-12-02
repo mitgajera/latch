@@ -103,13 +103,42 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     expect(() => assertSettlementSwap(leftOpen, expected)).toThrow(/temporary account/);
     const rentElsewhere = answer();
     rentElsewhere[close].keys[1].pubkey = STRANGER;
-    expect(() => assertSettlementSwap(rentElsewhere, expected)).toThrow();
+    expect(() => assertSettlementSwap(rentElsewhere, expected)).toThrow(/someone other than the user/);
+  });
+
+  it("refuses a close with another owner, an unsigned owner, extra accounts or the other token program", () => {
+    const otherOwner = answer();
+    otherOwner[close].keys[2] = { pubkey: STRANGER, isSigner: false, isWritable: false };
+    expect(() => assertSettlementSwap(otherOwner, expected)).toThrow(/someone other than the user/);
+    const unsigned = answer();
+    unsigned[close].keys[2].isSigner = false;
+    expect(() => assertSettlementSwap(unsigned, expected)).toThrow(/someone other than the user/);
+    const extra = answer();
+    extra[close].keys.push({ pubkey: STRANGER, isSigner: false, isWritable: true });
+    expect(() => assertSettlementSwap(extra, expected)).toThrow(/someone other than the user/);
+    const token2022 = answer();
+    token2022[close].programId = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+    expect(() => assertSettlementSwap(token2022, expected)).toThrow(/someone other than the user/);
   });
 
   it("refuses closing any token account other than the temp one", () => {
     const wrongAccount = answer();
     wrongAccount[close].keys[0].pubkey = expected.quoteAccount;
-    expect(() => assertSettlementSwap(wrongAccount, expected)).toThrow();
+    expect(() => assertSettlementSwap(wrongAccount, expected)).toThrow(/unexpected program/);
+  });
+
+  it("refuses a close with no temp account, before the swap, or twice", () => {
+    const noCreate = answer();
+    noCreate.splice(create, 1);
+    noCreate[swap - 1].keys[9].pubkey = expected.quoteAccount;
+    expect(() => assertSettlementSwap(noCreate, expected)).toThrow(/unexpected program/);
+    const early = answer();
+    const [closed] = early.splice(close, 1);
+    early.splice(swap, 0, closed);
+    expect(() => assertSettlementSwap(early, expected)).toThrow(/out of order/);
+    const twice = answer();
+    twice.push(structuredClone(twice[close]));
+    expect(() => assertSettlementSwap(twice, expected)).toThrow(/out of order/);
   });
 
   it("refuses a second temp account, or one created after the swap", () => {
