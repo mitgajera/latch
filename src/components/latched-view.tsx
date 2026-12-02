@@ -166,7 +166,7 @@ export function LatchedView({
               Unlatch sends your SOL back to your wallet. From then on its dollar value moves with SOL again.
             </p>
             <ReviewList className="mt-3">
-              <ReviewRow label="SOL back now" value={`${sol(plan.withdrawNowLamports)} SOL`} />
+              <ReviewRow label="SOL back now" value={`${sol(plan.withdrawNowLamports, 3)} SOL`} />
               {reserve && <ReviewRow label="Shortly after" value={reserve} />}
               <ReviewRow label="Worth now" value={usd(backValue)} />
               <ReviewRow label="Your latched value" value={usd(summary.heldValueMicroUsd)} />
@@ -230,7 +230,7 @@ export function LatchedView({
           <section className="border-t border-line px-6 py-[22px]">
             <h3 className="text-[15px] font-medium text-muted">Unlatch</h3>
             <p className="tabular mt-1 text-sm leading-relaxed text-muted">
-              {sol(plan.withdrawNowLamports)} SOL back now
+              {sol(plan.withdrawNowLamports, 3)} SOL back now
               {BigInt(plan.reserveLamports) > 0n ? ` and about ${sol(plan.reserveLamports, 3)} SOL shortly after, once the last fee settles` : ""}. Same dollar
               value, minus fees.
             </p>
