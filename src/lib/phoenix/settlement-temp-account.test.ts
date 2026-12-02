@@ -182,6 +182,20 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     await expect(assertWalletCoversSettlement(rpcWith(needed - 1n), address(WALLET), plan)).rejects.toBeInstanceOf(SettlementNeedsSol);
   });
 
+  it("holds the venue to Phoenix's helper, Jupiter and the token programs when a temp account is used", () => {
+    const rogue = answer();
+    for (const key of rogue[swap].keys) if (key.pubkey === "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4") key.pubkey = STRANGER;
+    expect(() => assertSettlementSwap(rogue, expected)).toThrow(/not allowed with a temporary account/);
+  });
+
+  it("lets only Phoenix's helper write to the temp account", () => {
+    // Point the venue's USDC account, which Jupiter writes to, at the temp account instead.
+    const venueUsdc = "EhtKqVrWwUsm1853A6rzmsiZ1ZbahCfNZAffZwirxDsf";
+    const redirected = answer();
+    for (const key of redirected[swap].keys) if (key.pubkey === venueUsdc) key.pubkey = TEMP;
+    expect(() => assertSettlementSwap(redirected, expected)).toThrow(/outside Phoenix's helper/);
+  });
+
   it("still refuses an unknown program", () => {
     const unknown = answer();
     unknown[create].programId = STRANGER;
