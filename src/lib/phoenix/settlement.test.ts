@@ -749,6 +749,16 @@ describe("assertSettlementSimulation", () => {
     await expect(run(closed, created)).rejects.toThrow(/more SOL/);
   });
 
+  it("allows no rent for an idempotent create of an account that already existed", async () => {
+    // The route names the user's existing wrapped SOL account as created, then moves one rent's worth away.
+    const created = { createdAccounts: [w.wrappedSol], priorityFeeLamports: 0n };
+    const { rpc } = fakeRpc(
+      [wallet(BEFORE), null, token(0n)],
+      [wallet(BEFORE + WITHDRAW - SIGNATURE_FEE_LAMPORTS - RENT), null, token(0n)],
+    );
+    await expect(run(rpc, created)).rejects.toThrow(/more SOL/);
+  });
+
   it("rejects losing tokens or gaining a delegate on the user's token accounts", async () => {
     const ok = wallet(BEFORE + WITHDRAW);
     const { rpc: drained } = fakeRpc([wallet(BEFORE), token(7n), null], [ok, token(6n), null]);

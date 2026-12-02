@@ -816,11 +816,13 @@ export async function assertSettlementSimulation(
   }
 
   // Rent the wallet paid into accounts the checks allowed it to create and that the transaction kept open,
-  // at most one token account's rent each. Anything created and closed again costs nothing overall.
+  // at most one token account's rent each. Anything created and closed again costs nothing overall, and
+  // an idempotent create of an account that already existed costs nothing at all.
   let rentKept = 0n;
   for (const created of costs.createdAccounts) {
-    const now = post[watched.indexOf(created)];
-    if (now) rentKept += now.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? now.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS;
+    const i = watched.indexOf(created);
+    const now = post[i];
+    if (now && !pre[i]) rentKept += now.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? now.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS;
   }
   const maxCost = SIGNATURE_FEE_LAMPORTS + costs.priorityFeeLamports + rentKept;
   if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - maxCost) {
