@@ -50,10 +50,6 @@ export const WITHDRAW_COMPUTE_UNITS = 100_000;
 export const MAX_COMPUTE_UNITS = 1_400_000;
 // Same cap as onboarding: at most 1 lamport per compute unit, about 0.0014 SOL in all.
 export const MAX_MICRO_LAMPORTS_PER_UNIT = 1_000_000n;
-// The most the wallet may end up short of "balance before + SOL withdrawn" when the transaction is
-// simulated: network fee, the priority fee above and token account rent fit well inside it.
-// Network fee, at most 0.0014 SOL of priority fee, and rent for up to two new token accounts.
-export const MAX_WALLET_COST_LAMPORTS = 6_000_000n;
 const MAX_TRANSACTION_BYTES = 1232;
 const MAX_ATA_INSTRUCTIONS = 2;
 
@@ -768,9 +764,14 @@ export async function assertSettlementSimulation(
   transaction: string,
   withdrawLamports: bigint,
   tokenAccounts: readonly Address[],
-  writableAccounts: readonly Address[] = [],
+  writableAccounts: readonly Address[],
+  // What the transaction may legitimately cost the wallet, and nothing more: the base fee, Latch's own
+  // priority fee, and the rent of accounts it was checked to create that still exist afterwards.
+  costs: { createdAccounts: readonly Address[]; priorityFeeLamports: bigint },
 ): Promise<void> {
-  const others = writableAccounts.filter((account) => account !== authority && !tokenAccounts.includes(account));
+  const others = [...writableAccounts, ...costs.createdAccounts].filter(
+    (account, i, all) => account !== authority && !tokenAccounts.includes(account) && all.indexOf(account) === i,
+  );
   const watched = [authority, ...tokenAccounts, ...others];
   const before = await readAccounts(rpc, watched);
   const { value } = await rpc
@@ -814,7 +815,15 @@ export async function assertSettlementSimulation(
     }
   }
 
-  if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - MAX_WALLET_COST_LAMPORTS) {
+  // Rent the wallet paid into accounts the checks allowed it to create and that the transaction kept open,
+  // at most one token account's rent each. Anything created and closed again costs nothing overall.
+  let rentKept = 0n;
+  for (const created of costs.createdAccounts) {
+    const now = post[watched.indexOf(created)];
+    if (now) rentKept += now.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? now.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS;
+  }
+  const maxCost = SIGNATURE_FEE_LAMPORTS + costs.priorityFeeLamports + rentKept;
+  if (walletAfter.lamports < walletBefore.lamports + withdrawLamports + refunded - maxCost) {
     throw new SettlementRejected("settlement would take more SOL from the wallet than expected");
   }
 }
