@@ -419,27 +419,33 @@ function u64le(value: bigint): number[] {
 
 // Phoenix's estimate covers only the swap, so the withdraw's compute is added and Phoenix's priority
 // price is kept, capped.
+// With a priority price but no estimate, the limit is set to the maximum explicitly: the runtime's
+// default limit would make the fee paid smaller than the fee allowed for in the simulation check.
 export function computeBudgetInstructions(swapUnits: number | null, microLamportsPerUnit: bigint | null): Instruction[] {
   const program = address(COMPUTE_BUDGET_PROGRAM);
   const out: Instruction[] = [];
-  if (swapUnits && swapUnits > 0) {
-    const units = Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS);
-    out.push({ programAddress: program, data: Uint8Array.from([2, ...u32le(units)]) });
+  const price = priorityPrice(microLamportsPerUnit);
+  if ((swapUnits && swapUnits > 0) || price > 0n) {
+    out.push({ programAddress: program, data: Uint8Array.from([2, ...u32le(computeUnits(swapUnits))]) });
   }
-  if (microLamportsPerUnit && microLamportsPerUnit > 0n) {
-    const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
-    out.push({ programAddress: program, data: Uint8Array.from([3, ...u64le(price)]) });
-  }
+  if (price > 0n) out.push({ programAddress: program, data: Uint8Array.from([3, ...u64le(price)]) });
   return out;
 }
 
-// The most the priority fee can cost: the capped price over the limit set, or the network maximum when
-// no limit is set.
+// What the priority fee costs: the capped price over the limit computeBudgetInstructions sets.
 export function maxPriorityFeeLamports(swapUnits: number | null, microLamportsPerUnit: bigint | null): bigint {
+  const price = priorityPrice(microLamportsPerUnit);
+  if (price === 0n) return 0n;
+  return divCeil(BigInt(computeUnits(swapUnits)) * price, 1_000_000n);
+}
+
+function computeUnits(swapUnits: number | null): number {
+  return swapUnits && swapUnits > 0 ? Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS) : MAX_COMPUTE_UNITS;
+}
+
+function priorityPrice(microLamportsPerUnit: bigint | null): bigint {
   if (!microLamportsPerUnit || microLamportsPerUnit <= 0n) return 0n;
-  const price = microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
-  const units = swapUnits && swapUnits > 0 ? Math.min(MAX_COMPUTE_UNITS, swapUnits + WITHDRAW_COMPUTE_UNITS) : MAX_COMPUTE_UNITS;
-  return divCeil(BigInt(units) * price, 1_000_000n);
+  return microLamportsPerUnit > MAX_MICRO_LAMPORTS_PER_UNIT ? MAX_MICRO_LAMPORTS_PER_UNIT : microLamportsPerUnit;
 }
 
 export interface SettlementPlan {

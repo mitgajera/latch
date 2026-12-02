@@ -408,6 +408,15 @@ describe("computeBudgetInstructions", () => {
     expect(new DataView(maxPrice.data!.buffer).getBigUint64(1, true)).toBe(MAX_MICRO_LAMPORTS_PER_UNIT);
     expect(computeBudgetInstructions(null, null)).toEqual([]);
   });
+
+  it("sets the limit it charges for when there is a price but no estimate", () => {
+    for (const units of [null, 0]) {
+      const [limit, price] = computeBudgetInstructions(units, 1_000n);
+      expect(new DataView(limit.data!.buffer).getUint32(1, true)).toBe(MAX_COMPUTE_UNITS);
+      expect(new DataView(price.data!.buffer).getBigUint64(1, true)).toBe(1_000n);
+      expect(maxPriorityFeeLamports(units, 1_000n)).toBe(BigInt(MAX_COMPUTE_UNITS) / 1_000n);
+    }
+  });
 });
 
 describe("planSettlement", () => {
