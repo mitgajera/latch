@@ -31,7 +31,8 @@ function answer(): ApiInstruction[] {
   return structuredClone(fixture.instructions) as ApiInstruction[];
 }
 
-const [budget, create, swap, close] = [0, 1, 2, 3];
+// Positions in Phoenix's answer: 0 is the compute budget, then these.
+const [create, swap, close] = [1, 2, 3];
 
 describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
   it("accepts Phoenix's real answer: create, swap into the temp account, close back to the user", () => {
@@ -44,13 +45,15 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
       expected.phoenixProgram,
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     ]);
-    expect(budget).toBe(0);
   });
 
-  it("refuses a temp account paid by someone else or with a stranger as signer", () => {
+  it("refuses a temp account with a stranger as signer, or paid by someone else", () => {
+    const strangerSigns = answer();
+    strangerSigns[create].keys[0].pubkey = STRANGER;
+    expect(() => assertSettlementSwap(strangerSigns, expected)).toThrow(/unexpected signer/);
     const paidByStranger = answer();
-    paidByStranger[create].keys[0].pubkey = STRANGER;
-    expect(() => assertSettlementSwap(paidByStranger, expected)).toThrow();
+    paidByStranger[create].keys[0] = { pubkey: STRANGER, isSigner: false, isWritable: true };
+    expect(() => assertSettlementSwap(paidByStranger, expected)).toThrow(/temporary account/);
   });
 
   it("refuses a temp account for another mint, other data or extra accounts", () => {
@@ -145,10 +148,10 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     const twice = answer();
     twice.splice(create + 1, 0, structuredClone(twice[create]));
     expect(() => assertSettlementSwap(twice, expected)).toThrow(/temporary account/);
+    // Created as expected, then created again after the swap.
     const late = answer();
-    const [created] = late.splice(create, 1);
-    late.splice(close - 1, 0, created);
-    expect(() => assertSettlementSwap(late, expected)).toThrow();
+    late.splice(swap + 1, 0, structuredClone(late[create]));
+    expect(() => assertSettlementSwap(late, expected)).toThrow(/more than one temporary account|after the swap/);
   });
 
   it("refuses a swap into the temp account when no temp account was created", () => {
@@ -161,6 +164,5 @@ describe("assertSettlementSwap with Phoenix's temporary dollar account", () => {
     const unknown = answer();
     unknown[create].programId = STRANGER;
     expect(() => assertSettlementSwap(unknown, expected)).toThrow(/unexpected program/);
-    expect(swap).toBe(2);
   });
 });
