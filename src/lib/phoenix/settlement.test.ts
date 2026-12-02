@@ -29,7 +29,7 @@ import {
   type Instruction,
 } from "@solana/kit";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { LatchPhoenixContext } from "./client";
 import type { ApiInstruction } from "./onboarding";
 import {
@@ -464,6 +464,20 @@ describe("planSettlement", () => {
     computeUnitLimit: 250_000,
     blockhash: SYSTEM,
     lastValidBlockHeight: 1,
+  });
+
+  it("logs Phoenix's whole answer when it refuses it, and still refuses", async () => {
+    const stranger = { programId: w.venueProgram, keys: [{ pubkey: w.wallet, isSigner: true, isWritable: true }], data: [1, 2, 255] };
+    const { ctx } = fakeContext(async (request) => ({ ...(await response(request)), instructions: [stranger] }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await expect(planSettlement(ctx, w.wallet, live(), PRICE, SLIPPAGE)).rejects.toBeInstanceOf(SettlementRejected);
+      const logged = JSON.parse(String(warn.mock.calls[0][1]));
+      expect(logged.instructions).toEqual([{ program: w.venueProgram, accounts: [`${w.wallet} signer writable`], data: "0102ff" }]);
+      expect(logged.expected.canonicalMint).toBe(w.mint);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("sends the user's Phoenix sign-in only as the bearer token of its own swap request", async () => {

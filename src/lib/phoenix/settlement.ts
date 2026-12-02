@@ -413,6 +413,35 @@ function rejectUnless<T>(work: () => T): T {
   }
 }
 
+function hex(data: readonly number[] | Uint8Array): string {
+  return Array.from(data, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// The whole answer, readable in a log line: each instruction's program, accounts with their signer and
+// writable flags, and data in hex, plus what Latch expected the user's token accounts to be.
+export function describeSwapResponse(response: BuildSwapTransactionResponse, expected: Record<string, string>) {
+  return {
+    venue: response.venue,
+    amountInAtoms: response.amountInAtoms,
+    lookupTables: response.addressLookupTableAddresses,
+    expected,
+    instructions: response.instructions.map((ix) => ({
+      program: ix.programId,
+      accounts: ix.keys.map((key) => `${key.pubkey}${key.isSigner ? " signer" : ""}${key.isWritable ? " writable" : ""}`),
+      data: hex(ix.data),
+    })),
+  };
+}
+
+function rejectUnlessLogged<T>(response: BuildSwapTransactionResponse, expected: Record<string, string>, work: () => T): T {
+  try {
+    return rejectUnless(work);
+  } catch (error) {
+    console.warn("Settlement swap refused. Phoenix answered:", JSON.stringify(describeSwapResponse(response, expected)));
+    throw error;
+  }
+}
+
 // Asks Phoenix's swap route for the swap, validates it, and appends the withdraw of every lamport the
 // swap does not sell. Phoenix's own unsigned transaction is not used: the swap and withdraw are signed
 // together so the SOL comes back with one approval.
@@ -466,8 +495,10 @@ export async function planSettlement(
     userTokenAccount(authority, exchange.canonicalMint),
     userTokenAccount(authority, WRAPPED_SOL_MINT),
   ]);
-  // Anything Phoenix returns that fails these checks is refused as a whole, never partly used.
-  const swap = rejectUnless(() => assertSettlementSwap(response.instructions, {
+  // Anything Phoenix returns that fails these checks is refused as a whole, never partly used. A refused
+  // answer is logged in full (it is public transaction data, nothing from the sign-in), so a change in
+  // Phoenix's swap shape can be studied from a real answer rather than guessed at.
+  const swap = rejectUnlessLogged(response, { quoteAccount, wrappedSolAccount, canonicalMint: exchange.canonicalMint }, () => assertSettlementSwap(response.instructions, {
     authority,
     phoenixProgram: phoenixProgramAddress,
     traderAccount: live.traderAccount,
