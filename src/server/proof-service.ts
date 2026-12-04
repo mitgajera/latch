@@ -9,6 +9,7 @@ import type { RawTransaction } from "@/lib/phoenix/activity";
 import { AccountNotFoundError } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
 import { readLiveAccount } from "@/lib/phoenix/unlatch";
+import { DEMO_WALLET } from "@/lib/client/proof";
 import { aggregateProof, toProofEntry, type ProofEntry, type ProofSummary, type WalletSnapshot } from "@/lib/proof/proof";
 import { ConfigError } from "./http";
 import { marketSummary, phoenixContext } from "./latch-service";
@@ -16,7 +17,7 @@ import { RateLimiter } from "./rate-limit";
 
 // Latch adds no marker of its own to the transactions it builds (no memo, and the builder fee is off),
 // so the proof follows a configured list of Latch wallets rather than discovering them on chain.
-export const DEMO_WALLET = "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo";
+export { DEMO_WALLET };
 const MAX_WALLETS = 20;
 // Recent transactions read per wallet. Each one is an RPC call, so the page stays cheap.
 const SIGNATURES_PER_WALLET = 40;
