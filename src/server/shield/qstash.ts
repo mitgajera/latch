@@ -84,3 +84,18 @@ export function verifyQStash(config: QStashConfig, token: string | null, rawBody
     checkWithKey(token, config.nextSigningKey, rawBody, url, nowSeconds)
   );
 }
+
+// Creates or replaces a recurring call; the same id always names the same schedule.
+export async function upsertSchedule(config: QStashConfig, id: string, url: string, cron: string): Promise<void> {
+  const response = await fetch(`${config.baseUrl}/v2/schedules/${url}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${config.token}`,
+      "upstash-cron": cron,
+      "upstash-schedule-id": id,
+      "upstash-retries": "2",
+    },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw new Error(`QStash schedule answered ${response.status}`);
+}

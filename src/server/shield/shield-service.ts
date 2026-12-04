@@ -90,7 +90,7 @@ export function shieldableEvents(now: number): MarketEvent[] {
   return demoEnabled() ? [demoEvent(now), ...events] : events;
 }
 
-async function traderAccountOf(authority: Authority): Promise<string> {
+export async function traderAccountOf(authority: Authority): Promise<string> {
   const { ctx } = phoenixContext();
   try {
     return String((await readLiveAccount(ctx, authority)).traderAccount);
@@ -100,7 +100,7 @@ async function traderAccountOf(authority: Authority): Promise<string> {
 }
 
 // Whether Latch's signer is on the wallet with exactly the policy made for this user.
-async function signerOn(signer: SignerConfig, authority: Authority, traderAccount: string) {
+export async function signerOn(signer: SignerConfig, authority: Authority, traderAccount: string) {
   const wallet = await walletByAddress(signer, authority);
   const policyId = wallet ? latchSignerPolicy(signer, wallet) : null;
   if (!wallet || !policyId) return null;
@@ -227,7 +227,7 @@ export class RetryLater extends Error {}
 
 const LOCK_GRACE_MS = 5 * 60_000;
 
-function isPermanent(error: unknown): boolean {
+export function isPermanent(error: unknown): boolean {
   return error instanceof PrivySignerError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 429;
 }
 
