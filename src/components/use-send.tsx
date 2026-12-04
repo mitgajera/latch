@@ -15,8 +15,9 @@ export type SendState =
 // With `submit`, the wallet only signs and `submit` hands the signed transaction to the server, which gets
 // it co-signed and broadcast; it returns the signature.
 // `setLabel` lets a build step say what it is waiting on, for example a sign-in in the wallet.
+// `note`: said before any failure once signing starts, for a build that already sent something earlier.
 export type Build = (setLabel: (label: string) => void) => Promise<
-  { transaction: string; submit?: (signedTransaction: string) => Promise<string> } | { reason: string }
+  { transaction: string; submit?: (signedTransaction: string) => Promise<string>; note?: string } | { reason: string }
 >;
 
 // Wallet Standard and injected wallets report a user rejection as code 4001; Privy's own modal
@@ -42,6 +43,7 @@ export function useSend(onDone: () => void) {
     async (build: Build) => {
       setState({ status: "working", label: "Preparing" });
       let signing = false;
+      let note: string | undefined;
       try {
         const built = await build((label) => setState({ status: "working", label }));
         if ("reason" in built) {
@@ -53,6 +55,7 @@ export function useSend(onDone: () => void) {
           setState({ status: "stopped", message: "Sign in to continue. Nothing was sent." });
           return;
         }
+        note = built.note;
         setState({ status: "working", label: "Confirm in your wallet" });
         signing = true;
         const signature = built.submit
@@ -61,7 +64,8 @@ export function useSend(onDone: () => void) {
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
-        setState({ status: "stopped", message: describe(error, signing), signed: signing && !isUserRejection(error) });
+        const message = describe(error, signing);
+        setState({ status: "stopped", message: note ? `${note} ${message}` : message, signed: signing && !isUserRejection(error) });
       }
     },
     [wallet, onDone],
