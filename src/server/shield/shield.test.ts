@@ -54,7 +54,7 @@ describe("latchSignerPolicy", () => {
 });
 
 describe("verifyQStash", () => {
-  const config: QStashConfig = { token: "t", currentSigningKey: "current", nextSigningKey: "next" };
+  const config: QStashConfig = { baseUrl: "https://qstash.upstash.io", token: "t", currentSigningKey: "current", nextSigningKey: "next" };
   const url = "https://latch.example/api/shield/run";
   const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64url");
   function token(key: string, claims: Record<string, unknown>, alg = "HS256") {

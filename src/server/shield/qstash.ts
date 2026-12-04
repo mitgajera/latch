@@ -3,9 +3,10 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 // Upstash QStash delivers an HTTP call to Latch at an exact future time, so Event Shield needs no
 // server of its own. Plain REST; the callback is checked against QStash's signing keys.
 
-const API = "https://qstash.upstash.io/v2";
 
 export interface QStashConfig {
+  // The account's own region endpoint, for example the EU one; QSTASH_URL as Upstash shows it.
+  baseUrl: string;
   token: string;
   currentSigningKey: string;
   nextSigningKey: string;
@@ -16,11 +17,13 @@ export function qstashConfig(): QStashConfig | null {
   const currentSigningKey = process.env.QSTASH_CURRENT_SIGNING_KEY;
   const nextSigningKey = process.env.QSTASH_NEXT_SIGNING_KEY;
   if (!token || !currentSigningKey || !nextSigningKey) return null;
-  return { token, currentSigningKey, nextSigningKey };
+  const baseUrl = (process.env.QSTASH_URL ?? "https://qstash.upstash.io").replace(/\/$/, "");
+  if (!/^https:\/\/qstash[a-z0-9.-]*\.upstash\.io$/.test(baseUrl)) return null;
+  return { baseUrl, token, currentSigningKey, nextSigningKey };
 }
 
 export async function publishAt(config: QStashConfig, url: string, body: unknown, at: Date): Promise<string> {
-  const response = await fetch(`${API}/publish/${url}`, {
+  const response = await fetch(`${config.baseUrl}/v2/publish/${url}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${config.token}`,
@@ -38,7 +41,7 @@ export async function publishAt(config: QStashConfig, url: string, body: unknown
 }
 
 export async function cancelMessage(config: QStashConfig, messageId: string): Promise<void> {
-  const response = await fetch(`${API}/messages/${encodeURIComponent(messageId)}`, {
+  const response = await fetch(`${config.baseUrl}/v2/messages/${encodeURIComponent(messageId)}`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${config.token}` },
     signal: AbortSignal.timeout(10_000),
