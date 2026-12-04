@@ -7,6 +7,7 @@ import { useCallback, useState } from "react";
 const SIGNED_HOLD_MS = 30_000;
 import { useWallet } from "./wallet";
 import { ApiError } from "@/lib/client/api";
+import { TransactionFailed } from "@/lib/client/confirm";
 
 export type SendState =
   | { status: "idle" }
@@ -38,6 +39,7 @@ function describe(error: unknown, signing: boolean): string {
   if (error instanceof ApiError) return error.message;
   if (!signing) return "Could not prepare that. Nothing was sent. Try again.";
   if (isUserRejection(error)) return "You cancelled. Nothing was sent.";
+  if (error instanceof TransactionFailed) return "That did not go through on chain, so nothing changed. You can try again.";
   return "Still confirming. If it went through, this page updates in a few seconds; you can try again in 30 seconds if it did not.";
 }
 
@@ -71,7 +73,7 @@ export function useSend(onDone: () => void) {
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
-        const signed = signing && !isUserRejection(error);
+        const signed = signing && !isUserRejection(error) && !(error instanceof TransactionFailed);
         const message = describe(error, signing);
         setState({ status: "stopped", message: note ? `${note} ${message}` : message, signed });
         // A wallet can time out waiting for confirmation after the transaction landed, so read the

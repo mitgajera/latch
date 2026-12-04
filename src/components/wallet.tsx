@@ -11,6 +11,7 @@ import {
   useWallets,
 } from "@privy-io/react-auth/solana";
 import { getBase58Decoder, getBase64Decoder, getBase64Encoder } from "@solana/kit";
+import { waitForConfirmation } from "@/lib/client/confirm";
 
 interface WalletState {
   ready: boolean;
@@ -115,9 +116,13 @@ function PrivyWallet({ children }: { children: ReactNode }) {
         transaction: new Uint8Array(getBase64Encoder().encode(base64Transaction)),
         wallet,
         chain: "solana:mainnet",
-        options: { uiOptions: { showWalletUIs: options?.walletPrompt ?? false } },
+        // Sent without the wallet's own confirmation wait, which uses Solana's public endpoint and
+        // often times out after the transaction is in; Latch confirms through its own instead.
+        options: { uiOptions: { showWalletUIs: options?.walletPrompt ?? false }, optimisticBroadcast: true },
       });
-      return getBase58Decoder().decode(signature);
+      const sent = getBase58Decoder().decode(signature);
+      await waitForConfirmation(sent);
+      return sent;
     },
     [wallet, signAndSendTransaction],
   );
