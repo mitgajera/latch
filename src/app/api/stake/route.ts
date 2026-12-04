@@ -1,4 +1,4 @@
-import { handleError, json, readBody, requireAddress } from "@/server/http";
+import { ConfigError, handleError, json, readBody, requireAddress, UserError } from "@/server/http";
 import { clientIp, enforce } from "@/server/rate-limit";
 import { stakeSummaryByIp } from "@/server/stake-limits";
 import { stakingSummary } from "@/server/staking-service";
@@ -10,6 +10,9 @@ export async function POST(request: Request) {
     const authority = requireAddress(body.authority, "authority");
     return json(await stakingSummary(authority));
   } catch (error) {
-    return handleError(error);
+    if (error instanceof UserError || error instanceof ConfigError) return handleError(error);
+    // Anything else here is a failed chain read (the wallet or Jito's pool), not Phoenix.
+    console.error(error);
+    return json({ error: "Could not reach the Solana network. Please try again." }, 502);
   }
 }
