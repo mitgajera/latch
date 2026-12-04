@@ -18,6 +18,7 @@ import {
 import { cancelMessage, publishAt, qstashConfig, type QStashConfig } from "./qstash";
 import {
   activeShields,
+  activeTriggers,
   getShield,
   insertShield,
   listShields,
@@ -173,6 +174,7 @@ export async function createShield(request: Request, authority: Authority, event
   const traderAccount = await traderAccountOf(authority);
   if (!(await signerOn(signer, authority, traderAccount))) throw new UserError("Turn on Event Shield for this wallet first.", 409);
   if ((await activeShields(authority)).length > 0) throw new UserError(ONE_AT_A_TIME, 409);
+  if ((await activeTriggers(authority)).length > 0) throw new UserError("An automatic protection is already set. Cancel it first.", 409);
   const summary = await accountSummary(authority);
   if (summary.status !== "cash" && summary.status !== "empty") throw new UserError("Unlatch first: a shield latches and unlatches on its own.", 409);
 

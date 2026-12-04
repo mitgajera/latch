@@ -8,7 +8,7 @@ import { requireOwner } from "./privy-auth";
 import { signAndSend, signerConfig } from "./privy-signer";
 import { qstashConfig, upsertSchedule } from "./qstash";
 import { createSolanaRpc, type Signature } from "@solana/kit";
-import { activeShields, enabledGuards, getGuard, guardActed, setGuard, shieldStoreConfigured, touchGuard } from "./store";
+import { activeShields, activeTriggers, enabledGuards, getGuard, guardActed, setGuard, shieldStoreConfigured, touchGuard } from "./store";
 import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
 
 // Earnings guard: once an hour, read Phoenix's hourly rates. If latched SOL has been paying instead of
@@ -111,7 +111,10 @@ export async function runGuard(): Promise<Record<string, string>> {
     await touchGuard(authority);
     try {
       // An Event Shield in progress owns this latch through its announcement.
-      if ((await activeShields(authority)).some((s) => s.status !== "scheduled")) {
+      if (
+        (await activeShields(authority)).some((s) => s.status !== "scheduled") ||
+        (await activeTriggers(authority)).some((t) => t.status !== "armed")
+      ) {
         outcome[authority] = "shield in progress";
         continue;
       }

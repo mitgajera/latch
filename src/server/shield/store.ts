@@ -32,6 +32,7 @@ type Sql = ReturnType<typeof neon>;
 let client: Sql | null = null;
 let schemaReady: Promise<unknown> | null = null;
 let guardSchemaReady: Promise<unknown> | null = null;
+let triggerSchemaReady: Promise<unknown> | null = null;
 
 export function shieldStoreConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -77,12 +78,36 @@ async function db(): Promise<Sql> {
       last_signature text,
       updated_at timestamptz not null default now()
     )`;
+  triggerSchemaReady ??= client`
+    create table if not exists triggers (
+      id uuid primary key default gen_random_uuid(),
+      authority text not null,
+      kind text not null,
+      level_micro_usd numeric(20, 0) not null,
+      threshold_percent integer,
+      lamports numeric(20, 0) not null,
+      max_hours integer not null,
+      status text not null default 'armed',
+      hedged_lamports numeric(20, 0),
+      locked_at timestamptz,
+      lock_signature text,
+      unlock_signature text,
+      note text,
+      attempt integer not null default 0,
+      pending_signature text,
+      created_at timestamptz not null default now()
+    )`.then(
+    () => client!`create unique index if not exists triggers_one_active on triggers (authority)
+      where status in ('armed', 'locking', 'locked', 'unlocking')`,
+  );
   try {
     await schemaReady;
     await guardSchemaReady;
+    await triggerSchemaReady;
   } catch (error) {
     schemaReady = null;
     guardSchemaReady = null;
+    triggerSchemaReady = null;
     throw error;
   }
   return client;
@@ -237,4 +262,125 @@ export async function guardActed(authority: string, note: string, signature: str
 export async function touchGuard(authority: string) {
   const sql = await db();
   await sql`update guards set updated_at = now() where authority = ${authority} and enabled`;
+}
+
+// Odds Shield and Price Shield: one row per trigger, one active per wallet.
+export type TriggerStatus = "armed" | "locking" | "locked" | "unlocking" | "done" | "failed" | "cancelled";
+
+export interface TriggerRow {
+  id: string;
+  authority: string;
+  kind: "odds" | "price";
+  levelMicroUsd: bigint;
+  thresholdPercent: number | null;
+  lamports: bigint;
+  maxHours: number;
+  status: TriggerStatus;
+  hedgedLamports: bigint | null;
+  lockedAt: Date | null;
+  lockSignature: string | null;
+  unlockSignature: string | null;
+  note: string | null;
+  // Send attempts so far; each attempt signs under its own Privy key.
+  attempt: number;
+  // The last transaction sent and not yet known to have landed or failed.
+  pendingSignature: string | null;
+  createdAt: Date;
+}
+
+const big = (v: unknown) => (v === null || v === undefined ? null : BigInt(String(v)));
+
+function toTrigger(row: Row): TriggerRow {
+  return {
+    id: String(row.id),
+    authority: String(row.authority),
+    kind: row.kind as "odds" | "price",
+    levelMicroUsd: BigInt(String(row.level_micro_usd)),
+    thresholdPercent: row.threshold_percent === null ? null : Number(row.threshold_percent),
+    lamports: BigInt(String(row.lamports)),
+    maxHours: Number(row.max_hours),
+    status: row.status as TriggerStatus,
+    hedgedLamports: big(row.hedged_lamports),
+    lockedAt: row.locked_at ? new Date(row.locked_at as string) : null,
+    lockSignature: (row.lock_signature as string | null) ?? null,
+    unlockSignature: (row.unlock_signature as string | null) ?? null,
+    note: (row.note as string | null) ?? null,
+    attempt: Number(row.attempt ?? 0),
+    pendingSignature: (row.pending_signature as string | null) ?? null,
+    createdAt: new Date(row.created_at as string),
+  };
+}
+
+export interface NewTrigger {
+  authority: string;
+  kind: "odds" | "price";
+  levelMicroUsd: bigint;
+  thresholdPercent: number | null;
+  lamports: bigint;
+  maxHours: number;
+}
+
+export class TriggerExists extends Error {}
+
+export async function insertTrigger(input: NewTrigger): Promise<TriggerRow> {
+  const sql = await db();
+  const rows = (await sql`
+    insert into triggers (authority, kind, level_micro_usd, threshold_percent, lamports, max_hours)
+    values (${input.authority}, ${input.kind}, ${input.levelMicroUsd.toString()}, ${input.thresholdPercent},
+            ${input.lamports.toString()}, ${input.maxHours})
+    on conflict do nothing
+    returning *`) as Row[];
+  if (!rows[0]) throw new TriggerExists();
+  return toTrigger(rows[0]);
+}
+
+export async function listTriggers(authority: string, limit = 10): Promise<TriggerRow[]> {
+  const sql = await db();
+  const rows = (await sql`select * from triggers where authority = ${authority} order by created_at desc limit ${limit}`) as Row[];
+  return rows.map(toTrigger);
+}
+
+export async function getTrigger(id: string): Promise<TriggerRow | null> {
+  const sql = await db();
+  const rows = (await sql`select * from triggers where id = ${id}`) as Row[];
+  return rows[0] ? toTrigger(rows[0]) : null;
+}
+
+// Armed or latched triggers for the five-minute check, oldest first.
+export async function workingTriggers(limit = 100): Promise<TriggerRow[]> {
+  const sql = await db();
+  const rows = (await sql`select * from triggers where status in ('armed', 'locked', 'locking', 'unlocking')
+    order by created_at limit ${limit}`) as Row[];
+  return rows.map(toTrigger);
+}
+
+export async function activeTriggers(authority: string): Promise<TriggerRow[]> {
+  const sql = await db();
+  const rows = (await sql`select * from triggers where authority = ${authority}
+    and status in ('armed', 'locking', 'locked', 'unlocking')`) as Row[];
+  return rows.map(toTrigger);
+}
+
+export async function moveTrigger(id: string, from: TriggerStatus, to: TriggerStatus): Promise<TriggerRow | null> {
+  const sql = await db();
+  const rows = (await sql`update triggers set status = ${to} where id = ${id} and status = ${from} returning *`) as Row[];
+  return rows[0] ? toTrigger(rows[0]) : null;
+}
+
+// Records a send before waiting on it, so a later check can tell a late landing from a user's own latch.
+export async function triggerSent(id: string, attempt: number, signature: string) {
+  const sql = await db();
+  await sql`update triggers set attempt = ${attempt}, pending_signature = ${signature} where id = ${id}`;
+}
+
+export async function triggerLocked(id: string, signature: string | null, hedgedLamports: bigint) {
+  const sql = await db();
+  await sql`update triggers set status = 'locked', lock_signature = ${signature}, hedged_lamports = ${hedgedLamports.toString()},
+    locked_at = now(), note = null, pending_signature = null where id = ${id} and status = 'locking'`;
+}
+
+export async function triggerEnded(id: string, status: TriggerStatus, note: string | null, unlockSignature: string | null = null) {
+  const sql = await db();
+  await sql`update triggers set status = ${status}, note = ${note}, unlock_signature = coalesce(${unlockSignature}, unlock_signature),
+    pending_signature = null where id = ${id} and status in ('locking', 'unlocking')`;
 }
