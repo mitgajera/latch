@@ -5,9 +5,9 @@ import { dailyLine, riskLine } from "./flow-copy";
 import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
-import { SendNote, useSend } from "./use-send";
+import { SendNote, isUserRejection, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import { ApiError, api, quoteStillHolds, type LatchPreview } from "@/lib/client/api";
+import { ApiError, api, quoteStillHolds, type LatchPreview, type StakingSummary } from "@/lib/client/api";
 import {
   abs,
   hasPrice,
@@ -21,6 +21,7 @@ import {
   usdToMicro,
 } from "@/lib/client/format";
 import { stepAmount } from "@/lib/client/amount-step";
+import { unstakeAtomsFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const SHARES = [25n, 50n, 75n, 100n];
@@ -30,6 +31,12 @@ const SETUP_READ_DELAY_MS = 4_000;
 const SETUP_GIVE_UP_MS = 15_000;
 // Below this, 25% of the balance truncates to 0.00 SOL at two decimals.
 const SHARE_MIN_LAMPORTS = 40_000_000n;
+// After an unstake, the server reads the wallet balance as finalized, which trails the confirmation the
+// wallet waits for by several seconds. The latch is asked for again until the SOL shows up.
+const UNSTAKE_SETTLE_TRIES = 8;
+const UNSTAKE_SETTLE_DELAY_MS = 3_000;
+const UNSTAKED_NOTE = "Your staked SOL was swapped back and is in your wallet.";
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // The account refresh that moves the screen to the latched view waits for "See your latch", so the
 // done step stays on screen until the user moves on.
 const LATER = () => {};
@@ -47,6 +54,8 @@ export function LatchCard({
   onPreview,
   onLatched,
   onHoldChange,
+  staking = null,
+  onStakeChanged,
 }: {
   walletLamports: bigint | null;
   priceMicroUsd: string | null;
@@ -54,6 +63,9 @@ export function LatchCard({
   onPreview: (preview: LatchPreview | null, lamports: bigint | null) => void;
   onLatched: () => void;
   onHoldChange?: (holding: boolean) => void;
+  // The wallet's staked SOL. When the wallet alone is short, the latch can unstake the rest first.
+  staking?: StakingSummary | null;
+  onStakeChanged?: () => void;
 }) {
   const wallet = useWallet();
   const send = useSend(LATER);
@@ -108,6 +120,17 @@ export function LatchCard({
   const usable =
     walletLamports === null ? null : walletLamports > FEE_BUFFER_LAMPORTS ? walletLamports - FEE_BUFFER_LAMPORTS : 0n;
   const overBalance = valid && usable !== null && lamports > usable;
+  // JitoSOL to unstake first when the wallet alone cannot cover the latch, or null when it can (or when
+  // even everything staked would not be enough).
+  const fromStake =
+    overBalance && staking && walletLamports !== null && lamports
+      ? unstakeAtomsFor(lamports + FEE_BUFFER_LAMPORTS - walletLamports, BigInt(staking.jitoAtoms), {
+          totalLamports: BigInt(staking.pool.totalLamports),
+          poolTokenSupply: BigInt(staking.pool.poolTokenSupply),
+        })
+      : null;
+  const unstakeFirst = fromStake !== null && fromStake > 0n;
+  const shortOfWallet = overBalance && !unstakeFirst;
 
   // The arrow keys and the arrow buttons step the amount: 0.1 SOL or $1, ten times that with shift.
   const nudge = (direction: 1 | -1, large: boolean) => {
@@ -204,29 +227,70 @@ export function LatchCard({
   else if (disconnected) action = "Reconnect your wallet";
   else if (send.state.status === "done") action = "Latched";
   else if (needsSetup) action = setup.state.status === "done" ? "Finishing setup" : "Set up your Phoenix account";
-  else if (!signedOut && overBalance) action = "More than your wallet holds";
+  else if (!signedOut && shortOfWallet) action = "More than your wallet holds";
   else if (!signedOut && !quote) action = loading ? "Getting your quote" : "Enter an amount to latch";
   const canLatch = Boolean(
-    wallet.canSign && quote && lamports && !needsSetup && !setup.busy && !overBalance && !loading && !send.locked,
+    wallet.canSign && quote && lamports && !needsSetup && !setup.busy && !shortOfWallet && !loading && !send.locked,
   );
 
   const latch = () => {
     const authority = wallet.address;
     if (!authority || !lamports || !quote || !key) return;
     const shown = quote;
-    void send.run(async () => {
-      const built = await api.latchTransaction(authority, lamports);
+    const unstakeAtoms = unstakeFirst ? fromStake : null;
+    void send.run(async (setLabel) => {
+      // Unstake and latch: two approvals in sequence. The unstake must land before the latch is built.
+      let unstaked = false;
+      if (unstakeAtoms) {
+        if (!wallet.canSign) return { reason: "Sign in to continue. Nothing was sent." };
+        setLabel("Preparing the unstake");
+        const swap = await api.stakeTransaction(authority, "unstake", unstakeAtoms);
+        setLabel("Confirm the unstake in your wallet");
+        try {
+          await wallet.signAndSend(swap.transaction);
+        } catch (error) {
+          if (isUserRejection(error)) return { reason: "You cancelled. Nothing was sent." };
+          onStakeChanged?.();
+          return { reason: "We could not confirm the unstake went through. Check your wallet's activity before trying again." };
+        }
+        unstaked = true;
+        onStakeChanged?.();
+        setLabel("Preparing your latch");
+      }
+      const askLatch = async () => {
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            return await api.latchTransaction(authority, lamports);
+          } catch (error) {
+            // Only the wallet balance check is waited out: right after an unstake it can trail. Any other
+            // refusal is shown at once.
+            const settling =
+              unstaked && error instanceof ApiError && error.status === 422 && /in your wallet for network fees/.test(error.message) && attempt < UNSTAKE_SETTLE_TRIES;
+            if (!settling) throw error;
+            setLabel("Waiting for your SOL to arrive");
+            await wait(UNSTAKE_SETTLE_DELAY_MS);
+          }
+        }
+      };
+      let built;
+      try {
+        built = await askLatch();
+      } catch (error) {
+        if (!unstaked) throw error;
+        const why = error instanceof ApiError ? error.message : "Latch could not prepare the latch.";
+        return { reason: `${UNSTAKED_NOTE} The latch did not go through: ${why} Press Latch to try again.` };
+      }
       if (built.step === "onboard") {
         setQuoteRound((n) => n + 1);
         setReviewKey(null);
-        return { reason: "This wallet needs a one-time Phoenix setup first." };
+        return { reason: `${unstaked ? `${UNSTAKED_NOTE} ` : ""}This wallet needs a one-time Phoenix setup first.` };
       }
       if (!quoteStillHolds(shown, built.preview.quote)) {
         setResult({ key, preview: built.preview, error: null });
-        return { reason: "The price moved. Check the new amount you lock, then confirm again." };
+        return { reason: `${unstaked ? `${UNSTAKED_NOTE} ` : ""}The price moved. Check the new amount you lock, then confirm again.` };
       }
       setSigned(built.preview);
-      return { transaction: built.transaction };
+      return { transaction: built.transaction, note: unstaked ? UNSTAKED_NOTE : undefined };
     });
   };
 
@@ -309,7 +373,15 @@ export function LatchCard({
             <ReviewRow label="Fee" value={usd(quote.feeMicroUsd)} />
             <ReviewRow label={dailyLine(preview.fundingPerDayMicroUsd).label} value={dailyLine(preview.fundingPerDayMicroUsd).value} />
             <ReviewRow label="At risk" value={riskLine(preview.liquidationPriceMicroUsd, SAFETY_TEXT[preview.safety])} />
+            {unstakeFirst && walletLamports !== null && lamports !== null && (
+              <ReviewRow label="From your staked SOL" value={`about ${sol(lamports + FEE_BUFFER_LAMPORTS - walletLamports, 3)} SOL`} />
+            )}
           </ReviewList>
+          {unstakeFirst && (
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              Your wallet does not hold enough SOL, so Latch first swaps some of your staked SOL back to SOL. You approve twice: the unstake, then the latch.
+            </p>
+          )}
           <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
           <SendNote state={send.state} done="Latched." />
           <div className="mt-3 grid gap-2.5">
@@ -325,7 +397,9 @@ export function LatchCard({
                 : disconnected
                   ? "Reconnect your wallet"
                   : canLatch
-                    ? "Confirm latch"
+                    ? unstakeFirst
+                      ? "Unstake and latch"
+                      : "Confirm latch"
                     : action}
             </button>
             <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-12 text-[15px]`}>
@@ -485,7 +559,9 @@ export function LatchCard({
             : setup.state.status === "working"
               ? setup.state.label
               : canLatch && quote
-                ? `Latch ${sol(quote.depositLamports)} SOL`
+                ? unstakeFirst
+                  ? `Unstake and latch ${sol(quote.depositLamports)} SOL`
+                  : `Latch ${sol(quote.depositLamports)} SOL`
                 : action}
           {canLatch && <ArrowIcon />}
         </button>

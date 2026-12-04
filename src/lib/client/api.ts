@@ -136,6 +136,28 @@ export interface PhoenixSignIn {
   signature: string;
 }
 
+// SOL staked as JitoSOL in the user's wallet. `yearlyRate` is Jito's own figure as a fraction, or null.
+export interface StakingSummary {
+  walletLamports: Amount;
+  stakeableLamports: Amount;
+  reserveLamports: Amount;
+  minStakeLamports: Amount;
+  jitoAtoms: Amount;
+  jitoValueLamports: Amount;
+  pool: { totalLamports: Amount; poolTokenSupply: Amount };
+  yearlyRate: number | null;
+}
+
+export type StakeDirection = "stake" | "unstake";
+
+export interface StakeTransaction extends UnsignedTransaction {
+  direction: StakeDirection;
+  amountIn: Amount;
+  minOut: Amount;
+  minOutLamports: Amount;
+  feeLamports: Amount;
+}
+
 export const api = {
   market: () => call<MarketSummary>("/api/market"),
   history: (range?: HistoryRange) => call<History>(range ? `/api/history?range=${range}` : "/api/history"),
@@ -156,4 +178,8 @@ export const api = {
   onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),
   submitOnboarding: (authority: string, transaction: string) =>
     call<{ signature: string }>("/api/onboard/submit", { authority, transaction }),
+  staking: (authority: string) => call<StakingSummary>("/api/stake", { authority }),
+  // `amount`: lamports to stake, or JitoSOL atoms to unstake.
+  stakeTransaction: (authority: string, direction: StakeDirection, amount: bigint) =>
+    call<StakeTransaction>("/api/stake/transaction", { authority, direction, amount: amount.toString() }),
 };
