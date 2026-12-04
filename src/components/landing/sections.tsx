@@ -1,42 +1,112 @@
-import Link from "next/link";
-import { ArrowIcon, KeyIcon, ShieldIcon } from "@/components/icons";
+import type { CSSProperties, ReactNode } from "react";
+import { KeyIcon, ShieldIcon } from "@/components/icons";
+import { motion } from "./motion";
 import { container, sectionTitle } from "./styles";
 
-const STEPS = [
+// The three beats share one line that runs across them: the market wobbling in gray, the latched
+// value flat in forest. Each beat draws its own part, in a 400 by 120 box, meeting the next at the
+// middle height so the parts join into one line on wide screens.
+const MARKET = "#8f8e86";
+
+function BeatLine({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
+      {children}
+    </svg>
+  );
+}
+
+const stroke = { fill: "none", vectorEffect: "non-scaling-stroke", strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+function LatchArt() {
+  return (
+    <>
+      <BeatLine>
+        <path d="M0 60 C40 34 72 92 116 70 S180 24 214 44 S236 62 240 60" stroke="var(--color-ink)" strokeWidth={1.8} {...stroke} />
+        <path d="M240 60 C276 54 296 98 330 86 S380 30 400 60" stroke={MARKET} strokeWidth={1.6} {...stroke} />
+        <path d="M240 60 L400 60" stroke="var(--color-forest)" strokeWidth={3.5} {...stroke} />
+      </BeatLine>
+      <span aria-hidden="true" className="absolute top-1/2 left-[60%] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-forest ring-4 ring-paper" />
+    </>
+  );
+}
+
+const HOURS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+function EarnArt() {
+  return (
+    <>
+      <BeatLine>
+        <path d="M0 60 C30 76 60 96 100 80 S150 22 200 36 S270 104 320 82 S380 46 400 60" stroke={MARKET} strokeWidth={1.6} {...stroke} />
+        <path d="M0 60 L400 60" stroke="var(--color-forest)" strokeWidth={3.5} {...stroke} />
+      </BeatLine>
+      {/* One mark for each hour paid. */}
+      {HOURS.map((i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          className={`absolute bottom-1/2 mb-2 h-3.5 w-[3px] -translate-x-1/2 rounded-full bg-live ${motion.beatTick}`}
+          style={{ left: `${8 + i * 12}%`, "--i": i } as CSSProperties}
+        />
+      ))}
+    </>
+  );
+}
+
+function UnlatchArt() {
+  return (
+    <>
+      <BeatLine>
+        <path d="M0 60 C30 40 70 30 110 52 S150 72 160 60" stroke={MARKET} strokeWidth={1.6} {...stroke} />
+        <path d="M0 60 L160 60" stroke="var(--color-forest)" strokeWidth={3.5} {...stroke} />
+        <path d="M160 60 C190 46 214 18 252 30 S318 96 352 70 S390 40 400 46" stroke="var(--color-ink)" strokeWidth={1.8} {...stroke} />
+      </BeatLine>
+      <span aria-hidden="true" className="absolute top-1/2 left-[40%] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-forest bg-paper" />
+    </>
+  );
+}
+
+const BEATS = [
   {
     title: "Latch",
-    body: "Pick how much SOL to lock, in SOL or in dollars. You see the dollar value you lock, worst case first, before you sign anything.",
-    tag: "One approval",
-    tone: "bg-mint text-mint-ink",
+    Art: LatchArt,
+    body: "Pick how much SOL to lock, in SOL or in dollars. You see the dollar value you lock, worst case first, before you sign. One approval.",
   },
   {
-    title: "It holds",
-    body: "SOL moves. Your dollar value stays put. Each hour you earn a little, or pay a little when the rate turns negative.",
-    tag: "Every hour",
-    tone: "bg-sky text-sky-ink",
+    title: "Earn every hour",
+    Art: EarnArt,
+    body: "SOL moves, your dollar value stays put. Each hour you earn a little, or pay a little when the rate turns negative.",
   },
   {
-    title: "Unlatch",
-    body: "Unlatch whenever you like, with one approval. Most of your SOL comes back right away. A small reserve stays behind until settlement clears, then you bring it back with one more approval. Same dollars, so fewer SOL if the price went up.",
-    tag: "Any time",
-    tone: "bg-amber text-amber-ink",
+    title: "Unlatch any time",
+    Art: UnlatchArt,
+    body: "One approval brings most of your SOL back right away; a small reserve follows once settlement clears. Same dollars, so fewer SOL if the price went up.",
   },
 ];
 
 export function HowItWorks() {
   return (
-    <section id="how" aria-labelledby="how-title" className={`${container} scroll-mt-8 py-20 lg:py-28`}>
-      <h2 id="how-title" className={`${sectionTitle} max-w-[720px]`}>
-        One step in, one step out.
-      </h2>
-      <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8 lg:mt-16 lg:gap-12">
-        {STEPS.map((step) => (
-          <li key={step.title} className="flex flex-col gap-4 border-t border-line pt-6">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-display text-[28px] leading-none font-medium tracking-[-0.03em] lg:text-[32px]">{step.title}</h3>
-              <span className={`rounded-full px-3 py-1 text-[13px] font-medium ${step.tone}`}>{step.tag}</span>
+    <section id="how" aria-labelledby="how-title" className="scroll-mt-8 overflow-hidden py-24 lg:py-36">
+      <div className={container}>
+        <h2 id="how-title" className={`${sectionTitle} max-w-[720px]`}>
+          One step in, one step out.
+        </h2>
+        <p className="mt-5 max-w-[520px] text-[17px] leading-relaxed text-ink-2">
+          Your SOL&apos;s dollar value follows the market until you latch, then holds flat in green. Gray is the
+          market carrying on without you.
+        </p>
+      </div>
+      {/* On wide screens the three drawings touch, so they read as one line across the page. */}
+      <ol className={`${container} mt-14 grid gap-14 md:grid-cols-3 md:gap-0 lg:mt-20`}>
+        {BEATS.map(({ title, Art, body }) => (
+          <li key={title} className={`flex flex-col gap-8 ${motion.beat}`}>
+            <div className={`relative h-[110px] lg:h-[150px] ${motion.beatDraw}`}>
+              <Art />
             </div>
-            <p className="max-w-[380px] text-[16px] leading-relaxed text-ink-2">{step.body}</p>
+            <div className="flex flex-col gap-3 md:pr-10">
+              <h3 className="font-display text-[28px] leading-none font-medium tracking-[-0.03em] lg:text-[34px]">{title}</h3>
+              <p className="max-w-[380px] text-[16px] leading-relaxed text-ink-2">{body}</p>
+            </div>
           </li>
         ))}
       </ol>
@@ -128,34 +198,6 @@ export function WhySafe() {
             </div>
           </li>
         </ul>
-      </div>
-    </section>
-  );
-}
-
-export function ShieldTeaser() {
-  return (
-    <section aria-labelledby="shield-title" className={`${container} py-20 lg:py-28`}>
-      <div className="flex flex-col gap-6 rounded-[28px] bg-sky p-7 text-sky-ink sm:p-10 lg:flex-row lg:items-center lg:justify-between lg:gap-12 lg:p-12">
-        <div className="flex gap-4">
-          <ShieldIcon className="mt-1 size-7" />
-          <div>
-            <h2 id="shield-title" className="font-display text-[26px] leading-tight font-medium tracking-[-0.03em] sm:text-[30px]">
-              Event shield
-            </h2>
-            <p className="mt-2 max-w-[600px] text-[17px] leading-relaxed">
-              Big US announcements can swing SOL within minutes. Latch shows when the next ones land, so you can latch
-              before and unlatch after.
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/app"
-          className="inline-flex h-12 flex-none items-center gap-2 self-start rounded-full bg-sky-ink px-5 text-[15px] font-medium text-paper transition-colors hover:bg-[#0f2457] lg:self-center"
-        >
-          See what is ahead
-          <ArrowIcon className="size-4" />
-        </Link>
       </div>
     </section>
   );

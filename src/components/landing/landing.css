@@ -1,0 +1,165 @@
+/* The landing page's own styles and motion, prefixed lnd- so nothing else on the site picks them up.
+   Motion for the landing page. Everything here is visible at rest; motion only plays when the
+   visitor has not asked for less of it, and scroll-linked motion only where the browser supports it. */
+
+.lnd-night {
+  background-color: #0a2620;
+  background-image:
+    radial-gradient(120% 70% at 18% 0%, rgba(205, 238, 221, 0.07), transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, rgba(0, 0, 0, 0.35), transparent 70%);
+}
+
+/* The hero stage: the market line draws to the latch point, the latch clicks in, then the market
+   and the latched line run to the edge together. --latch is the latch point's share of the width. */
+@media (prefers-reduced-motion: no-preference) {
+  .lnd-before {
+    animation: reveal-before 1100ms cubic-bezier(0.65, 0, 0.35, 1) 200ms both;
+  }
+  .lnd-after {
+    animation: reveal-after 1700ms cubic-bezier(0.16, 1, 0.3, 1) 1450ms both;
+  }
+  .lnd-latch-dot {
+    animation: latch-click 420ms cubic-bezier(0.16, 1, 0.3, 1) 1300ms both;
+  }
+  .lnd-latch-ring {
+    animation: latch-ring 900ms cubic-bezier(0.16, 1, 0.3, 1) 1320ms both;
+  }
+  .lnd-arrive {
+    animation: arrive 700ms cubic-bezier(0.16, 1, 0.3, 1) 2300ms both;
+  }
+  .lnd-arrive-late {
+    animation: arrive 700ms cubic-bezier(0.16, 1, 0.3, 1) 2450ms both;
+  }
+  .lnd-rise {
+    animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .lnd-rise-late {
+    animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  }
+}
+
+@keyframes reveal-before {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% calc((1 - var(--latch)) * 100%) -10% 0);
+  }
+}
+
+@keyframes reveal-after {
+  from {
+    clip-path: inset(-10% calc((1 - var(--latch)) * 100%) -10% calc(var(--latch) * 100%));
+  }
+  to {
+    clip-path: inset(-10% -2% -10% calc(var(--latch) * 100%));
+  }
+}
+
+@keyframes latch-click {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes latch-ring {
+  from {
+    opacity: 0.9;
+    scale: 0.6;
+  }
+  to {
+    opacity: 0;
+    scale: 2.6;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: -12px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    filter: blur(0);
+  }
+}
+
+/* As the hero scrolls away, its copy drifts up and dims, so the page below takes over. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lnd-drift {
+      animation: drift linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 80vh;
+    }
+  }
+}
+
+@keyframes drift {
+  to {
+    translate: 0 -48px;
+    opacity: 0.25;
+  }
+}
+
+/* The three beats redraw their part of the line as each comes into view. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lnd-beat {
+      view-timeline: --beat block;
+    }
+    .lnd-beat-draw {
+      animation: beat-draw linear both;
+      animation-timeline: --beat;
+      animation-range: entry 20% cover 45%;
+    }
+    .lnd-beat-tick {
+      animation: beat-tick linear both;
+      animation-timeline: --beat;
+      animation-range: entry calc(30% + var(--i) * 4%) cover calc(40% + var(--i) * 2%);
+    }
+    .lnd-close-line {
+      animation: beat-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 10% cover 50%;
+    }
+  }
+}
+
+@keyframes beat-draw {
+  from {
+    clip-path: inset(-20% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}
+
+@keyframes beat-tick {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
