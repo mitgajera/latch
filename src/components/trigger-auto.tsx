@@ -1,0 +1,294 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useWallet } from "./wallet";
+import { ShieldIcon } from "./icons";
+import { sol, solToLamports, usd } from "@/lib/client/format";
+
+type Kind = "odds" | "price";
+
+interface LevelJson {
+  dropPercent: number;
+  levelMicroUsd: string;
+  strikeMicroUsd: string | null;
+  belowPercent: number | null;
+  url: string | null;
+}
+
+interface TriggerJson {
+  id: string;
+  kind: Kind;
+  levelMicroUsd: string;
+  thresholdPercent: number | null;
+  lamports: string;
+  maxHours: number;
+  status: "armed" | "locking" | "locked" | "unlocking" | "done" | "failed" | "cancelled";
+  lockSignature: string | null;
+  unlockSignature: string | null;
+  note: string | null;
+}
+
+interface Overview {
+  embedded: boolean;
+  signerReady: boolean;
+  priceMicroUsd: string;
+  levels: LevelJson[];
+  oddsChoices: number[];
+  maxHoursChoices: number[];
+  triggers: TriggerJson[];
+}
+
+const ACTIVE = new Set(["armed", "locking", "locked", "unlocking"]);
+
+async function call<T>(path: string, token: string, body: Record<string, unknown>): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(data.error ?? "Something went wrong. Please try again.");
+  return data;
+}
+
+function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className="rounded-full border border-line px-3 py-1.5 text-[13px] text-muted transition-colors aria-pressed:border-transparent aria-pressed:bg-ink aria-pressed:text-paper"
+    >
+      {children}
+    </button>
+  );
+}
+
+function Tx({ signature, label }: { signature: string | null; label: string }) {
+  if (!signature) return null;
+  return (
+    <a
+      href={`https://solscan.io/tx/${signature}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-medium text-ink underline decoration-line underline-offset-2"
+    >
+      {label}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function describe(t: TriggerJson): string {
+  const level = usd(t.levelMicroUsd);
+  const when = t.kind === "odds" ? `traders' odds of SOL closing below ${level} reach ${t.thresholdPercent}%` : `SOL falls to ${level}`;
+  switch (t.status) {
+    case "armed":
+      return `Watching. Latches ${sol(t.lamports, 3)} SOL if ${when}.`;
+    case "locking":
+      return "The market turned. Latching now.";
+    case "locked":
+      return t.kind === "odds"
+        ? `Latched. Lets go when the odds calm down, or after ${t.maxHours} hours at most.`
+        : `Latched. Lets go after ${t.maxHours} hours.`;
+    case "unlocking":
+      return "Unlatching now.";
+    default:
+      return t.note ?? (t.status === "cancelled" ? "Cancelled. Nothing happened." : "Finished.");
+  }
+}
+
+// Odds Shield and Price Shield: latch on their own when the market turns, under the Event Shield card.
+export function AutoTrigger() {
+  const wallet = useWallet();
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [kind, setKind] = useState<Kind>("odds");
+  const [drop, setDrop] = useState(5);
+  const [threshold, setThreshold] = useState(40);
+  const [hours, setHours] = useState(24);
+  const [amount, setAmount] = useState("0.05");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!wallet.address) return;
+    const token = await wallet.accessToken();
+    if (!token) return;
+    try {
+      setOverview(await call<Overview>("/api/trigger", token, { authority: wallet.address }));
+    } catch {
+      setOverview(null);
+    }
+  }, [wallet]);
+
+  useEffect(() => {
+    const first = setTimeout(load, 0);
+    const timer = setInterval(load, 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [load]);
+
+  if (!wallet.address || !overview || !overview.embedded) return null;
+
+  const act = async (work: (token: string) => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await wallet.accessToken();
+      if (!token) throw new Error("Sign in again to continue.");
+      await work(token);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const active = overview.triggers.find((t) => ACTIVE.has(t.status));
+  const last = overview.triggers.find((t) => !ACTIVE.has(t.status));
+  const level = overview.levels.find((l) => l.dropPercent === drop);
+  const lamports = solToLamports(amount);
+
+  return (
+    <section aria-labelledby="auto-trigger-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+      <div className="flex items-center gap-2.5">
+        <ShieldIcon className="size-5 text-forest" />
+        <h3 id="auto-trigger-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+          Protect when the market turns
+        </h3>
+      </div>
+      <p className="mt-2 max-w-[460px] text-sm leading-relaxed text-muted">
+        Latch watches every five minutes and locks your SOL&apos;s dollar value the moment the market turns, then lets go on its own.
+      </p>
+
+      {active ? (
+        <div className="mt-4 rounded-[18px] bg-mint px-4 py-3.5 text-mint-ink">
+          <p className="text-[15px] font-medium">{active.kind === "odds" ? "Odds Shield" : "Price Shield"} is on</p>
+          <p className="mt-1 text-sm">{describe(active)}</p>
+          <p className="mt-1.5 text-sm">
+            <Tx signature={active.lockSignature} label="Latch transaction" />
+          </p>
+          {active.status === "armed" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act((token) => call("/api/trigger/cancel", token, { authority: wallet.address, id: active.id }))}
+              className="mt-3 text-sm font-medium underline underline-offset-2 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      ) : !overview.signerReady ? (
+        <p className="mt-4 rounded-[14px] bg-card px-3.5 py-2.5 text-sm text-muted">Turn on Event Shield above first, then this can latch for you.</p>
+      ) : (
+        <form
+          className="mt-4 grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act((token) =>
+              call("/api/trigger", token, {
+                authority: wallet.address,
+                kind,
+                dropPercent: drop,
+                thresholdPercent: kind === "odds" ? threshold : undefined,
+                lamports: lamports?.toString(),
+                maxHours: hours,
+              }),
+            );
+          }}
+        >
+          <div role="group" aria-label="Trigger" className="flex rounded-full bg-card p-[3px]">
+            {(["odds", "price"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+                className="h-9 flex-1 rounded-full text-[14px] font-medium text-muted aria-pressed:bg-ink aria-pressed:text-paper"
+              >
+                {k === "odds" ? "When the odds turn" : "If SOL falls"}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <p className="text-sm text-muted">{kind === "odds" ? "Watch SOL closing below" : "Latch if SOL falls to"}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {overview.levels.map((l) => (
+                <Pill key={l.dropPercent} on={drop === l.dropPercent} onClick={() => setDrop(l.dropPercent)}>
+                  {usd(l.levelMicroUsd, { cents: false })} (−{l.dropPercent}%)
+                </Pill>
+              ))}
+            </div>
+            {kind === "odds" && level && (
+              <p className="tabular mt-2 text-sm">
+                {level.belowPercent === null ? (
+                  "Kalshi's odds for this level are not available right now."
+                ) : (
+                  <>
+                    Kalshi traders put <span className="font-semibold">{level.belowPercent}%</span> on SOL closing below{" "}
+                    {usd(level.strikeMicroUsd ?? level.levelMicroUsd, { cents: false })} today.
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+
+          {kind === "odds" && (
+            <div>
+              <p className="text-sm text-muted">Latch when those odds reach</p>
+              <div className="mt-2 flex gap-2">
+                {overview.oddsChoices.map((c) => (
+                  <Pill key={c} on={threshold === c} onClick={() => setThreshold(c)}>
+                    {c}%
+                  </Pill>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid gap-1 text-sm">
+              <span className="text-muted">SOL to protect</span>
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="tabular rounded-[12px] bg-card px-3 py-2.5 text-ink"
+              />
+            </label>
+            <label className="grid gap-1 text-sm">
+              <span className="text-muted">Stay latched at most</span>
+              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="rounded-[12px] bg-card px-3 py-2.5 text-ink">
+                {overview.maxHoursChoices.map((h) => (
+                  <option key={h} value={h}>
+                    {h} hours
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <button type="submit" disabled={busy || !lamports} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50">
+            {busy ? "Setting up" : kind === "odds" ? "Turn on Odds Shield" : "Turn on Price Shield"}
+          </button>
+        </form>
+      )}
+
+      {!active && last && (
+        <p className="mt-4 text-sm text-muted">
+          Last time: {describe(last)} <Tx signature={last.unlockSignature || last.lockSignature} label="See transaction" />
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-amber-ink">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

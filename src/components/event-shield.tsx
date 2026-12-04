@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventMoves } from "./event-moves";
 import { EventNews } from "./event-news";
 import { AutoShield } from "./shield-auto";
+import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
 import { ChartState } from "./state-panel";
@@ -521,6 +522,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
           <>
             <NextUp event={next} now={now} odds={oddsFor(next)} reminder={reminderFor(next)} />
             <AutoShield />
+            <AutoTrigger />
             {later.length > 0 && (
               <div className="rounded-[24px] bg-paper px-5 pt-4 pb-3 shadow-card sm:rounded-[28px] sm:px-[26px]">
                 <h3 className="text-[13px] font-medium text-muted">After that</h3>
