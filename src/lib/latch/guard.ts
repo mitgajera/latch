@@ -13,9 +13,15 @@ export interface HourlyRate {
   percentPerHour: number;
 }
 
-export function guardTriggered(rates: readonly HourlyRate[], hours = GUARD_HOURS): boolean {
+// The newest hour must be recent and the window unbroken, so stale or gappy data never triggers.
+const MAX_AGE_SECONDS = 2 * 3600;
+const MAX_GAP_SECONDS = 5400;
+
+export function guardTriggered(rates: readonly HourlyRate[], nowSeconds: number, hours = GUARD_HOURS): boolean {
   const recent = [...rates].sort((a, b) => a.timestamp - b.timestamp).slice(-hours);
   if (recent.length < hours) return false;
+  if (nowSeconds - recent[recent.length - 1].timestamp > MAX_AGE_SECONDS) return false;
+  if (recent.some((r, i) => i > 0 && r.timestamp - recent[i - 1].timestamp > MAX_GAP_SECONDS)) return false;
   const scaled = recent.map((r) => hourlyRateFromPercent(r.percentPerHour));
   if (scaled.some((r) => r >= 0n)) return false;
   const total = scaled.reduce((sum, r) => sum + r, 0n);
