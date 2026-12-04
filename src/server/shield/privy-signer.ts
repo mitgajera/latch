@@ -150,9 +150,11 @@ export async function isShieldPolicy(config: SignerConfig, policyId: string, pho
     headers: { authorization: basicAuth(config), "privy-app-id": config.appId },
     signal: AbortSignal.timeout(10_000),
   });
-  if (!response.ok) return false;
-  const policy = (await response.json()) as { chain_type?: string; rules?: PolicyRule[] };
-  return policy.chain_type === "solana" && ruleShape(policy.rules ?? []) === ruleShape(shieldPolicy(phoenixProgram, traderAccount).rules);
+  if (response.status === 404) return false;
+  if (!response.ok) throw new PrivySignerError(`Privy policy answered ${response.status}`, response.status >= 500 ? response.status : undefined);
+  const policy = (await response.json()) as { chain_type?: string; owner_id?: string | null; rules?: PolicyRule[] };
+  // Owned by Latch's key quorum, so nobody else can widen it later.
+  return policy.chain_type === "solana" && policy.owner_id === config.signerId && ruleShape(policy.rules ?? []) === ruleShape(shieldPolicy(phoenixProgram, traderAccount).rules);
 }
 
 export async function createShieldPolicy(config: SignerConfig, phoenixProgram: string, traderAccount: string) {
