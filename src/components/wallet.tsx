@@ -22,9 +22,11 @@ interface WalletState {
   // Reconnects the linked wallet when it is known but not connected in this browser.
   reconnect: () => void;
   // Signs and sends a base64 wire transaction, waits for confirmation, returns the signature.
-  signAndSend: (base64Transaction: string) => Promise<string>;
+  // On a Latch wallet, Latch's own review screen is the confirmation, so Privy's window is skipped
+  // unless `walletPrompt` asks for it (sending SOL to someone else). A wallet app always asks.
+  signAndSend: (base64Transaction: string, options?: SignOptions) => Promise<string>;
   // Signs without sending, for transactions another party co-signs and broadcasts. Returns base64.
-  signOnly: (base64Transaction: string) => Promise<string>;
+  signOnly: (base64Transaction: string, options?: SignOptions) => Promise<string>;
   // Signs a plain text message (no transaction). Returns the signature in base58.
   signMessage: (text: string) => Promise<string>;
   // True for a wallet Latch holds for the user through Privy (email sign-in), not a wallet app.
@@ -40,6 +42,10 @@ interface WalletState {
   addShieldSigner: (signerId: string, policyId: string) => Promise<void>;
   // Removes every server signer from this Latch wallet.
   removeShieldSigners: () => Promise<void>;
+}
+
+export interface SignOptions {
+  walletPrompt?: boolean;
 }
 
 const WalletContext = createContext<WalletState | null>(null);
@@ -103,12 +109,13 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const authenticatorOn = (user?.mfaMethods.length ?? 0) > 0;
 
   const signAndSend = useCallback(
-    async (base64Transaction: string) => {
+    async (base64Transaction: string, options?: SignOptions) => {
       if (!wallet) throw new Error("Sign in to continue.");
       const { signature } = await signAndSendTransaction({
         transaction: new Uint8Array(getBase64Encoder().encode(base64Transaction)),
         wallet,
         chain: "solana:mainnet",
+        options: { uiOptions: { showWalletUIs: options?.walletPrompt ?? false } },
       });
       return getBase58Decoder().decode(signature);
     },
@@ -116,12 +123,13 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   );
 
   const signOnly = useCallback(
-    async (base64Transaction: string) => {
+    async (base64Transaction: string, options?: SignOptions) => {
       if (!wallet) throw new Error("Sign in to continue.");
       const { signedTransaction } = await signTransaction({
         transaction: new Uint8Array(getBase64Encoder().encode(base64Transaction)),
         wallet,
         chain: "solana:mainnet",
+        options: { uiOptions: { showWalletUIs: options?.walletPrompt ?? false } },
       });
       return getBase64Decoder().decode(signedTransaction);
     },
@@ -131,7 +139,11 @@ function PrivyWallet({ children }: { children: ReactNode }) {
   const signMessage = useCallback(
     async (text: string) => {
       if (!wallet) throw new Error("Sign in to continue.");
-      const { signature } = await signSolanaMessage({ message: new TextEncoder().encode(text), wallet });
+      const { signature } = await signSolanaMessage({
+        message: new TextEncoder().encode(text),
+        wallet,
+        options: { uiOptions: { showWalletUIs: false } },
+      });
       return getBase58Decoder().decode(signature);
     },
     [wallet, signSolanaMessage],

@@ -147,7 +147,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
       } catch (error) {
         return { reason: error instanceof Error ? error.message : "The transaction did not match. Nothing was sent." };
       }
-      return { transaction: built.transaction };
+      return { transaction: built.transaction, walletPrompt: true };
     });
 
   const startOver = () => {

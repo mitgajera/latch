@@ -20,8 +20,10 @@ export type SendState =
 // it co-signed and broadcast; it returns the signature.
 // `setLabel` lets a build step say what it is waiting on, for example a sign-in in the wallet.
 // `note`: said before any failure once signing starts, for a build that already sent something earlier.
+// `walletPrompt`: show the wallet's own approval window even on a Latch wallet (sending SOL away).
 export type Build = (setLabel: (label: string) => void) => Promise<
-  { transaction: string; submit?: (signedTransaction: string) => Promise<string>; note?: string } | { reason: string }
+  | { transaction: string; submit?: (signedTransaction: string) => Promise<string>; note?: string; walletPrompt?: boolean }
+  | { reason: string }
 >;
 
 // Wallet Standard and injected wallets report a user rejection as code 4001; Privy's own modal
@@ -64,8 +66,8 @@ export function useSend(onDone: () => void) {
         setState({ status: "working", label: "Confirm in your wallet" });
         signing = true;
         const signature = built.submit
-          ? await built.submit(await wallet.signOnly(built.transaction))
-          : await wallet.signAndSend(built.transaction);
+          ? await built.submit(await wallet.signOnly(built.transaction, { walletPrompt: built.walletPrompt }))
+          : await wallet.signAndSend(built.transaction, { walletPrompt: built.walletPrompt });
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
