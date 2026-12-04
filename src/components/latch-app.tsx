@@ -7,13 +7,14 @@ import { RegionNotice } from "./region-notice";
 import { EventShield } from "./event-shield";
 import { Replay } from "./replay";
 import { Simulator } from "./simulator";
+import { StakeCard } from "./stake-card";
 import { ChartState } from "./state-panel";
 import { AssetPicker, AssetPreview, useAssets } from "./asset-picker";
 import { TopBar } from "./top-bar";
 import { useSend } from "./use-send";
 import { Welcome } from "./welcome";
 import { WalletProvider, useWallet } from "./wallet";
-import { api, type AccountSummary, type LatchPreview, type MarketSummary } from "@/lib/client/api";
+import { api, type AccountSummary, type LatchPreview, type MarketSummary, type StakingSummary } from "@/lib/client/api";
 import { change24hBps } from "@/lib/client/change";
 import { buildUnlatch } from "@/lib/client/unlatch";
 import { sol, usd } from "@/lib/client/format";
@@ -148,6 +149,28 @@ function useAccount(address: string | null, held: boolean) {
   return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current, refresh };
 }
 
+// The wallet's staked SOL. Read again whenever the account is, so both move together after a send.
+function useStaking(address: string | null, round: number) {
+  const [state, setState] = useState<{ address: string; summary: StakingSummary | null; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    let alive = true;
+    const load = () =>
+      api
+        .staking(address)
+        .then((summary) => alive && setState({ address, summary, failed: false }))
+        .catch(() => alive && setState((prev) => ({ address, summary: prev?.address === address ? prev.summary : null, failed: true })));
+    void load();
+    const timer = setInterval(load, ACCOUNT_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [address, round]);
+  const current = address && state?.address === address ? state : null;
+  return { summary: current?.summary ?? null, failed: current?.failed ?? false };
+}
+
 const SIGN_IN_PROMPT_DELAY_MS = 4_000;
 const SIGN_IN_PROMPTED_KEY = "latch:sign-in-prompted";
 
@@ -187,7 +210,16 @@ function Screen() {
   const { market, prices, marketDown } = useMarketData();
   // True while a latch or unlatch done step is on screen.
   const [holding, setHolding] = useState(false);
-  const { account, error, loading, refresh } = useAccount(wallet.address, holding);
+  const { account, error, loading, refresh: refreshAccount } = useAccount(wallet.address, holding);
+  const [stakeRound, setStakeRound] = useState(0);
+  const staking = useStaking(wallet.address, stakeRound);
+  const refresh = useCallback(() => {
+    refreshAccount();
+    setStakeRound((n) => n + 1);
+  }, [refreshAccount]);
+  const stakeCard = (
+    <StakeCard summary={staking.summary} unavailable={staking.failed} priceMicroUsd={market?.markPriceMicroUsd ?? null} onChanged={refresh} />
+  );
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
   const onPreview = useCallback((preview: LatchPreview | null, lamports: bigint | null) => {
@@ -242,6 +274,9 @@ function Screen() {
             <div className="border-t border-line pt-10 lg:pt-14">
               <EventShield latched />
             </div>
+            <div className="mt-10 border-t border-line pt-10 lg:mt-14 lg:pt-14">
+              <div className="max-w-[500px]">{stakeCard}</div>
+            </div>
           </div>
         </>
       ) : (
@@ -271,8 +306,11 @@ function Screen() {
                 onPreview={onPreview}
                 onLatched={afterSend}
                 onHoldChange={setHolding}
+                staking={staking.summary}
+                onStakeChanged={refresh}
               />
             </div>
+            {!holding && <div className="mt-6">{stakeCard}</div>}
           </div>
           <div className="lg:col-start-1 lg:row-start-2">
             {prices.length > 1 && price && locked ? (
