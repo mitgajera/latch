@@ -26,6 +26,8 @@ const HISTORY_REFRESH_MS = 60_000;
 const ACCOUNT_REFRESH_MS = 30_000;
 const SETTLE_READ_DELAY_MS = 4_000;
 
+const CENT_MICRO_USD = 10_000n;
+
 function useMarketData() {
   const [market, setMarket] = useState<MarketSummary | null>(null);
   const [prices, setPrices] = useState<number[]>([]);
@@ -59,7 +61,9 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   } else if (account.status === "reserve") {
     text = `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
   } else if (account.status === "cash") {
-    text = `${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
+    // Dust under a cent left after settling is not worth a banner that would read "$0.00".
+    if (BigInt(account.usdcMicroUsd) < CENT_MICRO_USD) return null;
+    text =`${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
   } else {
     return null;
   }
