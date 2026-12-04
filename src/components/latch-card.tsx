@@ -262,8 +262,10 @@ export function LatchCard({
           try {
             return await api.latchTransaction(authority, lamports);
           } catch (error) {
-            // Only the wallet balance check answers 422, and right after an unstake it can trail.
-            const settling = unstaked && error instanceof ApiError && error.status === 422 && attempt < UNSTAKE_SETTLE_TRIES;
+            // Only the wallet balance check is waited out: right after an unstake it can trail. Any other
+            // refusal is shown at once.
+            const settling =
+              unstaked && error instanceof ApiError && error.status === 422 && /in your wallet for network fees/.test(error.message) && attempt < UNSTAKE_SETTLE_TRIES;
             if (!settling) throw error;
             setLabel("Waiting for your SOL to arrive");
             await wait(UNSTAKE_SETTLE_DELAY_MS);
