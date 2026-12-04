@@ -1,5 +1,6 @@
 "use client";
 
+import { EarningsGuard } from "./earnings-guard";
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
 import { ChartState } from "./state-panel";
@@ -227,6 +228,7 @@ export function LatchedView({
               <span>Risk</span>
             </div>
           </section>
+          <EarningsGuard />
           <section className="border-t border-line px-6 py-[22px]">
             <h3 className="text-[15px] font-medium text-muted">Unlatch</h3>
             <p className="tabular mt-1 text-sm leading-relaxed text-muted">
