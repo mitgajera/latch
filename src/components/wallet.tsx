@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import { PrivyProvider, useMfaEnrollment, usePrivy, type User } from "@privy-io/react-auth";
+import { PrivyProvider, useMfaEnrollment, usePrivy, useSigners, type User } from "@privy-io/react-auth";
 import {
   defaultSolanaRpcsPlugin,
   toSolanaWalletConnectors,
@@ -34,6 +34,12 @@ interface WalletState {
   // Opens Privy's own window to scan a QR code into an authenticator app. Rejects if it fails or closes.
   setUpAuthenticator: () => Promise<void>;
   removeAuthenticator: () => Promise<void>;
+  // A fresh Privy access token for Latch's own API calls that must prove who is asking. Null when signed out.
+  accessToken: () => Promise<string | null>;
+  // Lets Latch's server sign for this Latch wallet, limited by the given policy (Event Shield).
+  addShieldSigner: (signerId: string, policyId: string) => Promise<void>;
+  // Removes every server signer from this Latch wallet.
+  removeShieldSigners: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletState | null>(null);
@@ -55,6 +61,9 @@ const unconfigured: WalletState = {
   authenticatorOn: false,
   setUpAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
   removeAuthenticator: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+  accessToken: () => Promise.resolve(null),
+  addShieldSigner: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
+  removeShieldSigners: () => Promise.reject(new Error("Wallet sign-in is not configured.")),
 };
 
 // Privy's names for the wallets it holds for a user. The one list both the label and the gating use.
@@ -78,7 +87,8 @@ function linkedSolanaAddress(user: User | null): string | null {
 }
 
 function PrivyWallet({ children }: { children: ReactNode }) {
-  const { ready, authenticated, user, login, logout, connectWallet } = usePrivy();
+  const { ready, authenticated, user, login, logout, connectWallet, getAccessToken } = usePrivy();
+  const { addSigners, removeSigners } = useSigners();
   const { ready: walletsReady, wallets } = useWallets();
   const { signAndSendTransaction } = useSignAndSendTransaction();
   const { signTransaction } = useSignTransaction();
@@ -127,6 +137,19 @@ function PrivyWallet({ children }: { children: ReactNode }) {
     [wallet, signSolanaMessage],
   );
 
+  const addShieldSigner = useCallback(
+    async (signerId: string, policyId: string) => {
+      if (!address || !embedded) throw new Error("Event Shield runs on Latch wallets.");
+      await addSigners({ address, signers: [{ signerId, policyIds: [policyId] }] });
+    },
+    [address, embedded, addSigners],
+  );
+
+  const removeShieldSigners = useCallback(async () => {
+    if (!address || !embedded) return;
+    await removeSigners({ address });
+  }, [address, embedded, removeSigners]);
+
   const value = useMemo<WalletState>(
     () => ({
       ready: ready && (!authenticated || walletsReady),
@@ -143,6 +166,9 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       authenticatorOn,
       setUpAuthenticator: showMfaEnrollmentModal,
       removeAuthenticator: unenrollWithTotp,
+      accessToken: getAccessToken,
+      addShieldSigner,
+      removeShieldSigners,
     }),
     [
       ready,
@@ -160,6 +186,9 @@ function PrivyWallet({ children }: { children: ReactNode }) {
       authenticatorOn,
       showMfaEnrollmentModal,
       unenrollWithTotp,
+      getAccessToken,
+      addShieldSigner,
+      removeShieldSigners,
     ],
   );
 

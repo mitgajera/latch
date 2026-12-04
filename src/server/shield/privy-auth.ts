@@ -60,7 +60,7 @@ export async function ownedWallet(userId: string, address: string, appId: string
   const { linked_accounts: accounts = [] } = (await response.json()) as { linked_accounts?: LinkedAccount[] };
   const wallet = accounts.find((a) => a.type === "wallet" && a.chain_type === "solana" && a.address === address);
   if (!wallet) return null;
-  return { embedded: wallet.wallet_client_type === "privy" };
+  return { embedded: wallet.wallet_client_type === "privy" || wallet.wallet_client_type === "privy-v2" };
 }
 
 // The wallet the request may act for: signed in through Privy, and linked to that user.
