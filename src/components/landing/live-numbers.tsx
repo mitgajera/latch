@@ -1,41 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, type MarketSummary } from "@/lib/client/api";
 import { usd } from "@/lib/client/format";
 import { chance, fetchOdds, type SolOddsJson } from "@/lib/client/odds";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
+import { useMarket } from "./use-market";
 
-const REFRESH_MS = 30_000;
 const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 // Kalshi markets close on UTC dates, so show the date in UTC rather than shifting it a day.
 const closeFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-function useMarket() {
-  const [market, setMarket] = useState<MarketSummary | null>(null);
-  const [at, setAt] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      api
-        .market()
-        .then((m) => {
-          if (!alive) return;
-          setMarket(m);
-          setAt(Date.now());
-          setFailed(false);
-        })
-        .catch(() => alive && setFailed(true));
-    load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
-  return { market, at, failed: failed && market === null };
-}
 
 const ODDS_REFRESH_MS = 60_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
