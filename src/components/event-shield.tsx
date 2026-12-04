@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventMoves } from "./event-moves";
 import { EventNews } from "./event-news";
+import { AutoShield } from "./shield-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
 import { ChartState } from "./state-panel";
@@ -460,7 +461,7 @@ function ShieldBand() {
       </div>
       <p className="mt-6 flex items-center gap-2 border-t border-white/15 pt-4 text-[13px] text-forest-soft">
         <ArrowIcon className="size-4" />
-        Automatic unlatch coming soon. For now, set a reminder and unlatch yourself.
+        Shield me automatically does all three for you on a Latch wallet, even while you sleep.
       </p>
     </div>
   );
@@ -519,6 +520,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         ) : (
           <>
             <NextUp event={next} now={now} odds={oddsFor(next)} reminder={reminderFor(next)} />
+            <AutoShield />
             {later.length > 0 && (
               <div className="rounded-[24px] bg-paper px-5 pt-4 pb-3 shadow-card sm:rounded-[28px] sm:px-[26px]">
                 <h3 className="text-[13px] font-medium text-muted">After that</h3>
