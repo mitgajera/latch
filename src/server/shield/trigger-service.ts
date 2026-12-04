@@ -28,6 +28,7 @@ import {
   shieldStoreConfigured,
   triggerEnded,
   triggerLocked,
+  triggerSent,
   TriggerExists,
   workingTriggers,
   getTrigger,
@@ -160,16 +161,23 @@ export async function cancelTrigger(request: Request, authority: Authority, id: 
   return publicTrigger(cancelled);
 }
 
-async function confirmed(signature: string): Promise<boolean> {
+type Landing = "confirmed" | "failed" | "unknown";
+
+async function landing(signature: string): Promise<Landing> {
   const rpc = createSolanaRpc(phoenixContext().config.rpcUrl);
   for (let i = 0; i < 8; i += 1) {
-    const { value } = await rpc.getSignatureStatuses([signature as Signature]).send();
+    const { value } = await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send();
     const status = value[0];
-    if (status?.err) return false;
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return true;
+    if (status?.err) return "failed";
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return "confirmed";
     await new Promise((resolve) => setTimeout(resolve, 1_500));
   }
-  return false;
+  return "unknown";
+}
+
+// Problems a retry cannot fix (low balance, setup, a refused amount) end the trigger with the reason.
+function endsIt(error: unknown) {
+  return isPermanent(error) || error instanceof UserError;
 }
 
 async function lock(signer: SignerConfig, t: TriggerRow): Promise<string> {
@@ -177,32 +185,44 @@ async function lock(signer: SignerConfig, t: TriggerRow): Promise<string> {
   if (!claimed) return "skipped";
   const authority = t.authority as Authority;
   try {
+    const summary = await accountSummary(authority);
+    if (summary.status === "latched") {
+      // A send from an earlier check landed after its wait ended: this latch is the trigger's own.
+      if (t.pendingSignature) {
+        await triggerLocked(t.id, t.pendingSignature, BigInt(summary.shortLamports));
+        return "adopted";
+      }
+      await triggerEnded(t.id, "failed", "You latched yourself first, so it left things as they were.");
+      return "changed";
+    }
+    if (summary.status !== "cash" && summary.status !== "empty") {
+      await triggerEnded(t.id, "failed", "Your last unlatch still has a step left, so nothing was done. Finish it in the app.");
+      return "settling";
+    }
     const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
     if (!walletId) {
       await triggerEnded(t.id, "failed", "Event Shield was turned off for this wallet, so nothing was done.");
       return "no signer";
-    }
-    const summary = await accountSummary(authority);
-    if (summary.status !== "cash" && summary.status !== "empty") {
-      await triggerEnded(t.id, "failed", "You latched or unlatched yourself first, so it left things as they were.");
-      return "changed";
     }
     const built = await latchTransaction(authority, t.lamports);
     if (built.step !== "sign") {
       await triggerEnded(t.id, "failed", "Latch is not set up on this wallet, so nothing was done.");
       return "not set up";
     }
-    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-lock`);
-    if (!(await confirmed(signature))) {
-      // The same idempotency key answers a retry from Privy's record, so the next check is safe.
-      await moveTrigger(t.id, "locking", "armed");
-      return "not confirmed";
+    // Each attempt signs under its own key; the previous attempt's transaction has long expired by now.
+    const attempt = t.attempt + 1;
+    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-lock-${attempt}`);
+    await triggerSent(t.id, attempt, signature);
+    const landed = await landing(signature);
+    if (landed === "confirmed") {
+      await triggerLocked(t.id, signature, BigInt(built.preview.quote.hedgedLamports));
+      return "locked";
     }
-    await triggerLocked(t.id, signature, BigInt(built.preview.quote.hedgedLamports));
-    return "locked";
+    await moveTrigger(t.id, "locking", "armed");
+    return landed === "failed" ? "failed on chain, will retry" : "not confirmed yet";
   } catch (error) {
     console.error("trigger lock failed", t.id, error);
-    if (isPermanent(error)) await triggerEnded(t.id, "failed", "It could not latch, so nothing was done.");
+    if (endsIt(error)) await triggerEnded(t.id, "failed", error instanceof UserError ? error.message : "It could not latch, so nothing was done.");
     else await moveTrigger(t.id, "locking", "armed");
     return "error";
   }
@@ -215,7 +235,8 @@ async function release(signer: SignerConfig, t: TriggerRow, reason: string): Pro
   try {
     const summary = await accountSummary(authority);
     if (summary.status !== "latched") {
-      await triggerEnded(t.id, "done", "You unlatched yourself, so it was already done.");
+      // Either an earlier unlatch from this trigger landed late, or the user unlatched themselves.
+      await triggerEnded(t.id, "done", t.pendingSignature ? reason : "You unlatched yourself, so it was already done.", t.pendingSignature);
       return "already unlatched";
     }
     if (t.hedgedLamports === null || BigInt(summary.shortLamports) !== t.hedgedLamports) {
@@ -232,16 +253,19 @@ async function release(signer: SignerConfig, t: TriggerRow, reason: string): Pro
       await triggerEnded(t.id, "done", reason);
       return "nothing to sign";
     }
-    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-unlock`);
-    if (!(await confirmed(signature))) {
-      await moveTrigger(t.id, "unlocking", "locked");
-      return "not confirmed";
+    const attempt = t.attempt + 1;
+    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-unlock-${attempt}`);
+    await triggerSent(t.id, attempt, signature);
+    const landed = await landing(signature);
+    if (landed === "confirmed") {
+      await triggerEnded(t.id, "done", reason, signature);
+      return "released";
     }
-    await triggerEnded(t.id, "done", reason, signature);
-    return "released";
+    await moveTrigger(t.id, "unlocking", "locked");
+    return landed === "failed" ? "failed on chain, will retry" : "not confirmed yet";
   } catch (error) {
     console.error("trigger release failed", t.id, error);
-    if (isPermanent(error)) await triggerEnded(t.id, "failed", "It could not unlatch. Unlatch from the app.");
+    if (endsIt(error)) await triggerEnded(t.id, "failed", "It could not unlatch. Unlatch from the app.");
     else await moveTrigger(t.id, "unlocking", "locked");
     return "error";
   }
@@ -251,7 +275,9 @@ async function release(signer: SignerConfig, t: TriggerRow, reason: string): Pro
 export async function runTriggers(now = Date.now()): Promise<Record<string, string>> {
   const signer = signerConfig();
   if (!signer) throw new Error("signer not configured");
-  const triggers = await workingTriggers();
+  // Releases first, so a wallet whose time is up is never starved by new latches.
+  const rank = (status: string) => (status === "locked" || status === "unlocking" ? 0 : 1);
+  const triggers = (await workingTriggers()).sort((a, b) => rank(a.status) - rank(b.status));
   if (triggers.length === 0) return { triggers: "none" };
   const { markPriceMicroUsd } = await marketSummary();
   const oddsByLevel = new Map<string, number | null>();
@@ -272,7 +298,7 @@ export async function runTriggers(now = Date.now()): Promise<Record<string, stri
     // account to see what actually happened, and carry on from there.
     if (t.status === "locking") {
       const summary = await accountSummary(t.authority as Authority).catch(() => null);
-      if (summary?.status === "latched") await triggerLocked(t.id, "", BigInt(summary.shortLamports));
+      if (summary?.status === "latched") await triggerLocked(t.id, t.pendingSignature, BigInt(summary.shortLamports));
       else if (summary) await moveTrigger(t.id, "locking", "armed");
       outcome[t.id] = "repaired";
       continue;

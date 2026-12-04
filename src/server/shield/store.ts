@@ -93,6 +93,8 @@ async function db(): Promise<Sql> {
       lock_signature text,
       unlock_signature text,
       note text,
+      attempt integer not null default 0,
+      pending_signature text,
       created_at timestamptz not null default now()
     )`.then(
     () => client!`create unique index if not exists triggers_one_active on triggers (authority)
@@ -279,6 +281,10 @@ export interface TriggerRow {
   lockSignature: string | null;
   unlockSignature: string | null;
   note: string | null;
+  // Send attempts so far; each attempt signs under its own Privy key.
+  attempt: number;
+  // The last transaction sent and not yet known to have landed or failed.
+  pendingSignature: string | null;
   createdAt: Date;
 }
 
@@ -299,6 +305,8 @@ function toTrigger(row: Row): TriggerRow {
     lockSignature: (row.lock_signature as string | null) ?? null,
     unlockSignature: (row.unlock_signature as string | null) ?? null,
     note: (row.note as string | null) ?? null,
+    attempt: Number(row.attempt ?? 0),
+    pendingSignature: (row.pending_signature as string | null) ?? null,
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -359,14 +367,20 @@ export async function moveTrigger(id: string, from: TriggerStatus, to: TriggerSt
   return rows[0] ? toTrigger(rows[0]) : null;
 }
 
-export async function triggerLocked(id: string, signature: string, hedgedLamports: bigint) {
+// Records a send before waiting on it, so a later check can tell a late landing from a user's own latch.
+export async function triggerSent(id: string, attempt: number, signature: string) {
+  const sql = await db();
+  await sql`update triggers set attempt = ${attempt}, pending_signature = ${signature} where id = ${id}`;
+}
+
+export async function triggerLocked(id: string, signature: string | null, hedgedLamports: bigint) {
   const sql = await db();
   await sql`update triggers set status = 'locked', lock_signature = ${signature}, hedged_lamports = ${hedgedLamports.toString()},
-    locked_at = now(), note = null where id = ${id}`;
+    locked_at = now(), note = null, pending_signature = null where id = ${id} and status = 'locking'`;
 }
 
 export async function triggerEnded(id: string, status: TriggerStatus, note: string | null, unlockSignature: string | null = null) {
   const sql = await db();
-  await sql`update triggers set status = ${status}, note = ${note}, unlock_signature = coalesce(${unlockSignature}, unlock_signature)
-    where id = ${id}`;
+  await sql`update triggers set status = ${status}, note = ${note}, unlock_signature = coalesce(${unlockSignature}, unlock_signature),
+    pending_signature = null where id = ${id} and status in ('locking', 'unlocking')`;
 }
