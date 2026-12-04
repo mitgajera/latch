@@ -6,7 +6,7 @@ import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { api, type StakeDirection, type StakingSummary } from "@/lib/client/api";
 import { hasPrice, lamportsToSolInput, lamportsToUsd, sol, solToLamports, usd } from "@/lib/client/format";
-import { lamportsToJito, yearlyRateText, type PoolRate } from "@/lib/client/staking";
+import { jitoToLamports, lamportsToJito, yearlyRateText, type PoolRate } from "@/lib/client/staking";
 
 // "Your SOL always earns": SOL the user is not latching can sit staked as JitoSOL, and comes back as SOL
 // whenever they ask (or when they latch). Each move is one swap the user approves in their wallet.
@@ -65,7 +65,12 @@ export function StakeCard({
 
   const minimum = direction === "stake" && summary ? BigInt(summary.minStakeLamports) : 1_000_000n;
   const tooMuch = lamports !== null && lamports > available;
-  const tooLittle = lamports !== null && lamports > 0n && lamports < minimum;
+  // An unstake is checked by the server on the JitoSOL it converts to, rounded down, so the same here.
+  const counted =
+    lamports !== null && direction === "unstake" && summary && !allStaked
+      ? jitoToLamports(lamportsToJito(lamports, poolOf(summary)), poolOf(summary))
+      : lamports;
+  const tooLittle = counted !== null && lamports !== null && lamports > 0n && counted < minimum;
   const canSend = Boolean(summary && wallet.canSign && lamports && !tooMuch && !tooLittle && !send.locked);
 
   const run = () => {
