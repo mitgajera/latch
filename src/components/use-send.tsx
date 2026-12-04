@@ -32,7 +32,7 @@ function describe(error: unknown, signing: boolean): string {
   if (error instanceof ApiError) return error.message;
   if (!signing) return "Could not prepare that. Nothing was sent. Try again.";
   if (isUserRejection(error)) return "You cancelled. Nothing was sent.";
-  return "We could not confirm that went through. Check your wallet's activity before trying again.";
+  return "Still confirming. If it went through, this page updates in a few seconds. Check your wallet's activity before trying again.";
 }
 
 export function useSend(onDone: () => void) {
@@ -64,8 +64,12 @@ export function useSend(onDone: () => void) {
         setState({ status: "done", signature });
         onDone();
       } catch (error) {
+        const signed = signing && !isUserRejection(error);
         const message = describe(error, signing);
-        setState({ status: "stopped", message: note ? `${note} ${message}` : message, signed: signing && !isUserRejection(error) });
+        setState({ status: "stopped", message: note ? `${note} ${message}` : message, signed });
+        // A wallet can time out waiting for confirmation after the transaction landed, so read the
+        // account again shortly; the screen then shows what actually happened.
+        if (signed) for (const delay of [5_000, 15_000]) setTimeout(onDone, delay);
       }
     },
     [wallet, onDone],
