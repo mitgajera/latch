@@ -22,6 +22,9 @@ export interface Shield {
   lockSignature: string | null;
   unlockSignature: string | null;
   error: string | null;
+  // The SOL the shield's latch locked, recorded when it is sent. The unlock acts only if the latch is
+  // still exactly this, so it never closes a latch the user changed or made themselves.
+  hedgedLamports: bigint | null;
   createdAt: Date;
 }
 
@@ -56,9 +59,21 @@ async function db(): Promise<Sql> {
       lock_signature text,
       unlock_signature text,
       error text,
+      hedged_lamports numeric(20, 0),
       created_at timestamptz not null default now()
-    )`.then(() => client!`create index if not exists shields_authority on shields (authority, created_at desc)`);
-  await schemaReady;
+    )`
+    .then(() => client!`create index if not exists shields_authority on shields (authority, created_at desc)`)
+    // One shield in flight per wallet, enforced by the database so two quick requests cannot both land.
+    .then(
+      () => client!`create unique index if not exists shields_one_active on shields (authority)
+        where status in ('scheduled', 'locking', 'locked', 'unlocking')`,
+    );
+  try {
+    await schemaReady;
+  } catch (error) {
+    schemaReady = null;
+    throw error;
+  }
   return client;
 }
 
@@ -81,6 +96,7 @@ function toShield(row: Row): Shield {
     lockSignature: (row.lock_signature as string | null) ?? null,
     unlockSignature: (row.unlock_signature as string | null) ?? null,
     error: (row.error as string | null) ?? null,
+    hedgedLamports: row.hedged_lamports === null || row.hedged_lamports === undefined ? null : BigInt(String(row.hedged_lamports)),
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -96,13 +112,17 @@ export interface NewShield {
   mode: ShieldMode;
 }
 
+export class ShieldExists extends Error {}
+
 export async function insertShield(input: NewShield): Promise<Shield> {
   const sql = await db();
   const rows = (await sql`
     insert into shields (authority, event_id, event_title, event_at, lamports, lock_at, unlock_at, mode)
     values (${input.authority}, ${input.eventId}, ${input.eventTitle}, ${input.eventAt.toISOString()},
             ${input.lamports.toString()}, ${input.lockAt.toISOString()}, ${input.unlockAt.toISOString()}, ${input.mode})
+    on conflict do nothing
     returning *`) as Row[];
+  if (!rows[0]) throw new ShieldExists();
   return toShield(rows[0]);
 }
 
@@ -136,6 +156,12 @@ export async function transition(id: string, from: ShieldStatus, to: ShieldStatu
   const sql = await db();
   const rows = (await sql`update shields set status = ${to} where id = ${id} and status = ${from} returning *`) as Row[];
   return rows[0] ? toShield(rows[0]) : null;
+}
+
+export async function recordLock(id: string, signature: string, hedgedLamports: bigint) {
+  const sql = await db();
+  await sql`update shields set lock_signature = ${signature}, hedged_lamports = ${hedgedLamports.toString()}, status = 'locked', error = null
+    where id = ${id}`;
 }
 
 export async function recordSignature(id: string, phase: "lock" | "unlock", signature: string, status: ShieldStatus) {
