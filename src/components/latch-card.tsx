@@ -132,11 +132,23 @@ export function LatchCard({
   const unstakeFirst = fromStake !== null && fromStake > 0n;
   const shortOfWallet = overBalance && !unstakeFirst;
 
-  // The arrow keys and the arrow buttons step the amount: 0.1 SOL or $1, ten times that with shift.
+  // The arrow keys step the amount: 0.1 SOL or $1, ten times that with shift. The new value slides in
+  // from the direction of the step, like the app's other changing figures.
+  const amountInput = useRef<HTMLInputElement>(null);
   const nudge = (direction: 1 | -1, large: boolean) => {
     const next = stepAmount(amount, unit, direction, large);
+    if (next === amount) return;
     if (unit === "usd") typeDollars(next);
     else changeAmount(next);
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      amountInput.current?.animate(
+        [
+          { transform: `translateY(${direction === 1 ? "0.35em" : "-0.35em"})`, opacity: 0.35 },
+          { transform: "translateY(0)", opacity: 1 },
+        ],
+        { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
   };
 
   // Switching units rewrites the text in the other unit and keeps the same lamports underneath.
@@ -420,6 +432,7 @@ export function LatchCard({
               </span>
             )}
             <input
+              ref={amountInput}
               id="latch-amount"
               inputMode="decimal"
               value={amount}
@@ -437,21 +450,6 @@ export function LatchCard({
               aria-describedby="latch-amount-note"
             />
             {unit === "sol" && <span className="text-lg text-muted">SOL</span>}
-            <div className="ml-auto flex flex-col gap-1 self-center">
-              {([1, -1] as const).map((direction) => (
-                <button
-                  key={direction}
-                  type="button"
-                  onClick={(event) => nudge(direction, event.shiftKey)}
-                  aria-label={`${direction === 1 ? "Increase" : "Decrease"} by ${unit === "sol" ? "0.1 SOL" : "1 dollar"}`}
-                  className="flex h-7 w-9 items-center justify-center rounded-full bg-paper text-ink-2 shadow-hairline transition-[background-color,transform] duration-150 ease-out hover:bg-line active:scale-95 motion-reduce:transition-none"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
-                    <path d={direction === 1 ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-                  </svg>
-                </button>
-              ))}
-            </div>
           </div>
           <div className="mt-1 flex min-h-[34px] items-center justify-between gap-3">
             <p id="latch-amount-note" className="tabular min-w-0 text-[13px] text-muted">
