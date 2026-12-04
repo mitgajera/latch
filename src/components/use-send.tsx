@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
+
+// After a send the wallet signed but could not confirm, the action stays locked this long while the
+// account is read again, so the same thing cannot be sent twice by a retry.
+const SIGNED_HOLD_MS = 30_000;
 import { useWallet } from "./wallet";
 import { ApiError } from "@/lib/client/api";
 
@@ -32,12 +36,13 @@ function describe(error: unknown, signing: boolean): string {
   if (error instanceof ApiError) return error.message;
   if (!signing) return "Could not prepare that. Nothing was sent. Try again.";
   if (isUserRejection(error)) return "You cancelled. Nothing was sent.";
-  return "Still confirming. If it went through, this page updates in a few seconds. Check your wallet's activity before trying again.";
+  return "Still confirming. If it went through, this page updates in a few seconds; you can try again in 30 seconds if it did not.";
 }
 
 export function useSend(onDone: () => void) {
   const wallet = useWallet();
   const [state, setState] = useState<SendState>({ status: "idle" });
+  const [holding, setHolding] = useState(false);
 
   const run = useCallback(
     async (build: Build) => {
@@ -69,7 +74,11 @@ export function useSend(onDone: () => void) {
         setState({ status: "stopped", message: note ? `${note} ${message}` : message, signed });
         // A wallet can time out waiting for confirmation after the transaction landed, so read the
         // account again shortly; the screen then shows what actually happened.
-        if (signed) for (const delay of [5_000, 15_000]) setTimeout(onDone, delay);
+        if (signed) {
+          setHolding(true);
+          for (const delay of [5_000, 15_000]) setTimeout(onDone, delay);
+          setTimeout(() => setHolding(false), SIGNED_HOLD_MS);
+        }
       }
     },
     [wallet, onDone],
@@ -78,7 +87,7 @@ export function useSend(onDone: () => void) {
   const reset = useCallback(() => setState({ status: "idle" }), []);
   // After a confirmed send the account read can lag, so the action stays locked until the caller
   // resets it or the screen moves on; otherwise a second click could send the same thing again.
-  const locked = state.status === "working" || state.status === "done";
+  const locked = state.status === "working" || state.status === "done" || holding;
   return { state, run, reset, busy: state.status === "working", locked };
 }
 
