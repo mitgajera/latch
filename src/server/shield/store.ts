@@ -31,6 +31,7 @@ export interface Shield {
 type Sql = ReturnType<typeof neon>;
 let client: Sql | null = null;
 let schemaReady: Promise<unknown> | null = null;
+let guardSchemaReady: Promise<unknown> | null = null;
 
 export function shieldStoreConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -68,10 +69,20 @@ async function db(): Promise<Sql> {
       () => client!`create unique index if not exists shields_one_active on shields (authority)
         where status in ('scheduled', 'locking', 'locked', 'unlocking')`,
     );
+  guardSchemaReady ??= client`
+    create table if not exists guards (
+      authority text primary key,
+      enabled boolean not null default true,
+      note text,
+      last_signature text,
+      updated_at timestamptz not null default now()
+    )`;
   try {
     await schemaReady;
+    await guardSchemaReady;
   } catch (error) {
     schemaReady = null;
+    guardSchemaReady = null;
     throw error;
   }
   return client;
@@ -173,4 +184,51 @@ export async function recordSignature(id: string, phase: "lock" | "unlock", sign
 export async function recordFailure(id: string, status: ShieldStatus, error: string) {
   const sql = await db();
   await sql`update shields set status = ${status}, error = ${error.slice(0, 300)} where id = ${id}`;
+}
+
+// Earnings guard: one row per wallet that asked Latch to unlatch it if latched SOL keeps paying.
+export interface Guard {
+  authority: string;
+  enabled: boolean;
+  note: string | null;
+  lastSignature: string | null;
+  updatedAt: Date;
+}
+
+function toGuard(row: Row): Guard {
+  return {
+    authority: String(row.authority),
+    enabled: Boolean(row.enabled),
+    note: (row.note as string | null) ?? null,
+    lastSignature: (row.last_signature as string | null) ?? null,
+    updatedAt: new Date(row.updated_at as string),
+  };
+}
+
+export async function getGuard(authority: string): Promise<Guard | null> {
+  const sql = await db();
+  const rows = (await sql`select * from guards where authority = ${authority}`) as Row[];
+  return rows[0] ? toGuard(rows[0]) : null;
+}
+
+export async function setGuard(authority: string, enabled: boolean): Promise<Guard> {
+  const sql = await db();
+  const rows = (await sql`
+    insert into guards (authority, enabled, note, updated_at) values (${authority}, ${enabled}, null, now())
+    on conflict (authority) do update set enabled = ${enabled}, note = null, updated_at = now()
+    returning *`) as Row[];
+  return toGuard(rows[0]);
+}
+
+export async function enabledGuards(limit = 200): Promise<Guard[]> {
+  const sql = await db();
+  const rows = (await sql`select * from guards where enabled order by updated_at limit ${limit}`) as Row[];
+  return rows.map(toGuard);
+}
+
+// Turns a guard off after it acted (or could not), so it never unlatches the same wallet twice.
+export async function guardActed(authority: string, note: string, signature: string | null) {
+  const sql = await db();
+  await sql`update guards set enabled = false, note = ${note}, last_signature = ${signature}, updated_at = now()
+    where authority = ${authority} and enabled`;
 }
