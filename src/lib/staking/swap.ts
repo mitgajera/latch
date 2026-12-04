@@ -19,6 +19,7 @@ import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, TOKEN_PROGRAM
 import { BPS, divCeil } from "@/lib/latch/units";
 import { toKitInstruction, type ApiInstruction } from "@/lib/phoenix/onboarding";
 import { SIGNATURE_FEE_LAMPORTS, TOKEN_ACCOUNT_RENT_LAMPORTS, type RpcClient } from "@/lib/phoenix/settlement";
+import { SWAP_VARIANT_FIELDS, type SwapField } from "./jupiter-route-layout";
 import { JITOSOL_MINT } from "./pool";
 
 // Staking swaps SOL for JitoSOL through Jupiter, and unstaking swaps it back. Jupiter builds the
@@ -42,11 +43,12 @@ const MAX_HEAP_BYTES = 256 * 1024;
 // The most the priority fee may cost, whatever Jupiter suggests: 0.0001 SOL.
 export const MAX_PRIORITY_FEE_LAMPORTS = 100_000n;
 
-// Jupiter's two exact-in routes, by their Anchor discriminators. Both end with the same fixed tail:
-// in amount (u64), quoted out amount (u64), slippage in bps (u16), platform fee in bps (u8).
+// Jupiter's two exact-in routes, by their Anchor discriminators. After the route plan both carry the
+// same arguments: in amount (u64), quoted out amount (u64), slippage in bps (u16), platform fee in bps (u8).
 const ROUTE = [0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a];
 const SHARED_ACCOUNTS_ROUTE = [0xc1, 0x20, 0x9b, 0x33, 0x41, 0xd6, 0x9c, 0x81];
 const ROUTE_TAIL_BYTES = 19;
+const MAX_ROUTE_STEPS = 16;
 
 export interface JupiterInstruction {
   programId: string;
@@ -129,20 +131,49 @@ function startsWith(data: readonly number[], prefix: readonly number[]): boolean
   return prefix.every((byte, i) => data[i] === byte);
 }
 
+// Reads a route the way Jupiter's program does: the whole route plan step by step, then the amounts
+// right after it. Anchor ignores bytes after the arguments, so the amounts are never read from the end:
+// a route padded with a second, friendlier set of amounts would otherwise pass the checks while the
+// program used the first. Any byte left over, or a step Latch cannot size, refuses the route.
 export function decodeRoute(data: readonly number[]): RouteData {
   const kind = startsWith(data, ROUTE) ? "route" : startsWith(data, SHARED_ACCOUNTS_ROUTE) ? "shared" : null;
   if (!kind) throw new Error("swap is not one of Jupiter's exact-in routes");
-  // Discriminator, then (shared only) an id byte, a route plan of at least its u32 length, then the tail.
-  const head = 8 + (kind === "shared" ? 1 : 0) + 4;
-  if (data.length < head + ROUTE_TAIL_BYTES) throw new Error("swap data is truncated");
-  const tail = Uint8Array.from(data.slice(data.length - ROUTE_TAIL_BYTES));
-  const view = new DataView(tail.buffer);
+  const bytes = Uint8Array.from(data);
+  const view = new DataView(bytes.buffer);
+  let at = 8 + (kind === "shared" ? 1 : 0);
+  const take = (n: number) => {
+    if (at + n > bytes.length) throw new Error("swap data is truncated");
+    at += n;
+    return at - n;
+  };
+  const u32 = () => view.getUint32(take(4), true);
+  const skipField = (field: SwapField) => {
+    if (typeof field === "number") take(field);
+    else if (field === "bytes") take(u32());
+    else if (field === "slices") take(u32() * 2);
+    else {
+      const tag = bytes[take(1)];
+      if (tag > 1) throw new Error("swap data has an invalid option");
+      if (tag === 1) skipField(field === "option1" ? 1 : "slices");
+    }
+  };
+
+  const steps = u32();
+  if (steps === 0 || steps > MAX_ROUTE_STEPS) throw new Error("swap has an unexpected number of steps");
+  for (let n = 0; n < steps; n += 1) {
+    const fields = SWAP_VARIANT_FIELDS[bytes[take(1)]];
+    if (!fields) throw new Error("swap uses a route step Latch cannot read");
+    fields.forEach(skipField);
+    take(3); // percent, input index, output index
+  }
+  const tail = take(ROUTE_TAIL_BYTES);
+  if (at !== bytes.length) throw new Error("swap data has trailing bytes");
   return {
     kind,
-    inAmount: view.getBigUint64(0, true),
-    quotedOutAmount: view.getBigUint64(8, true),
-    slippageBps: BigInt(view.getUint16(16, true)),
-    platformFeeBps: tail[18],
+    inAmount: view.getBigUint64(tail, true),
+    quotedOutAmount: view.getBigUint64(tail + 8, true),
+    slippageBps: BigInt(view.getUint16(tail + 16, true)),
+    platformFeeBps: bytes[tail + 18],
   };
 }
 

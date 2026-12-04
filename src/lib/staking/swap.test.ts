@@ -199,7 +199,39 @@ describe("decodeRoute", () => {
   it("refuses exact-out routes, unknown instructions and truncated data", () => {
     expect(() => decodeRoute(Array.from(Buffer.from(routeIx("stake", { discriminator: EXACT_OUT }).data, "base64")))).toThrow(/exact-in/);
     expect(() => decodeRoute([1, 2, 3])).toThrow(/exact-in/);
-    expect(() => decodeRoute([...ROUTE, 0, 0, 0, 0, 1, 2])).toThrow(/truncated/);
+    expect(() => decodeRoute([...ROUTE, 1, 0, 0, 0, 0xa5, 1, 100, 0, 1, 2])).toThrow(/truncated/);
+    expect(() => decodeRoute([...ROUTE, 0, 0, 0, 0, ...new Array(19).fill(0)])).toThrow(/number of steps/);
+  });
+
+  // Jupiter's program reads the amounts right after the route plan and ignores anything after them.
+  const tail = (inAmount: bigint, quotedOut: bigint, slippage: number) => [...u64(inAmount), ...u64(quotedOut), ...u16(slippage), 0];
+  const oneStep = (variant: number[]) => [...u32(1), ...variant, 100, 0, 1];
+
+  it("refuses a route padded with a second set of amounts after the real ones", () => {
+    const real = tail(STAKE_IN, 1n, 10_000);
+    const decoy = tail(STAKE_IN, QUOTED_OUT, Number(SLIPPAGE));
+    expect(() => decodeRoute([...ROUTE, ...oneStep([0xa5, 1]), ...real, ...decoy])).toThrow(/trailing bytes/);
+    // Read in place, the real amounts are what Latch sees and refuses.
+    const plain = decodeRoute([...ROUTE, ...oneStep([0xa5, 1]), ...real]);
+    expect(plain).toMatchObject({ quotedOutAmount: 1n, slippageBps: 10_000n });
+  });
+
+  it("refuses route steps it cannot size: dynamic ones and any added after Latch's table", () => {
+    const amounts = tail(STAKE_IN, QUOTED_OUT, 50);
+    expect(() => decodeRoute([...ROUTE, ...oneStep([111]), ...amounts])).toThrow(/cannot read/);
+    expect(() => decodeRoute([...ROUTE, ...oneStep([250]), ...amounts])).toThrow(/cannot read/);
+  });
+
+  it("sizes steps with variable payloads exactly, across several steps", () => {
+    const amounts = tail(STAKE_IN, QUOTED_OUT, 50);
+    // 120 JupiterRfqV2: side, then bytes. 47 WhirlpoolSwapV2: bool, then an optional slice list.
+    const rfq = [120, 1, ...u32(3), 7, 7, 7];
+    const whirlpoolSome = [47, 0, 1, ...u32(2), 1, 2, 3, 4];
+    const whirlpoolNone = [47, 1, 0];
+    const data = [...ROUTE, ...u32(3), ...rfq, 50, 0, 1, ...whirlpoolSome, 25, 1, 2, ...whirlpoolNone, 25, 1, 2, ...amounts];
+    expect(decodeRoute(data)).toMatchObject({ inAmount: STAKE_IN, quotedOutAmount: QUOTED_OUT });
+    const badOption = [...ROUTE, ...oneStep([47, 1, 2]), ...amounts];
+    expect(() => decodeRoute(badOption)).toThrow(/invalid option/);
   });
 
   it("works out the on-chain minimum the way Jupiter does, rounding down", () => {
