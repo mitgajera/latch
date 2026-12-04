@@ -1,5 +1,4 @@
 import type { Authority } from "@ellipsis-labs/rise";
-import { createSolanaRpc, type Signature } from "@solana/kit";
 import { eventById, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { readLiveAccount } from "@/lib/phoenix/unlatch";
 import { UserError } from "@/server/http";
@@ -8,6 +7,7 @@ import { accountSummary, latchTransaction, phoenixContext, unlatchTransaction } 
 import { requireOwner } from "./privy-auth";
 import {
   createShieldPolicy,
+  PrivySignerError,
   isShieldPolicy,
   latchSignerPolicy,
   signAndSend,
@@ -22,7 +22,9 @@ import {
   insertShield,
   listShields,
   recordFailure,
+  recordLock,
   recordSignature,
+  ShieldExists,
   setMessages,
   shieldStoreConfigured,
   transition,
@@ -38,6 +40,7 @@ export const UNLOCK_AFTER_HOURS = [2, 6, 24] as const;
 export const MAX_AHEAD_MS = 7 * 24 * 3_600_000;
 const MIN_LEAD_MS = 2 * 60_000;
 const DEMO_EVENT_ID = "demo";
+const ONE_AT_A_TIME = "One shield at a time. Cancel the current one first.";
 
 const setupByWallet = new RateLimiter(5, 3_600_000);
 const createByWallet = new RateLimiter(10, 3_600_000);
@@ -77,7 +80,7 @@ export function shieldWindow(event: MarketEvent, unlockAfterHours: number, demo 
   return { lockAt, unlockAt };
 }
 
-function callbackUrl() {
+export function shieldCallbackUrl() {
   const origin = process.env.LATCH_PUBLIC_URL ?? "https://latch-two-tau.vercel.app";
   return `${origin.replace(/\/$/, "")}/api/shield/run`;
 }
@@ -169,13 +172,15 @@ export async function createShield(request: Request, authority: Authority, event
 
   const traderAccount = await traderAccountOf(authority);
   if (!(await signerOn(signer, authority, traderAccount))) throw new UserError("Turn on Event Shield for this wallet first.", 409);
-  if ((await activeShields(authority)).length > 0) throw new UserError("One shield at a time. Cancel the current one first.", 409);
+  if ((await activeShields(authority)).length > 0) throw new UserError(ONE_AT_A_TIME, 409);
   const summary = await accountSummary(authority);
   if (summary.status !== "cash" && summary.status !== "empty") throw new UserError("Unlatch first: a shield latches and unlatches on its own.", 409);
 
   const { lockAt, unlockAt } = shieldWindow(event, unlockAfterHours, demo);
   if (unlockAt.getTime() - now > MAX_AHEAD_MS) throw new UserError("Pick an earlier unlatch time for this moment.", 422);
-  const shield = await insertShield({
+  let shield: Shield;
+  try {
+    shield = await insertShield({
     authority,
     eventId: event.id,
     eventTitle: event.title,
@@ -184,9 +189,13 @@ export async function createShield(request: Request, authority: Authority, event
     lockAt,
     unlockAt,
     mode: "auto",
-  });
+    });
+  } catch (error) {
+    if (error instanceof ShieldExists) throw new UserError(ONE_AT_A_TIME, 409);
+    throw error;
+  }
   try {
-    const url = callbackUrl();
+    const url = shieldCallbackUrl();
     const lockMessage = await publishAt(queue, url, { id: shield.id, phase: "lock" }, lockAt);
     const unlockMessage = await publishAt(queue, url, { id: shield.id, phase: "unlock" }, unlockAt);
     await setMessages(shield.id, lockMessage, unlockMessage);
@@ -211,49 +220,74 @@ export async function cancelShield(request: Request, authority: Authority, id: s
   return publicShield(cancelled);
 }
 
-async function confirm(signature: string) {
-  const { config } = phoenixContext();
-  const rpc = createSolanaRpc(config.rpcUrl);
-  for (let i = 0; i < 20; i += 1) {
-    const { value } = await rpc.getSignatureStatuses([signature as Signature]).send();
-    const status = value[0];
-    if (status?.err) throw new Error("transaction failed on chain");
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-  }
-  throw new Error("transaction not confirmed in time");
+// Errors worth another try: a timeout or a busy Privy, RPC or Phoenix. QStash retries the call, and
+// every retry reuses the same Privy idempotency key, so a send that already went through is answered
+// from Privy's record instead of being sent again.
+export class RetryLater extends Error {}
+
+const LOCK_GRACE_MS = 5 * 60_000;
+
+function isPermanent(error: unknown): boolean {
+  return error instanceof PrivySignerError && error.status !== undefined && error.status >= 400 && error.status < 500 && error.status !== 429;
 }
 
-async function runLock(signer: SignerConfig, shield: Shield) {
+async function lockFailed(shield: Shield, reason: string) {
+  await recordFailure(shield.id, "failed", reason);
+  const queue = qstashConfig();
+  if (queue && shield.unlockMessage) await cancelMessage(queue, shield.unlockMessage).catch(() => undefined);
+  return "failed";
+}
+
+async function runLock(signer: SignerConfig, shield: Shield, lastAttempt: boolean) {
+  if (Date.now() > shield.eventAt.getTime() + LOCK_GRACE_MS) {
+    const late = await transition(shield.id, "scheduled", "failed");
+    if (late) await lockFailed(late, "Latch could not start in time, so nothing was done.");
+    return "late";
+  }
   const claimed = await transition(shield.id, "scheduled", "locking");
   if (!claimed) return "skipped";
+  const authority = shield.authority as Authority;
   try {
-    const authority = shield.authority as Authority;
     const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) throw new Error("Event Shield was turned off for this wallet");
+    if (!walletId) return await lockFailed(claimed, "Event Shield was turned off for this wallet, so nothing was done.");
+    const summary = await accountSummary(authority);
+    if (summary.status !== "cash" && summary.status !== "empty") {
+      return await lockFailed(claimed, "You latched or unlatched yourself before the moment, so the shield left it as is.");
+    }
     const built = await latchTransaction(authority, shield.lamports);
-    if (built.step !== "sign") throw new Error("Latch is not set up on this wallet");
+    if (built.step !== "sign") return await lockFailed(claimed, "Latch is not set up on this wallet, so nothing was done.");
     const signature = await signAndSend(signer, walletId, built.transaction, `shield-${shield.id}-lock`);
-    await confirm(signature);
-    await recordSignature(shield.id, "lock", signature, "locked");
+    await recordLock(shield.id, signature, BigInt(built.preview.quote.hedgedLamports));
     return "locked";
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "lock failed";
-    console.error("shield lock failed", shield.id, reason);
-    await recordFailure(shield.id, "failed", reason);
-    const queue = qstashConfig();
-    if (queue && shield.unlockMessage) await cancelMessage(queue, shield.unlockMessage).catch(() => undefined);
-    return "failed";
+    console.error("shield lock failed", shield.id, error);
+    if (isPermanent(error) || lastAttempt) return await lockFailed(claimed, "The shield could not latch, so nothing was done.");
+    await transition(shield.id, "locking", "scheduled");
+    throw new RetryLater();
   }
 }
 
-async function runUnlock(signer: SignerConfig, shield: Shield) {
-  const claimed = await transition(shield.id, "locked", "unlocking");
+async function runUnlock(signer: SignerConfig, shield: Shield, lastAttempt: boolean) {
+  // A lock run that was cut off may have left "locking"; the latch itself is read from Phoenix below.
+  const claimed = (await transition(shield.id, "locked", "unlocking")) ?? (await transition(shield.id, "locking", "unlocking"));
   if (!claimed) return "skipped";
+  const authority = shield.authority as Authority;
+  const back = shield.status === "locking" ? "locking" : "locked";
   try {
-    const authority = shield.authority as Authority;
+    const summary = await accountSummary(authority);
+    if (summary.status !== "latched") {
+      await recordSignature(shield.id, "unlock", "", "done");
+      return "done";
+    }
+    if (claimed.hedgedLamports === null || BigInt(summary.shortLamports) !== claimed.hedgedLamports) {
+      await recordFailure(shield.id, "done", "Your latch changed after the shield started, so it was left for you to unlatch.");
+      return "changed";
+    }
     const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) throw new Error("Event Shield was turned off for this wallet");
+    if (!walletId) {
+      await recordFailure(shield.id, "failed", "Event Shield was turned off for this wallet. Unlatch from the app.");
+      return "failed";
+    }
     const built = await unlatchTransaction(authority);
     // Only the unlatch itself is signed here. A leftover fee step needs the user's Phoenix sign-in
     // and goes through swap routes the shield's policy does not allow, so the app finishes it.
@@ -262,22 +296,23 @@ async function runUnlock(signer: SignerConfig, shield: Shield) {
       return "done";
     }
     const signature = await signAndSend(signer, walletId, built.transaction, `shield-${shield.id}-unlock`);
-    await confirm(signature);
     await recordSignature(shield.id, "unlock", signature, "done");
     return "done";
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "unlock failed";
-    console.error("shield unlock failed", shield.id, reason);
-    // Still latched: the user unlatches from the app as usual.
-    await recordFailure(shield.id, "failed", `${reason}. Unlatch from the app.`);
-    return "failed";
+    console.error("shield unlock failed", shield.id, error);
+    if (isPermanent(error) || lastAttempt) {
+      await recordFailure(shield.id, "failed", "The shield could not unlatch. Unlatch from the app.");
+      return "failed";
+    }
+    await transition(shield.id, "unlocking", back);
+    throw new RetryLater();
   }
 }
 
-export async function runShield(id: string, phase: "lock" | "unlock") {
+export async function runShield(id: string, phase: "lock" | "unlock", lastAttempt: boolean) {
   const signer = signerConfig();
-  if (!signer) throw new Error("signer not configured");
+  if (!signer) throw new RetryLater();
   const shield = await getShield(id);
   if (!shield) return "missing";
-  return phase === "lock" ? runLock(signer, shield) : runUnlock(signer, shield);
+  return phase === "lock" ? runLock(signer, shield, lastAttempt) : runUnlock(signer, shield, lastAttempt);
 }
