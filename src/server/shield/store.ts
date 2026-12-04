@@ -232,3 +232,9 @@ export async function guardActed(authority: string, note: string, signature: str
   await sql`update guards set enabled = false, note = ${note}, last_signature = ${signature}, updated_at = now()
     where authority = ${authority} and enabled`;
 }
+
+// Moves a guard to the back of the queue, so every enabled wallet gets its turn across runs.
+export async function touchGuard(authority: string) {
+  const sql = await db();
+  await sql`update guards set updated_at = now() where authority = ${authority} and enabled`;
+}

@@ -7,7 +7,8 @@ import { accountSummary, phoenixContext, unlatchTransaction } from "@/server/lat
 import { requireOwner } from "./privy-auth";
 import { signAndSend, signerConfig } from "./privy-signer";
 import { qstashConfig, upsertSchedule } from "./qstash";
-import { enabledGuards, getGuard, guardActed, setGuard, shieldStoreConfigured } from "./store";
+import { createSolanaRpc, type Signature } from "@solana/kit";
+import { activeShields, enabledGuards, getGuard, guardActed, setGuard, shieldStoreConfigured, touchGuard } from "./store";
 import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
 
 // Earnings guard: once an hour, read Phoenix's hourly rates. If latched SOL has been paying instead of
@@ -15,6 +16,20 @@ import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
 // policy-limited signer Event Shield uses. Each guard acts once and then turns itself off.
 
 const SCHEDULE_ID = "latch-earnings-guard";
+const RUN_BUDGET_MS = 40_000;
+
+async function confirmed(signature: string): Promise<boolean> {
+  const { config } = phoenixContext();
+  const rpc = createSolanaRpc(config.rpcUrl);
+  for (let i = 0; i < 8; i += 1) {
+    const { value } = await rpc.getSignatureStatuses([signature as Signature]).send();
+    const status = value[0];
+    if (status?.err) return false;
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return true;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+  return false;
+}
 const toggleByWallet = new RateLimiter(20, 3_600_000);
 
 export function guardCallbackUrl() {
@@ -61,20 +76,22 @@ export async function guardOverview(request: Request, authority: Authority) {
     note: guard?.note ?? null,
     lastSignature: guard?.lastSignature ?? null,
     yearlyPercentNow: latest ? yearlyPercent(latest.percentPerHour) : null,
-    triggeredNow: guardTriggered(rates),
+    triggeredNow: guardTriggered(rates, Math.floor(Date.now() / 1000)),
   };
 }
 
 export async function toggleGuard(request: Request, authority: Authority, enabled: boolean) {
   const owner = await requireOwner(request, authority);
+  // Turning the guard off always works, whatever else is configured.
+  if (!enabled) return { enabled: (await setGuard(authority, false)).enabled };
   if (!owner.embedded) throw new UserError("The earnings guard runs on Latch wallets.", 409);
   const { signer, queue } = ready();
   enforce(toggleByWallet, `wallet:${authority}`);
-  if (enabled && !(await signerOn(signer, authority, await traderAccountOf(authority)))) {
+  if (!(await signerOn(signer, authority, await traderAccountOf(authority)))) {
     throw new UserError("Turn on Event Shield for this wallet first, then the guard can unlatch for you.", 409);
   }
-  if (enabled) await upsertSchedule(queue, SCHEDULE_ID, guardCallbackUrl(), "7 * * * *");
-  const guard = await setGuard(authority, enabled);
+  await upsertSchedule(queue, SCHEDULE_ID, guardCallbackUrl(), "7 * * * *");
+  const guard = await setGuard(authority, true);
   return { enabled: guard.enabled };
 }
 
@@ -83,12 +100,21 @@ export async function runGuard(): Promise<Record<string, string>> {
   const signer = signerConfig();
   if (!signer) throw new Error("signer not configured");
   const rates = await recentRates();
-  if (!guardTriggered(rates)) return { triggered: "no" };
+  if (!guardTriggered(rates, Math.floor(Date.now() / 1000))) return { triggered: "no" };
   const hour = Math.max(...rates.map((r) => r.timestamp));
   const outcome: Record<string, string> = { triggered: "yes" };
+  const started = Date.now();
   for (const guard of await enabledGuards()) {
+    // Leave room to finish inside the function's time limit; the rest go first next hour.
+    if (Date.now() - started > RUN_BUDGET_MS) break;
     const authority = guard.authority as Authority;
+    await touchGuard(authority);
     try {
+      // An Event Shield in progress owns this latch through its announcement.
+      if ((await activeShields(authority)).some((s) => s.status !== "scheduled")) {
+        outcome[authority] = "shield in progress";
+        continue;
+      }
       const summary = await accountSummary(authority);
       if (summary.status !== "latched") {
         outcome[authority] = "not latched";
@@ -106,6 +132,11 @@ export async function runGuard(): Promise<Record<string, string>> {
         continue;
       }
       const signature = await signAndSend(signer, walletId, built.transaction, `guard-${authority}-${hour}`);
+      // Only a confirmed unlatch turns the guard off; otherwise it tries again next hour.
+      if (!(await confirmed(signature))) {
+        outcome[authority] = "not confirmed";
+        continue;
+      }
       await guardActed(authority, "Latched SOL kept paying for six hours, so Latch unlatched it for you.", signature);
       outcome[authority] = "unlatched";
     } catch (error) {
