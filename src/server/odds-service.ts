@@ -48,6 +48,16 @@ async function solOdds(now: number): Promise<SolOdds | null> {
     kalshi("/events", { series_ticker: SOL_SERIES, status: "open", limit: "50" }),
     currentPrice(),
   ]);
+  return solOddsNear(events, price, now);
+}
+
+// Kalshi's soonest daily SOL market with the strike closest to `levelMicroUsd`, for the Odds Shield.
+export async function solOddsAt(levelMicroUsd: bigint, now = Date.now()): Promise<SolOdds | null> {
+  const events = await kalshi("/events", { series_ticker: SOL_SERIES, status: "open", limit: "50" });
+  return solOddsNear(events, levelMicroUsd, now);
+}
+
+async function solOddsNear(events: unknown, price: bigint | null, now: number): Promise<SolOdds | null> {
   let failure: unknown = null;
   for (const ticker of solEventTickers(events, now).slice(0, SOL_EVENT_TRIES)) {
     try {
