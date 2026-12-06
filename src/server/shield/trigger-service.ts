@@ -20,7 +20,7 @@ import { autoLatch, autoUnlatch, automationFor, readyToLatch } from "./automatio
 import { AutopilotOff, keeperConfigured } from "./keeper";
 import { signerConfig, type SignerConfig } from "./privy-signer";
 import { qstashConfig, upsertSchedule } from "./qstash";
-import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
+import { isPermanent } from "./shield-service";
 import {
   activeShields,
   activeTriggers,
@@ -95,17 +95,13 @@ export async function triggerOverview(request: Request, authority: Authority) {
   const owner = await requireOwner(request, authority);
   const { signer } = ready();
   const { markPriceMicroUsd } = await marketSummary();
-  let signerReady = false;
-  if (owner.embedded) {
-    try {
-      signerReady = Boolean(await signerOn(signer, authority, await traderAccountOf(authority)));
-    } catch {
-      signerReady = false;
-    }
-  }
+  // Ready when Latch can sign for this wallet: its Privy signer on a Latch wallet, or autopilot on any wallet.
+  const automation = await automationFor(authority, owner.embedded, signer).catch(() => null);
+  const signerReady = automation !== null;
   return {
     embedded: owner.embedded,
     signerReady,
+    automation,
     priceMicroUsd: markPriceMicroUsd,
     levels: await levelOdds(markPriceMicroUsd),
     oddsChoices: ODDS_CHOICES,

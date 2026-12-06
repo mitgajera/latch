@@ -131,17 +131,13 @@ export async function shieldOverview(request: Request, authority: Authority) {
   const owner = await requireOwner(request, authority);
   const { signer } = ready();
   const now = Date.now();
-  let signerReady = false;
-  if (owner.embedded) {
-    try {
-      signerReady = Boolean(await signerOn(signer, authority, await traderAccountOf(authority)));
-    } catch {
-      signerReady = false;
-    }
-  }
+  // Ready when Latch can sign for this wallet: its Privy signer on a Latch wallet, or autopilot on any wallet.
+  const automation = await automationFor(authority, owner.embedded, signer).catch(() => null);
+  const signerReady = automation !== null;
   return {
     embedded: owner.embedded,
     signerReady,
+    automation,
     events: shieldableEvents(now),
     unlockAfterHours: UNLOCK_AFTER_HOURS,
     shields: (await listShields(authority, 10)).map(publicShield),
