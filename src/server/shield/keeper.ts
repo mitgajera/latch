@@ -6,6 +6,7 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   createSolanaRpc,
   createTransactionMessage,
+  getBase58Decoder,
   getBase64EncodedWireTransaction,
   partiallySignTransaction,
   pipe,
@@ -40,10 +41,10 @@ export function keeperSigner(): Promise<KeyPairSigner> {
   return signer;
 }
 
-function u32le(value: number) {
+export function u32le(value: number) {
   return [0, 8, 16, 24].map((s) => (value >> s) & 0xff);
 }
-function u64le(value: bigint) {
+export function u64le(value: bigint) {
   return Array.from({ length: 8 }, (_, i) => Number((value >> BigInt(8 * i)) & 0xffn));
 }
 
@@ -73,7 +74,20 @@ async function priorityFee(rpcUrl: string, accountKeys: string[]): Promise<numbe
   }
 }
 
-async function sendAsKeeper(instructions: Instruction[], accountKeys: string[]): Promise<string> {
+export interface KeeperTransaction {
+  signature: string;
+  wire: string;
+  // The last block height at which this transaction can still land.
+  lastValidBlockHeight: bigint;
+}
+
+function signatureOf(wire: string): string {
+  // The first signature in the wire format: 1 byte count, then 64 bytes.
+  const bytes = Buffer.from(wire, "base64");
+  return getBase58Decoder().decode(bytes.subarray(1, 65));
+}
+
+async function signAsKeeper(instructions: Instruction[], accountKeys: string[]): Promise<KeeperTransaction> {
   const keeper = await keeperSigner();
   const { config } = phoenixContext();
   const rpc = createSolanaRpc(config.rpcUrl);
@@ -93,13 +107,32 @@ async function sendAsKeeper(instructions: Instruction[], accountKeys: string[]):
   );
   const signed = await partiallySignTransaction([keeper.keyPair], compiled);
   const wire = getBase64EncodedWireTransaction(signed);
-  return rpc.sendTransaction(wire as never, { encoding: "base64", maxRetries: 3n }).send() as Promise<Signature>;
+  return { signature: signatureOf(wire), wire, lastValidBlockHeight: BigInt(value.lastValidBlockHeight) };
+}
+
+// Sends a transaction the keeper signed. Safe to call again with the same transaction.
+export async function broadcast(tx: KeeperTransaction): Promise<void> {
+  const rpc = createSolanaRpc(phoenixContext().config.rpcUrl);
+  await rpc.sendTransaction(tx.wire as never, { encoding: "base64", maxRetries: 3n }).send();
+}
+
+export type Landing = "confirmed" | "failed" | "pending" | "expired";
+
+// Where a keeper transaction stands, so a retry never sends a second latch while the first can land.
+export async function keeperLanding(signature: string, lastValidBlockHeight: bigint): Promise<Landing> {
+  const rpc = createSolanaRpc(phoenixContext().config.rpcUrl);
+  const { value } = await rpc.getSignatureStatuses([signature as Signature], { searchTransactionHistory: true }).send();
+  const status = value[0];
+  if (status?.err) return "failed";
+  if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return "confirmed";
+  const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send();
+  return BigInt(height) > lastValidBlockHeight ? "expired" : "pending";
 }
 
 export class AutopilotOff extends Error {}
 
-// Opens a latch of up to `lamports` from the SOL the owner keeps in their Phoenix account.
-export async function keeperLatch(authority: Authority, lamports: bigint): Promise<{ signature: string; hedgedLamports: bigint }> {
+// Signs (does not send) a latch of up to `lamports` from the SOL the owner keeps in their Phoenix account.
+export async function keeperLatch(authority: Authority, lamports: bigint): Promise<KeeperTransaction & { hedgedLamports: bigint }> {
   const keeper = await keeperSigner();
   const { ctx } = phoenixContext();
   const delegation = await readDelegation(ctx, authority);
@@ -111,12 +144,12 @@ export async function keeperLatch(authority: Authority, lamports: bigint): Promi
   if (baseLots <= 0n) throw new RangeError("Not enough SOL in your Phoenix account to latch.");
   const worst = applyBps(BigInt(market.markPriceMicroUsd), BPS - BigInt(market.slippageBps));
   const instructions = await buildDelegatedOrder(ctx, authority, keeper.address as unknown as Authority, "open", baseLots, worst);
-  const signature = await sendAsKeeper(instructions, [String(delegation!.traderAccount), String(ctx.instructions.addresses.phoenixProgramAddress)]);
-  return { signature, hedgedLamports: baseLots * lot };
+  const tx = await signAsKeeper(instructions, [String(delegation!.traderAccount), String(ctx.instructions.addresses.phoenixProgramAddress)]);
+  return { ...tx, hedgedLamports: baseLots * lot };
 }
 
-// Closes the whole latch on the owner's account; the SOL stays in their Phoenix account for them.
-export async function keeperUnlatch(authority: Authority, shortBaseLots: bigint): Promise<string> {
+// Signs (does not send) the close of the whole latch; the SOL stays in the owner's Phoenix account.
+export async function keeperUnlatch(authority: Authority, shortBaseLots: bigint): Promise<KeeperTransaction> {
   const keeper = await keeperSigner();
   const { ctx } = phoenixContext();
   const delegation = await readDelegation(ctx, authority);
@@ -124,5 +157,5 @@ export async function keeperUnlatch(authority: Authority, shortBaseLots: bigint)
   const market = await marketSummary();
   const worst = applyBps(BigInt(market.markPriceMicroUsd), BPS + BigInt(market.slippageBps));
   const instructions = await buildDelegatedOrder(ctx, authority, keeper.address as unknown as Authority, "close", shortBaseLots, worst);
-  return sendAsKeeper(instructions, [String(delegation!.traderAccount), String(ctx.instructions.addresses.phoenixProgramAddress)]);
+  return signAsKeeper(instructions, [String(delegation!.traderAccount), String(ctx.instructions.addresses.phoenixProgramAddress)]);
 }

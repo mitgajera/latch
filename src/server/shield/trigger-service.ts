@@ -126,8 +126,8 @@ export async function createTrigger(
   const signing = await automationFor(authority, owner.embedded, signer);
   if (!signing) throw new UserError(owner.embedded ? "Turn on Event Shield for this wallet first." : "Turn on autopilot for this wallet first.", 409);
   if ((await activeShields(authority)).length > 0) throw new UserError("An Event Shield is already set. Cancel it first.", 409);
-  const state = await readyToLatch(signing, authority);
-  if (!state.ok) throw new UserError(signing === "delegated" ? "Keep SOL ready in autopilot and unlatch first." : "Unlatch first: this latches and unlatches on its own.", 409);
+  const state = await readyToLatch(signing, authority, signing === "delegated" ? input.lamports : undefined);
+  if (!state.ok) throw new UserError(state.reason.replace(", so nothing was done", "").replace(", so it left things as they were", ""), 409);
 
   const { markPriceMicroUsd } = await marketSummary();
   const level = levelBelow(markPriceMicroUsd, input.dropPercent);
@@ -192,17 +192,23 @@ async function lock(signer: SignerConfig | null, t: TriggerRow): Promise<string>
       await triggerEnded(t.id, "failed", "You latched yourself first, so it left things as they were.");
       return "changed";
     }
-    const state = await readyToLatch(t.signing, authority);
+    const state = await readyToLatch(t.signing, authority, t.signing === "delegated" ? t.lamports : undefined);
     if (!state.ok) {
       await triggerEnded(t.id, "failed", state.reason);
       return "not ready";
     }
     // Each attempt signs under its own key; the previous attempt's transaction has long expired by now.
     const attempt = t.attempt + 1;
-    const latched = await autoLatch(t.signing, signer, authority, t.lamports, `trigger-${t.id}-lock-${attempt}`);
+    const latched = await autoLatch(t.signing, signer, authority, t.lamports, `trigger-${t.id}-lock-${attempt}`, (signature, height) =>
+      triggerSent(t.id, attempt, signature, height),
+    );
     if ("reason" in latched) {
       await triggerEnded(t.id, "failed", latched.reason);
       return "refused";
+    }
+    if (!("signature" in latched)) {
+      await moveTrigger(t.id, "locking", "armed");
+      return "waiting";
     }
     await triggerSent(t.id, attempt, latched.signature);
     const landed = await landing(latched.signature);

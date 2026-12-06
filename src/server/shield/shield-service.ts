@@ -5,7 +5,7 @@ import { UserError } from "@/server/http";
 import { RateLimiter, enforce } from "@/server/rate-limit";
 import { accountSummary, phoenixContext } from "@/server/latch-service";
 import { requireOwner } from "./privy-auth";
-import { autoLatch, autoUnlatch, automationFor, readyToLatch } from "./automation";
+import { autoLatch, autoUnlatch, automationFor, readyToLatch, settlePending } from "./automation";
 import { AutopilotOff, keeperConfigured } from "./keeper";
 import {
   createShieldPolicy,
@@ -25,6 +25,7 @@ import {
   listShields,
   recordFailure,
   recordLock,
+  shieldPending,
   recordSignature,
   ShieldExists,
   setMessages,
@@ -171,8 +172,8 @@ export async function createShield(request: Request, authority: Authority, event
   if (!signing) throw new UserError(owner.embedded ? "Turn on Event Shield for this wallet first." : "Turn on autopilot for this wallet first.", 409);
   if ((await activeShields(authority)).length > 0) throw new UserError(ONE_AT_A_TIME, 409);
   if ((await activeTriggers(authority)).length > 0) throw new UserError("An automatic protection is already set. Cancel it first.", 409);
-  const ready_ = await readyToLatch(signing, authority);
-  if (!ready_.ok) throw new UserError(signing === "delegated" ? "Keep SOL ready in autopilot and unlatch first." : "Unlatch first: a shield latches and unlatches on its own.", 409);
+  const ready_ = await readyToLatch(signing, authority, signing === "delegated" ? lamports : undefined);
+  if (!ready_.ok) throw new UserError(ready_.reason.replace(", so nothing was done", "").replace(", so it left things as they were", ""), 409);
 
   const { lockAt, unlockAt } = shieldWindow(event, unlockAfterHours, demo);
   if (unlockAt.getTime() - now > MAX_AHEAD_MS) throw new UserError("Pick an earlier unlatch time for this moment.", 422);
@@ -247,13 +248,31 @@ async function runLock(signer: SignerConfig | null, shield: Shield, lastAttempt:
   if (!claimed) return "skipped";
   const authority = shield.authority as Authority;
   try {
-    const state = await readyToLatch(shield.signing, authority);
+    if (shield.signing === "delegated") {
+      // Settle an autopilot send from an earlier attempt before anything else: adopt it if it latched,
+      // wait while it can still land, and only then consider sending a new one.
+      const settled = await settlePending(authority, { signature: shield.pendingSignature, validHeight: shield.pendingValidHeight });
+      if (settled && "wait" in settled) throw new RetryLater();
+      if (settled && "adopted" in settled) {
+        await recordLock(shield.id, settled.adopted, settled.hedgedLamports);
+        return "adopted";
+      }
+      if (shield.pendingSignature) await shieldPending(shield.id, null, null);
+    }
+    const state = await readyToLatch(shield.signing, authority, shield.signing === "delegated" ? shield.lamports : undefined);
     if (!state.ok) return await lockFailed(claimed, state.reason);
-    const latched = await autoLatch(shield.signing, signer, authority, shield.lamports, `shield-${shield.id}-lock`);
+    const latched = await autoLatch(shield.signing, signer, authority, shield.lamports, `shield-${shield.id}-lock`, (signature, height) =>
+      shieldPending(shield.id, signature, height),
+    );
     if ("reason" in latched) return await lockFailed(claimed, latched.reason);
+    if (!("signature" in latched)) throw new RetryLater();
     await recordLock(shield.id, latched.signature, latched.hedgedLamports);
     return "locked";
   } catch (error) {
+    if (error instanceof RetryLater && !lastAttempt) {
+      await transition(shield.id, "locking", "scheduled");
+      throw error;
+    }
     console.error("shield lock failed", shield.id, error);
     if (isPermanent(error) || error instanceof AutopilotOff || error instanceof RangeError || lastAttempt) {
       return await lockFailed(claimed, error instanceof AutopilotOff ? "Autopilot was turned off for this wallet, so nothing was done." : "The shield could not latch, so nothing was done.");
