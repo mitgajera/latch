@@ -25,6 +25,11 @@ export interface Shield {
   // The SOL the shield's latch locked, recorded when it is sent. The unlock acts only if the latch is
   // still exactly this, so it never closes a latch the user changed or made themselves.
   hedgedLamports: bigint | null;
+  // How Latch signs for this wallet: its Privy signer, or the automation key it delegated to.
+  signing: "privy" | "delegated";
+  // An autopilot send recorded before it went out, so a retry adopts or waits for it instead of sending again.
+  pendingSignature: string | null;
+  pendingValidHeight: bigint | null;
   createdAt: Date;
 }
 
@@ -33,6 +38,7 @@ let client: Sql | null = null;
 let schemaReady: Promise<unknown> | null = null;
 let guardSchemaReady: Promise<unknown> | null = null;
 let triggerSchemaReady: Promise<unknown> | null = null;
+let signingReady: Promise<unknown> | null = null;
 
 export function shieldStoreConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -100,14 +106,25 @@ async function db(): Promise<Sql> {
     () => client!`create unique index if not exists triggers_one_active on triggers (authority)
       where status in ('armed', 'locking', 'locked', 'unlocking')`,
   );
+  signingReady ??= Promise.all([schemaReady, triggerSchemaReady]).then(() =>
+    Promise.all([
+      client!`alter table shields add column if not exists signing text not null default 'privy'`,
+      client!`alter table triggers add column if not exists signing text not null default 'privy'`,
+      client!`alter table shields add column if not exists pending_signature text`,
+      client!`alter table shields add column if not exists pending_valid_height numeric(20, 0)`,
+      client!`alter table triggers add column if not exists pending_valid_height numeric(20, 0)`,
+    ]),
+  );
   try {
     await schemaReady;
     await guardSchemaReady;
     await triggerSchemaReady;
+    await signingReady;
   } catch (error) {
     schemaReady = null;
     guardSchemaReady = null;
     triggerSchemaReady = null;
+    signingReady = null;
     throw error;
   }
   return client;
@@ -133,6 +150,9 @@ function toShield(row: Row): Shield {
     unlockSignature: (row.unlock_signature as string | null) ?? null,
     error: (row.error as string | null) ?? null,
     hedgedLamports: row.hedged_lamports === null || row.hedged_lamports === undefined ? null : BigInt(String(row.hedged_lamports)),
+    signing: row.signing === "delegated" ? "delegated" : "privy",
+    pendingSignature: (row.pending_signature as string | null) ?? null,
+    pendingValidHeight: row.pending_valid_height === null || row.pending_valid_height === undefined ? null : BigInt(String(row.pending_valid_height)),
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -146,6 +166,7 @@ export interface NewShield {
   lockAt: Date;
   unlockAt: Date;
   mode: ShieldMode;
+  signing: "privy" | "delegated";
 }
 
 export class ShieldExists extends Error {}
@@ -153,9 +174,9 @@ export class ShieldExists extends Error {}
 export async function insertShield(input: NewShield): Promise<Shield> {
   const sql = await db();
   const rows = (await sql`
-    insert into shields (authority, event_id, event_title, event_at, lamports, lock_at, unlock_at, mode)
+    insert into shields (authority, event_id, event_title, event_at, lamports, lock_at, unlock_at, mode, signing)
     values (${input.authority}, ${input.eventId}, ${input.eventTitle}, ${input.eventAt.toISOString()},
-            ${input.lamports.toString()}, ${input.lockAt.toISOString()}, ${input.unlockAt.toISOString()}, ${input.mode})
+            ${input.lamports.toString()}, ${input.lockAt.toISOString()}, ${input.unlockAt.toISOString()}, ${input.mode}, ${input.signing})
     on conflict do nothing
     returning *`) as Row[];
   if (!rows[0]) throw new ShieldExists();
@@ -192,6 +213,11 @@ export async function transition(id: string, from: ShieldStatus, to: ShieldStatu
   const sql = await db();
   const rows = (await sql`update shields set status = ${to} where id = ${id} and status = ${from} returning *`) as Row[];
   return rows[0] ? toShield(rows[0]) : null;
+}
+
+export async function shieldPending(id: string, signature: string | null, validHeight: bigint | null) {
+  const sql = await db();
+  await sql`update shields set pending_signature = ${signature}, pending_valid_height = ${validHeight?.toString() ?? null} where id = ${id}`;
 }
 
 export async function recordLock(id: string, signature: string, hedgedLamports: bigint) {
@@ -285,6 +311,8 @@ export interface TriggerRow {
   attempt: number;
   // The last transaction sent and not yet known to have landed or failed.
   pendingSignature: string | null;
+  pendingValidHeight: bigint | null;
+  signing: "privy" | "delegated";
   createdAt: Date;
 }
 
@@ -307,6 +335,8 @@ function toTrigger(row: Row): TriggerRow {
     note: (row.note as string | null) ?? null,
     attempt: Number(row.attempt ?? 0),
     pendingSignature: (row.pending_signature as string | null) ?? null,
+    pendingValidHeight: row.pending_valid_height === null || row.pending_valid_height === undefined ? null : BigInt(String(row.pending_valid_height)),
+    signing: row.signing === "delegated" ? "delegated" : "privy",
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -318,6 +348,7 @@ export interface NewTrigger {
   thresholdPercent: number | null;
   lamports: bigint;
   maxHours: number;
+  signing: "privy" | "delegated";
 }
 
 export class TriggerExists extends Error {}
@@ -325,9 +356,9 @@ export class TriggerExists extends Error {}
 export async function insertTrigger(input: NewTrigger): Promise<TriggerRow> {
   const sql = await db();
   const rows = (await sql`
-    insert into triggers (authority, kind, level_micro_usd, threshold_percent, lamports, max_hours)
+    insert into triggers (authority, kind, level_micro_usd, threshold_percent, lamports, max_hours, signing)
     values (${input.authority}, ${input.kind}, ${input.levelMicroUsd.toString()}, ${input.thresholdPercent},
-            ${input.lamports.toString()}, ${input.maxHours})
+            ${input.lamports.toString()}, ${input.maxHours}, ${input.signing})
     on conflict do nothing
     returning *`) as Row[];
   if (!rows[0]) throw new TriggerExists();
@@ -368,9 +399,10 @@ export async function moveTrigger(id: string, from: TriggerStatus, to: TriggerSt
 }
 
 // Records a send before waiting on it, so a later check can tell a late landing from a user's own latch.
-export async function triggerSent(id: string, attempt: number, signature: string) {
+export async function triggerSent(id: string, attempt: number, signature: string, validHeight: bigint | null = null) {
   const sql = await db();
-  await sql`update triggers set attempt = ${attempt}, pending_signature = ${signature} where id = ${id}`;
+  await sql`update triggers set attempt = ${attempt}, pending_signature = ${signature},
+    pending_valid_height = ${validHeight?.toString() ?? null} where id = ${id}`;
 }
 
 export async function triggerLocked(id: string, signature: string | null, hedgedLamports: bigint) {

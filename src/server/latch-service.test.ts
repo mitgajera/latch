@@ -84,6 +84,13 @@ describe("summarizeAccount", () => {
     expect(summarizeAccount(live, account({ debtMicroUsd: 0n }, 0n), 2_000n)).toEqual({
       status: "reserve",
       reserveLamports: 5_000_000_000n,
+      autopilot: false,
+    });
+    // SOL kept ready for autopilot is marked so the app does not offer to bring it back.
+    expect(summarizeAccount(live, account({ debtMicroUsd: 0n, delegated: true }, 0n), 2_000n)).toEqual({
+      status: "reserve",
+      reserveLamports: 5_000_000_000n,
+      autopilot: true,
     });
     expect(
       summarizeAccount(live, account({ debtMicroUsd: 0n, nativeSolLamports: 0n, quoteBalanceMicroUsd: 1_250_000n }, 0n), 2_000n),

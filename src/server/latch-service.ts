@@ -249,7 +249,7 @@ export function summarizeAccount(live: LiveMarket, account: LiveAccount | null, 
 
   if (shortBaseLots === 0n) {
     if (account.debtMicroUsd > 0n) return { status: "settling" as const, debtMicroUsd: account.debtMicroUsd };
-    if (account.nativeSolLamports > 0n) return { status: "reserve" as const, reserveLamports: account.nativeSolLamports };
+    if (account.nativeSolLamports > 0n) return { status: "reserve" as const, reserveLamports: account.nativeSolLamports, autopilot: account.delegated === true };
     if (account.quoteBalanceMicroUsd > 0n) return { status: "cash" as const, usdcMicroUsd: account.quoteBalanceMicroUsd };
     return { status: "empty" as const };
   }

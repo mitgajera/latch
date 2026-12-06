@@ -59,7 +59,9 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   if (account.status === "settling") {
     text = `Your last unlatch has one step left: ${usd(account.debtMicroUsd)} in fees to settle from your SOL, then the rest comes back to your wallet.`;
   } else if (account.status === "reserve") {
-    text = `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
+    text = account.autopilot
+      ? `${sol(account.reserveLamports, 3)} SOL is ready in your Phoenix account for autopilot. Turn autopilot off first if you want it back in your wallet.`
+      : `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
   } else if (account.status === "cash") {
     // Dust under a cent left after settling is not worth a banner that would read "$0.00".
     if (BigInt(account.usdcMicroUsd) < CENT_MICRO_USD) return null;
@@ -77,7 +79,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   return (
     <div role="status" className="tabular flex flex-wrap items-center gap-x-4 gap-y-2 bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
       <span>{text}</span>
-      {(account.status === "reserve" || account.status === "settling") && wallet.canSign && send.state.status !== "done" && (
+      {((account.status === "reserve" && !account.autopilot) || account.status === "settling") && wallet.canSign && send.state.status !== "done" && (
         <button
           type="button"
           onClick={bringBack}

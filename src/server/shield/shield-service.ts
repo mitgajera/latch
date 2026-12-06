@@ -3,14 +3,15 @@ import { eventById, upcomingEvents, type MarketEvent } from "@/lib/events/calend
 import { readLiveAccount } from "@/lib/phoenix/unlatch";
 import { UserError } from "@/server/http";
 import { RateLimiter, enforce } from "@/server/rate-limit";
-import { accountSummary, latchTransaction, phoenixContext, unlatchTransaction } from "@/server/latch-service";
+import { accountSummary, phoenixContext } from "@/server/latch-service";
 import { requireOwner } from "./privy-auth";
+import { autoLatch, autoUnlatch, automationFor, readyToLatch, settlePending } from "./automation";
+import { AutopilotOff, keeperConfigured } from "./keeper";
 import {
   createShieldPolicy,
   PrivySignerError,
   isShieldPolicy,
   latchSignerPolicy,
-  signAndSend,
   signerConfig,
   walletByAddress,
   type SignerConfig,
@@ -24,6 +25,7 @@ import {
   listShields,
   recordFailure,
   recordLock,
+  shieldPending,
   recordSignature,
   ShieldExists,
   setMessages,
@@ -130,17 +132,13 @@ export async function shieldOverview(request: Request, authority: Authority) {
   const owner = await requireOwner(request, authority);
   const { signer } = ready();
   const now = Date.now();
-  let signerReady = false;
-  if (owner.embedded) {
-    try {
-      signerReady = Boolean(await signerOn(signer, authority, await traderAccountOf(authority)));
-    } catch {
-      signerReady = false;
-    }
-  }
+  // Ready when Latch can sign for this wallet: its Privy signer on a Latch wallet, or autopilot on any wallet.
+  const automation = await automationFor(authority, owner.embedded, signer).catch(() => null);
+  const signerReady = automation !== null;
   return {
     embedded: owner.embedded,
     signerReady,
+    automation,
     events: shieldableEvents(now),
     unlockAfterHours: UNLOCK_AFTER_HOURS,
     shields: (await listShields(authority, 10)).map(publicShield),
@@ -161,7 +159,6 @@ export async function prepareSigner(request: Request, authority: Authority) {
 
 export async function createShield(request: Request, authority: Authority, eventId: string, lamports: bigint, unlockAfterHours: number) {
   const owner = await requireOwner(request, authority);
-  if (!owner.embedded) throw new UserError("Event Shield runs on Latch wallets.", 409);
   const { signer, queue } = ready();
   enforce(createByWallet, `wallet:${authority}`);
 
@@ -171,12 +168,12 @@ export async function createShield(request: Request, authority: Authority, event
   if (!event || !shieldableEvents(now).some((e) => e.id === event.id)) throw new UserError("That moment cannot be shielded.", 422);
   if (!(UNLOCK_AFTER_HOURS as readonly number[]).includes(unlockAfterHours)) throw new UserError("Pick when to unlatch.", 422);
 
-  const traderAccount = await traderAccountOf(authority);
-  if (!(await signerOn(signer, authority, traderAccount))) throw new UserError("Turn on Event Shield for this wallet first.", 409);
+  const signing = await automationFor(authority, owner.embedded, signer);
+  if (!signing) throw new UserError(owner.embedded ? "Turn on Event Shield for this wallet first." : "Turn on autopilot for this wallet first.", 409);
   if ((await activeShields(authority)).length > 0) throw new UserError(ONE_AT_A_TIME, 409);
   if ((await activeTriggers(authority)).length > 0) throw new UserError("An automatic protection is already set. Cancel it first.", 409);
-  const summary = await accountSummary(authority);
-  if (summary.status !== "cash" && summary.status !== "empty") throw new UserError("Unlatch first: a shield latches and unlatches on its own.", 409);
+  const ready_ = await readyToLatch(signing, authority, signing === "delegated" ? lamports : undefined);
+  if (!ready_.ok) throw new UserError(ready_.reason.replace(", so nothing was done", "").replace(", so it left things as they were", ""), 409);
 
   const { lockAt, unlockAt } = shieldWindow(event, unlockAfterHours, demo);
   if (unlockAt.getTime() - now > MAX_AHEAD_MS) throw new UserError("Pick an earlier unlatch time for this moment.", 422);
@@ -191,6 +188,7 @@ export async function createShield(request: Request, authority: Authority, event
     lockAt,
     unlockAt,
     mode: "auto",
+    signing,
     });
   } catch (error) {
     if (error instanceof ShieldExists) throw new UserError(ONE_AT_A_TIME, 409);
@@ -240,7 +238,7 @@ async function lockFailed(shield: Shield, reason: string) {
   return "failed";
 }
 
-async function runLock(signer: SignerConfig, shield: Shield, lastAttempt: boolean) {
+async function runLock(signer: SignerConfig | null, shield: Shield, lastAttempt: boolean) {
   if (Date.now() > shield.eventAt.getTime() + LOCK_GRACE_MS) {
     const late = await transition(shield.id, "scheduled", "failed");
     if (late) await lockFailed(late, "Latch could not start in time, so nothing was done.");
@@ -250,26 +248,41 @@ async function runLock(signer: SignerConfig, shield: Shield, lastAttempt: boolea
   if (!claimed) return "skipped";
   const authority = shield.authority as Authority;
   try {
-    const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) return await lockFailed(claimed, "Event Shield was turned off for this wallet, so nothing was done.");
-    const summary = await accountSummary(authority);
-    if (summary.status !== "cash" && summary.status !== "empty") {
-      return await lockFailed(claimed, "You latched or unlatched yourself before the moment, so the shield left it as is.");
+    if (shield.signing === "delegated") {
+      // Settle an autopilot send from an earlier attempt before anything else: adopt it if it latched,
+      // wait while it can still land, and only then consider sending a new one.
+      const settled = await settlePending(authority, { signature: shield.pendingSignature, validHeight: shield.pendingValidHeight });
+      if (settled && "wait" in settled) throw new RetryLater();
+      if (settled && "adopted" in settled) {
+        await recordLock(shield.id, settled.adopted, settled.hedgedLamports);
+        return "adopted";
+      }
+      if (shield.pendingSignature) await shieldPending(shield.id, null, null);
     }
-    const built = await latchTransaction(authority, shield.lamports);
-    if (built.step !== "sign") return await lockFailed(claimed, "Latch is not set up on this wallet, so nothing was done.");
-    const signature = await signAndSend(signer, walletId, built.transaction, `shield-${shield.id}-lock`);
-    await recordLock(shield.id, signature, BigInt(built.preview.quote.hedgedLamports));
+    const state = await readyToLatch(shield.signing, authority, shield.signing === "delegated" ? shield.lamports : undefined);
+    if (!state.ok) return await lockFailed(claimed, state.reason);
+    const latched = await autoLatch(shield.signing, signer, authority, shield.lamports, `shield-${shield.id}-lock`, (signature, height) =>
+      shieldPending(shield.id, signature, height),
+    );
+    if ("reason" in latched) return await lockFailed(claimed, latched.reason);
+    if (!("signature" in latched)) throw new RetryLater();
+    await recordLock(shield.id, latched.signature, latched.hedgedLamports);
     return "locked";
   } catch (error) {
+    if (error instanceof RetryLater && !lastAttempt) {
+      await transition(shield.id, "locking", "scheduled");
+      throw error;
+    }
     console.error("shield lock failed", shield.id, error);
-    if (isPermanent(error) || lastAttempt) return await lockFailed(claimed, "The shield could not latch, so nothing was done.");
+    if (isPermanent(error) || error instanceof AutopilotOff || error instanceof RangeError || lastAttempt) {
+      return await lockFailed(claimed, error instanceof AutopilotOff ? "Autopilot was turned off for this wallet, so nothing was done." : "The shield could not latch, so nothing was done.");
+    }
     await transition(shield.id, "locking", "scheduled");
     throw new RetryLater();
   }
 }
 
-async function runUnlock(signer: SignerConfig, shield: Shield, lastAttempt: boolean) {
+async function runUnlock(signer: SignerConfig | null, shield: Shield, lastAttempt: boolean) {
   // A lock run that was cut off may have left "locking"; the latch itself is read from Phoenix below.
   const claimed = (await transition(shield.id, "locked", "unlocking")) ?? (await transition(shield.id, "locking", "unlocking"));
   if (!claimed) return "skipped";
@@ -285,24 +298,13 @@ async function runUnlock(signer: SignerConfig, shield: Shield, lastAttempt: bool
       await recordFailure(shield.id, "done", "Your latch changed after the shield started, so it was left for you to unlatch.");
       return "changed";
     }
-    const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) {
-      await recordFailure(shield.id, "failed", "Event Shield was turned off for this wallet. Unlatch from the app.");
-      return "failed";
-    }
-    const built = await unlatchTransaction(authority);
-    // Only the unlatch itself is signed here. A leftover fee step needs the user's Phoenix sign-in
-    // and goes through swap routes the shield's policy does not allow, so the app finishes it.
-    if (built.step !== "sign" || !("quote" in built)) {
-      await recordSignature(shield.id, "unlock", "", "done");
-      return "done";
-    }
-    const signature = await signAndSend(signer, walletId, built.transaction, `shield-${shield.id}-unlock`);
-    await recordSignature(shield.id, "unlock", signature, "done");
+    // Only the unlatch itself is signed here. A leftover fee step needs the owner, so the app finishes it.
+    const signature = await autoUnlatch(shield.signing, signer, authority, claimed.hedgedLamports, `shield-${shield.id}-unlock`);
+    await recordSignature(shield.id, "unlock", signature ?? "", "done");
     return "done";
   } catch (error) {
     console.error("shield unlock failed", shield.id, error);
-    if (isPermanent(error) || lastAttempt) {
+    if (isPermanent(error) || error instanceof AutopilotOff || lastAttempt) {
       await recordFailure(shield.id, "failed", "The shield could not unlatch. Unlatch from the app.");
       return "failed";
     }
@@ -313,7 +315,7 @@ async function runUnlock(signer: SignerConfig, shield: Shield, lastAttempt: bool
 
 export async function runShield(id: string, phase: "lock" | "unlock", lastAttempt: boolean) {
   const signer = signerConfig();
-  if (!signer) throw new RetryLater();
+  if (!signer && !keeperConfigured()) throw new RetryLater();
   const shield = await getShield(id);
   if (!shield) return "missing";
   return phase === "lock" ? runLock(signer, shield, lastAttempt) : runUnlock(signer, shield, lastAttempt);
