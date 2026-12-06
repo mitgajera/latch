@@ -12,6 +12,8 @@ import { requireOwner } from "./privy-auth";
 // wallet; Latch never signs them.
 
 const buildByWallet = new RateLimiter(20, 3_600_000);
+// Turning autopilot off is owner-signed and harmless, so it never waits behind setup attempts.
+const revokeByWallet = new RateLimiter(60, 3_600_000);
 // Network fees and rent stay in the wallet.
 const WALLET_RESERVE_LAMPORTS = 5_000_000n;
 
@@ -52,7 +54,7 @@ export async function autopilotSetupTransaction(request: Request, authority: Aut
 
 export async function autopilotRevokeTransaction(request: Request, authority: Authority) {
   await requireOwner(request, authority);
-  enforce(buildByWallet, `wallet:${authority}`);
+  enforce(revokeByWallet, `wallet:${authority}`);
   const { config, ctx } = phoenixContext();
   const delegation = await readDelegation(ctx, authority);
   if (!delegation || delegation.positionAuthority === String(authority)) return { step: "ready" as const };
