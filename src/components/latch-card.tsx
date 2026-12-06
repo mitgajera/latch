@@ -2,7 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dailyLine, riskLine } from "./flow-copy";
-import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
+import {
+  DoneMark,
+  FlowStatus,
+  FlowStep,
+  ReviewList,
+  ReviewRow,
+  SolscanLink,
+  StepHeading,
+  SuggestionRow,
+  goToAfterSwap,
+  primaryButton,
+  secondaryButton,
+  useReturnFocus,
+} from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, isUserRejection, useSend } from "./use-send";
@@ -21,6 +34,7 @@ import {
   usdToMicro,
 } from "@/lib/client/format";
 import { stepAmount } from "@/lib/client/amount-step";
+import { countdown, upcomingEvents } from "@/lib/events/calendar";
 import { unstakeAtomsFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
@@ -583,6 +597,8 @@ export function LatchCard({
   );
 }
 
+const eventDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+
 function LatchDone({
   preview,
   signature,
@@ -593,32 +609,60 @@ function LatchDone({
   onContinue: () => void;
 }) {
   const quote = preview?.quote;
+  const costing = preview ? BigInt(preview.fundingPerDayMicroUsd) < 0n : false;
+  // Read once when the step opens, so the suggestion does not change under the user's finger.
+  const [next] = useState(() => upcomingEvents(Date.now(), 1)[0] ?? null);
+  const [now] = useState(() => Date.now());
+  const step = useRef<HTMLDivElement>(null);
   // The account read can trail the transaction, so say something while the screen catches up.
   const [moving, setMoving] = useState(false);
   const moveOn = () => {
     setMoving(true);
     onContinue();
   };
+  // Opens the latched view, then takes the user to Big moments once it is on screen.
+  const protect = () => {
+    goToAfterSwap(step.current, "events-title");
+    moveOn();
+  };
   return (
-    <FlowStep label="Latched" className="mt-[18px]">
-      <StepHeading>{quote ? `You're latched at ${usd(quote.worstPriceMicroUsd)} per SOL` : "You're latched"}</StepHeading>
-      {quote && <p className="tabular mt-1 text-sm text-muted">or better, for {sol(quote.depositLamports)} SOL.</p>}
-      {quote && (
-        <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
-          <div className="text-[13px] text-forest-soft">Locked value, at least</div>
-          <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
-            {usd(quote.lockedValueMicroUsd)}
-          </div>
-        </div>
-      )}
-      <p className="mt-3.5 text-center text-sm text-forest">
-        <SolscanLink signature={signature} />
-      </p>
-      <button type="button" onClick={moveOn} aria-busy={moving} className={`${primaryButton} mt-4 h-[58px] text-[17px]`}>
-        {moving ? "Opening your latch" : "See your latch"}
-        {!moving && <ArrowIcon />}
-      </button>
-      <FlowStatus text={moving ? "Opening your latch" : null} />
-    </FlowStep>
+    <div ref={step}>
+      <FlowStep label="Latched" className="mt-6">
+        <DoneMark />
+        <StepHeading className="tabular mt-4 text-[34px]! leading-[1.05] tracking-[-0.04em]! sm:text-[40px]!">
+          {quote ? (
+            <>
+              <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" /> latched
+            </>
+          ) : (
+            "Latched"
+          )}
+        </StepHeading>
+        <p className="mt-2 text-[15px] text-muted">
+          {costing ? "Holding its dollar value from now." : "Earning from now, paid hourly."}
+        </p>
+        <p className="mt-3 text-sm text-forest">
+          <SolscanLink signature={signature} />
+        </p>
+        {next && (
+          <SuggestionRow
+            className="mt-7"
+            icon={<ShieldIcon className="size-[18px]" />}
+            title={`Protect it through the ${next.title}`}
+            detail={`${eventDay.format(next.at)}, ${countdown(next.at, now)}`}
+            onClick={protect}
+          />
+        )}
+        <button
+          type="button"
+          onClick={moveOn}
+          aria-busy={moving}
+          className={`${primaryButton} ${next ? "mt-3" : "mt-7"} h-[58px] text-[17px]`}
+        >
+          {moving ? "Opening your latch" : "Done"}
+        </button>
+        <FlowStatus text={moving ? "Opening your latch" : null} />
+      </FlowStep>
+    </div>
   );
 }
