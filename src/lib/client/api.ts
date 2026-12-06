@@ -46,7 +46,7 @@ export interface UnlatchQuote {
 export type AccountSummary =
   | { status: "new" | "empty" }
   | { status: "settling"; debtMicroUsd: Amount }
-  | { status: "reserve"; reserveLamports: Amount }
+  | { status: "reserve"; reserveLamports: Amount; autopilot?: boolean }
   | { status: "cash"; usdcMicroUsd: Amount }
   | {
       status: "latched";

@@ -26,6 +26,8 @@ export interface LiveAccount {
   quoteBalanceMicroUsd: bigint;
   debtMicroUsd: bigint;
   position: PositionView;
+  // True when the owner appointed another key (Latch's autopilot) to trade this account.
+  delegated?: boolean;
 }
 
 function traderAddress(ctx: LatchPhoenixContext, authority: Authority) {
@@ -50,6 +52,7 @@ export async function readLiveAccount(
     quoteBalanceMicroUsd: quoteBalance,
     debtMicroUsd: debtMicroUsd(quoteBalance),
     position: await viewSolPosition(ctx, traderAccount),
+    delegated: String(trader.positionAuthority) !== String(trader.authority),
   };
 }
 
