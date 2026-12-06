@@ -15,7 +15,7 @@ import {
 } from "@ellipsis-labs/rise";
 import type { Address, Instruction } from "@solana/kit";
 import { formatDecimal } from "@/lib/latch/units";
-import { SOL_SYMBOL, type LatchPhoenixContext } from "./client";
+import { AccountNotFoundError, SOL_SYMBOL, type LatchPhoenixContext } from "./client";
 
 // Autopilot for any wallet. The user keeps their SOL in their own Phoenix account and appoints Latch's
 // automation key as the account's position authority, which may place orders but, per Phoenix, can
@@ -50,8 +50,10 @@ export async function readDelegation(ctx: LatchPhoenixContext, authority: Author
       swapDisabled: trader.disablePositionAuthoritySwap,
       nativeSolLamports: trader.nativeSolCollateral,
     };
-  } catch {
-    return null;
+  } catch (error) {
+    // Only a missing account means "not set up"; a network error must not read as "autopilot off".
+    if (error instanceof AccountNotFoundError) return null;
+    throw error;
   }
 }
 
