@@ -23,10 +23,37 @@ const LATER = () => {};
 const microUsd = usdFormat();
 
 const SAFETY = {
-  safe: { label: "Very safe", marker: "22%" },
-  watch: { label: "Watch", marker: "80%" },
-  danger: { label: "At risk", marker: "95%" },
+  safe: { label: "Very safe", marker: 0.22 },
+  watch: { label: "Watch", marker: 0.8 },
+  danger: { label: "At risk", marker: 0.95 },
 } as const;
+
+const DOT_ROWS = 5;
+const DOT_COLUMNS = 10;
+const DOT_STAGGER_MS = 28;
+
+// How safe the latch is, as a grid of dots filled column by column from the left: the share of the
+// way from risk back to safe (the marker's old place on the bar, read from the other end). Fills in
+// once on mount, column after column; reduced motion shows it filled.
+function SafetyDots({ level, label }: { level: keyof typeof SAFETY; label: string }) {
+  const total = DOT_ROWS * DOT_COLUMNS;
+  const filled = Math.round(total * (1 - SAFETY[level].marker));
+  const tone = level === "safe" ? "bg-forest" : "bg-amber-ink";
+  return (
+    <div role="img" aria-label={label} className="mt-4 grid w-fit grid-flow-col grid-cols-[repeat(10,0.625rem)] grid-rows-5 gap-[7px]">
+      {Array.from({ length: total }, (_, i) => {
+        const column = Math.floor(i / DOT_ROWS);
+        return (
+          <span
+            key={i}
+            style={{ transitionDelay: `${column * DOT_STAGGER_MS}ms` }}
+            className={`size-2.5 rounded-full transition-[background-color,scale] duration-300 ease-out-expo starting:scale-50 starting:bg-line motion-reduce:transition-none ${i < filled ? tone : "bg-line"}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 export function LatchedView({
   summary,
@@ -223,14 +250,14 @@ export function LatchedView({
                 Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
               </p>
             )}
-            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,var(--color-risk)_90%)]">
-              <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
-            </div>
-            <div className="mt-2 flex justify-between text-xs text-muted">
-              <span>Safe</span>
-              <span>Watch</span>
-              <span>Risk</span>
-            </div>
+            <SafetyDots
+              level={summary.safety}
+              label={
+                hasPrice(summary.liquidationPriceMicroUsd)
+                  ? `${safety.label}. Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}.`
+                  : `${safety.label}.`
+              }
+            />
           </section>
           <EarningsGuard />
           <section className="border-t border-line px-6 py-[22px]">
