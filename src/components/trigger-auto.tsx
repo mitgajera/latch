@@ -130,7 +130,7 @@ export function AutoTrigger() {
     };
   }, [load]);
 
-  if (!wallet.address || !overview || !overview.embedded) return null;
+  if (!wallet.address || !overview || (!overview.embedded && !overview.signerReady)) return null;
 
   const act = async (work: (token: string) => Promise<unknown>) => {
     setBusy(true);
@@ -183,7 +183,7 @@ export function AutoTrigger() {
           )}
         </div>
       ) : !overview.signerReady ? (
-        <p className="mt-4 rounded-[14px] bg-card px-3.5 py-2.5 text-sm text-muted">Turn on Event Shield above first, then this can latch for you.</p>
+        <p className="mt-4 rounded-[14px] bg-card px-3.5 py-2.5 text-sm text-muted">Turn on Event Shield (or autopilot, for wallet apps) above first, then this can latch for you.</p>
       ) : (
         <form
           className="mt-4 grid gap-4"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useWallet } from "./wallet";
+import { AutopilotCard } from "./autopilot-card";
 import { ShieldIcon } from "./icons";
 import { sol, solToLamports } from "@/lib/client/format";
 
@@ -155,10 +156,8 @@ export function AutoShield() {
         Latch locks your SOL&apos;s dollar value 30 minutes before the moment and unlatches after, even while you sleep.
       </p>
 
-      {!overview.embedded ? (
-        <p className="mt-4 rounded-[14px] bg-card px-3.5 py-2.5 text-sm text-muted">
-          Automatic shields run on Latch wallets made with email sign-in. With your own wallet app, set a reminder above.
-        </p>
+      {!overview.embedded && !overview.signerReady ? (
+        <AutopilotCard onChange={() => void load()} />
       ) : active ? (
         <div className="mt-4 rounded-[18px] bg-mint px-4 py-3.5 text-mint-ink">
           <p className="text-[15px] font-medium">
@@ -240,6 +239,7 @@ export function AutoShield() {
         </form>
       )}
 
+      {!overview.embedded && overview.signerReady && <AutopilotCard onChange={() => void load()} />}
       {overview.embedded && overview.signerReady && !active && (
         <button
           type="button"
