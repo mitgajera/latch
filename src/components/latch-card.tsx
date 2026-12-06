@@ -376,7 +376,7 @@ export function LatchCard({
           <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
             <div className="text-[13px] text-forest-soft">You lock at least</div>
             <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
-              {usd(quote.lockedValueMicroUsd)}
+              <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" />
             </div>
             <div className="tabular text-[13px] text-forest-soft">for {sol(quote.depositLamports)} SOL</div>
           </div>
@@ -498,7 +498,7 @@ export function LatchCard({
           <div
             className={`tabular font-display text-[42px] font-medium tracking-[-0.04em] transition-opacity duration-200 motion-reduce:transition-none sm:text-[50px] ${loading ? "opacity-50" : ""}`}
           >
-            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" /> : "$ ‒"}
+            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" cents="small" /> : "$ ‒"}
           </div>
           <div className="tabular text-[13px] text-forest-soft">
             {loading

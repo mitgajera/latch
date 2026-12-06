@@ -7,9 +7,25 @@ import {
   sol,
   solToLamports,
   usd,
+  usdCompact,
   usdToLamports,
   usdToMicro,
 } from "./format";
+
+describe("usdCompact", () => {
+  it("stays exact below $10,000", () => {
+    expect(usdCompact(9_999_990_000n)).toBe("$9,999.99");
+    expect(usdCompact(1_240_000_000n)).toBe("$1,240.00");
+  });
+
+  it("goes compact at $10,000 and above, rounding down to three digits", () => {
+    expect(usdCompact(10_000_000_000n)).toBe("$10K");
+    expect(usdCompact(12_499_000_000n)).toBe("$12.4K");
+    expect(usdCompact(124_900_000_000n)).toBe("$124K");
+    expect(usdCompact(1_250_000_000_000n)).toBe("$1.25M");
+    expect(usdCompact(-12_400_000_000n)).toBe("-$12.4K");
+  });
+});
 
 describe("usd", () => {
   it("formats micro-USD with cents and thousands", () => {
