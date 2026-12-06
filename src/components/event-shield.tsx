@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EventMoves } from "./event-moves";
 import { EventNews } from "./event-news";
+import { FearGauge } from "./fear-gauge";
 import { AutoShield } from "./shield-auto";
 import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
@@ -545,7 +546,8 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         )}
       </div>
 
-      <div className="lg:col-start-2 lg:row-span-1 lg:self-start">
+      <div className="grid content-start gap-5 lg:col-start-2 lg:row-span-1 lg:self-start">
+        <FearGauge now={now} />
         <EventMoves now={now} briefing={briefing} />
       </div>
 
