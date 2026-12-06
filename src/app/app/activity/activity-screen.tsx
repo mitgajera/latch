@@ -304,7 +304,8 @@ function ActivityList({ address }: { address: string }) {
         groupByDay(shown).map((group) => (
           // A day label can repeat (an undated entry between dated ones), so key by the group's first entry.
           <section key={group.entries[0].signature} className="mt-6" aria-label={group.day}>
-            <h2 className="text-[13px] font-medium text-muted">{group.day}</h2>
+            {/* The day stays pinned while its rows scroll under it. */}
+            <h2 className="sticky top-0 z-10 -mx-5 bg-paper/90 px-5 py-2 text-[13px] font-medium text-muted backdrop-blur-md">{group.day}</h2>
             <ul className="divide-y divide-line">
               {group.entries.map((entry) => (
                 <Row key={entry.signature} entry={entry} />

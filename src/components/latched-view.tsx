@@ -9,7 +9,7 @@ import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, 
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import type { AccountSummary } from "@/lib/client/api";
-import { abs, hasPrice, multiple, sol, usd } from "@/lib/client/format";
+import { abs, hasPrice, multiple, sol, usd, usdCompact } from "@/lib/client/format";
 import { buildUnlatch } from "@/lib/client/unlatch";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
@@ -23,10 +23,37 @@ const LATER = () => {};
 const microUsd = usdFormat();
 
 const SAFETY = {
-  safe: { label: "Very safe", marker: "22%" },
-  watch: { label: "Watch", marker: "80%" },
-  danger: { label: "At risk", marker: "95%" },
+  safe: { label: "Very safe", marker: 0.22 },
+  watch: { label: "Watch", marker: 0.8 },
+  danger: { label: "At risk", marker: 0.95 },
 } as const;
+
+const DOT_ROWS = 5;
+const DOT_COLUMNS = 10;
+const DOT_STAGGER_MS = 28;
+
+// How safe the latch is, as a grid of dots filled column by column from the left: the share of the
+// way from risk back to safe (the marker's old place on the bar, read from the other end). Fills in
+// once on mount, column after column; reduced motion shows it filled.
+function SafetyDots({ level, label }: { level: keyof typeof SAFETY; label: string }) {
+  const total = DOT_ROWS * DOT_COLUMNS;
+  const filled = Math.round(total * (1 - SAFETY[level].marker));
+  const tone = level === "safe" ? "bg-forest" : "bg-amber-ink";
+  return (
+    <div role="img" aria-label={label} className="mt-4 grid w-fit grid-flow-col grid-cols-[repeat(10,0.625rem)] grid-rows-5 gap-[7px]">
+      {Array.from({ length: total }, (_, i) => {
+        const column = Math.floor(i / DOT_ROWS);
+        return (
+          <span
+            key={i}
+            style={{ transitionDelay: `${column * DOT_STAGGER_MS}ms` }}
+            className={`size-2.5 rounded-full transition-[background-color,scale] duration-300 ease-out-expo starting:scale-50 starting:bg-line motion-reduce:transition-none ${i < filled ? tone : "bg-line"}`}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 export function LatchedView({
   summary,
@@ -96,7 +123,7 @@ export function LatchedView({
     <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
       <div className="lg:col-start-1 lg:row-start-1">
         <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.04em] sm:text-[52px] lg:text-[64px] lg:leading-none">
-          Your {sol(summary.shortLamports)} SOL is holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" className="text-forest" />.
+          Your {sol(summary.shortLamports)} SOL is holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" className="text-forest" />.
         </h1>
         <p className="tabular mt-3.5 text-base text-muted lg:text-[17px]">
           {diff === 0n
@@ -169,8 +196,8 @@ export function LatchedView({
             <ReviewList className="mt-3">
               <ReviewRow label="SOL back now" value={`${sol(plan.withdrawNowLamports, 3)} SOL`} />
               {reserve && <ReviewRow label="Shortly after" value={reserve} />}
-              <ReviewRow label="Worth now" value={usd(backValue)} />
-              <ReviewRow label="Your latched value" value={usd(summary.heldValueMicroUsd)} />
+              <ReviewRow label="Worth now" value={usdCompact(backValue)} />
+              <ReviewRow label="Your latched value" value={usdCompact(summary.heldValueMicroUsd)} />
               <ReviewRow label="Fees" value={usd(summary.unlatch.quote.feeMicroUsd)} />
             </ReviewList>
             {reserve && <p className="tabular mt-1 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
@@ -208,7 +235,11 @@ export function LatchedView({
                   : "Paid hourly while you stay latched."
                 : pending < 0n
                   ? `${usd(-pending)} owed so far, taken from your account when it settles.`
-                  : `${usd(pending)} waiting to settle into your account.`}
+                  : (
+                    <>
+                      <Figure value={Number(pending)} format={microUsd} animate="enter" className="font-medium text-ink" /> earned so far, waiting to settle into your account.
+                    </>
+                  )}
             </p>
           </section>
           <section className="border-t border-line px-6 py-[22px]">
@@ -219,14 +250,14 @@ export function LatchedView({
                 Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
               </p>
             )}
-            <div className="relative mt-4 h-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-mint)_0_74%,var(--color-amber)_74%_90%,var(--color-risk)_90%)]">
-              <i className="absolute -top-[5px] h-5 w-1 rounded bg-forest" style={{ left: safety.marker }} />
-            </div>
-            <div className="mt-2 flex justify-between text-xs text-muted">
-              <span>Safe</span>
-              <span>Watch</span>
-              <span>Risk</span>
-            </div>
+            <SafetyDots
+              level={summary.safety}
+              label={
+                hasPrice(summary.liquidationPriceMicroUsd)
+                  ? `${safety.label}. Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}.`
+                  : `${safety.label}.`
+              }
+            />
           </section>
           <EarningsGuard />
           <section className="border-t border-line px-6 py-[22px]">

@@ -93,3 +93,21 @@ export function multiple(numerator: bigint | string, denominator: bigint | strin
   const tenths = (BigInt(numerator) * 10n) / d;
   return `${tenths / 10n}.${tenths % 10n}×`;
 }
+
+// Dollars for summary rows: exact below $10,000, compact above it ("$12.4K", "$1.25M"), so a row
+// never wraps on a phone. Rounds down, so a compact figure never claims more than the exact one.
+export function usdCompact(microUsd: bigint | string): string {
+  const value = BigInt(microUsd);
+  const abs = value < 0n ? -value : value;
+  if (abs < 10_000n * MICRO) return usd(value);
+  const sign = value < 0n ? "-" : "";
+  const [unit, suffix] = abs >= 1_000_000_000n * MICRO ? [1_000_000_000n, "B"] : abs >= 1_000_000n * MICRO ? [1_000_000n, "M"] : [1_000n, "K"];
+  // Three significant digits: $12.4K, $124K, $1.25M.
+  const whole = abs / (unit * MICRO);
+  const decimals = whole >= 100n ? 0 : whole >= 10n ? 1 : 2;
+  const scaled = (abs * 10n ** BigInt(decimals)) / (unit * MICRO);
+  const scale = 10n ** BigInt(decimals);
+  const text =
+    decimals === 0 ? `${scaled}` : `${scaled / scale}.${(scaled % scale).toString().padStart(decimals, "0")}`.replace(/\.?0+$/, "");
+  return `${sign}$${text}${suffix}`;
+}

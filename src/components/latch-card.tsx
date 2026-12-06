@@ -2,7 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dailyLine, riskLine } from "./flow-copy";
-import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
+import {
+  DoneMark,
+  FlowStatus,
+  FlowStep,
+  ReviewList,
+  ReviewRow,
+  SolscanLink,
+  StepHeading,
+  SuggestionRow,
+  goToAfterSwap,
+  primaryButton,
+  secondaryButton,
+  useReturnFocus,
+} from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
 import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
 import { SendNote, isUserRejection, useSend } from "./use-send";
@@ -21,6 +34,7 @@ import {
   usdToMicro,
 } from "@/lib/client/format";
 import { stepAmount } from "@/lib/client/amount-step";
+import { countdown, upcomingEvents } from "@/lib/events/calendar";
 import { unstakeAtomsFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
@@ -353,12 +367,7 @@ export function LatchCard({
 
   return (
     <aside className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
-        {walletLamports !== null && (
-          <span className="tabular rounded-full bg-card px-3 py-1 text-[13px] font-medium text-muted">{sol(walletLamports)} SOL in wallet</span>
-        )}
-      </div>
+      <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
 
       {step === "done" && send.state.status === "done" ? (
         <LatchDone
@@ -376,7 +385,7 @@ export function LatchCard({
           <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
             <div className="text-[13px] text-forest-soft">You lock at least</div>
             <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
-              {usd(quote.lockedValueMicroUsd)}
+              <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" />
             </div>
             <div className="tabular text-[13px] text-forest-soft">for {sol(quote.depositLamports)} SOL</div>
           </div>
@@ -453,13 +462,12 @@ export function LatchCard({
           </div>
           <div className="mt-1 flex min-h-[34px] items-center justify-between gap-3">
             <p id="latch-amount-note" className="tabular min-w-0 text-[13px] text-muted">
-              {unit === "usd"
-                ? valid
-                  ? `about ${sol(lamports, lamports < 10_000_000n ? 4 : 2)} SOL`
-                  : null
-                : price
-                  ? null
-                  : "Dollar entry opens once the live SOL price loads."}
+              {unit === "usd" && valid ? `about ${sol(lamports, lamports < 10_000_000n ? 4 : 2)} SOL. ` : null}
+              {walletLamports !== null ? (
+                <span className={shortOfWallet ? "font-medium text-amber-ink" : undefined}>You have {sol(walletLamports)} SOL</span>
+              ) : unit === "sol" && !price ? (
+                "Dollar entry opens once the live SOL price loads."
+              ) : null}
             </p>
             <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px]">
               {(["sol", "usd"] as const).map((option) => (
@@ -493,26 +501,29 @@ export function LatchCard({
           )}
         </div>
 
-        <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper" aria-live="polite">
-          <div className="text-[13px] text-forest-soft">You lock at least</div>
-          <div
-            className={`tabular font-display text-[42px] font-medium tracking-[-0.04em] transition-opacity duration-200 motion-reduce:transition-none sm:text-[50px] ${loading ? "opacity-50" : ""}`}
-          >
-            {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" /> : "$ ‒"}
+        {/* The quote as line items on hairlines, Wise-style: the figures carry it, not a coloured box. */}
+        <dl
+          aria-live="polite"
+          className={`tabular mt-4 text-sm transition-opacity duration-200 motion-reduce:transition-none ${loading && shownPreview ? "opacity-60" : ""}`}
+        >
+          <div className="flex items-start justify-between gap-4 py-3 text-muted">
+            <dt className="min-w-0">
+              Dollar value locked
+              <span className={`mt-0.5 block text-[12px] leading-snug ${!loading && !shownQuote && error ? "text-amber-ink" : ""}`}>
+                {loading
+                  ? "Getting your quote from Phoenix"
+                  : shownQuote
+                    ? `At least, at ${usd(shownQuote.worstPriceMicroUsd)} per SOL worst case within ${slippage}`
+                    : (error ?? "Enter an amount to see your lock")}
+              </span>
+            </dt>
+            <dd className="font-display text-[22px] leading-none font-medium tracking-[-0.03em] text-forest">
+              {shownQuote ? <Figure value={Number(shownQuote.lockedValueMicroUsd)} format={microUsd} animate="roll" cents="small" /> : "‒"}
+            </dd>
           </div>
-          <div className="tabular text-[13px] text-forest-soft">
-            {loading
-              ? "Getting your quote from Phoenix"
-              : shownQuote
-                ? `at ${usd(shownQuote.worstPriceMicroUsd)} per SOL, worst case within ${slippage}`
-                : (error ?? "Enter an amount to see your lock")}
-          </div>
-        </div>
-
-        <dl className={`tabular mt-4 text-sm transition-opacity duration-200 motion-reduce:transition-none ${loading && shownPreview ? "opacity-60" : ""}`}>
-          <div className="flex justify-between py-[11px] text-muted">
-            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costing now" : "Earning now"}</dt>
-            <dd className="font-medium text-ink">
+          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
+            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costs" : "Earns"}</dt>
+            <dd className="text-right font-medium text-ink">
               {shownPreview ? (
                 <>
                   about <Figure value={Number(abs(shownPreview.fundingPerDayMicroUsd))} format={microUsd} /> a day
@@ -522,7 +533,7 @@ export function LatchCard({
               )}
             </dd>
           </div>
-          <div className="flex justify-between border-t border-line py-[11px] text-muted">
+          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
             <dt>Fee</dt>
             <dd className="font-medium text-ink">{shownQuote ? <Figure value={Number(shownQuote.feeMicroUsd)} format={microUsd} /> : "‒"}</dd>
           </div>
@@ -583,6 +594,8 @@ export function LatchCard({
   );
 }
 
+const eventDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+
 function LatchDone({
   preview,
   signature,
@@ -593,32 +606,60 @@ function LatchDone({
   onContinue: () => void;
 }) {
   const quote = preview?.quote;
+  const costing = preview ? BigInt(preview.fundingPerDayMicroUsd) < 0n : false;
+  // Read once when the step opens, so the suggestion does not change under the user's finger.
+  const [next] = useState(() => upcomingEvents(Date.now(), 1)[0] ?? null);
+  const [now] = useState(() => Date.now());
+  const step = useRef<HTMLDivElement>(null);
   // The account read can trail the transaction, so say something while the screen catches up.
   const [moving, setMoving] = useState(false);
   const moveOn = () => {
     setMoving(true);
     onContinue();
   };
+  // Opens the latched view, then takes the user to Big moments once it is on screen.
+  const protect = () => {
+    goToAfterSwap(step.current, "events-title");
+    moveOn();
+  };
   return (
-    <FlowStep label="Latched" className="mt-[18px]">
-      <StepHeading>{quote ? `You're latched at ${usd(quote.worstPriceMicroUsd)} per SOL` : "You're latched"}</StepHeading>
-      {quote && <p className="tabular mt-1 text-sm text-muted">or better, for {sol(quote.depositLamports)} SOL.</p>}
-      {quote && (
-        <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
-          <div className="text-[13px] text-forest-soft">Locked value, at least</div>
-          <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
-            {usd(quote.lockedValueMicroUsd)}
-          </div>
-        </div>
-      )}
-      <p className="mt-3.5 text-center text-sm text-forest">
-        <SolscanLink signature={signature} />
-      </p>
-      <button type="button" onClick={moveOn} aria-busy={moving} className={`${primaryButton} mt-4 h-[58px] text-[17px]`}>
-        {moving ? "Opening your latch" : "See your latch"}
-        {!moving && <ArrowIcon />}
-      </button>
-      <FlowStatus text={moving ? "Opening your latch" : null} />
-    </FlowStep>
+    <div ref={step}>
+      <FlowStep label="Latched" className="mt-6">
+        <DoneMark />
+        <StepHeading className="tabular mt-4 text-[34px]! leading-[1.05] tracking-[-0.04em]! sm:text-[40px]!">
+          {quote ? (
+            <>
+              <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" /> latched
+            </>
+          ) : (
+            "Latched"
+          )}
+        </StepHeading>
+        <p className="mt-2 text-[15px] text-muted">
+          {costing ? "Holding its dollar value from now." : "Earning from now, paid hourly."}
+        </p>
+        <p className="mt-3 text-sm text-forest">
+          <SolscanLink signature={signature} />
+        </p>
+        {next && (
+          <SuggestionRow
+            className="mt-7"
+            icon={<ShieldIcon className="size-[18px]" />}
+            title={`Protect it through the ${next.title}`}
+            detail={`${eventDay.format(next.at)}, ${countdown(next.at, now)}`}
+            onClick={protect}
+          />
+        )}
+        <button
+          type="button"
+          onClick={moveOn}
+          aria-busy={moving}
+          className={`${primaryButton} ${next ? "mt-3" : "mt-7"} h-[58px] text-[17px]`}
+        >
+          {moving ? "Opening your latch" : "Done"}
+        </button>
+        <FlowStatus text={moving ? "Opening your latch" : null} />
+      </FlowStep>
+    </div>
   );
 }

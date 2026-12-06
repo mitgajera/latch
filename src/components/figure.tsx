@@ -1,8 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usd } from "@/lib/client/format";
-import { useTweenedNumber } from "@/lib/client/motion";
+import { useReducedMotion, useTweenedNumber } from "@/lib/client/motion";
 
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
@@ -20,44 +20,112 @@ export function usdFormat(options: { cents?: boolean } = {}): (microUsd: number)
 //   tick on their own, such as the SOL price, and for any figure in the display face: General Sans
 //   has proportional digits only, so counting there would make the text wobble in width.
 //
+// "enter" counts up from zero once when it mounts (about 600ms, easing out), then rolls like "roll".
+//   Use it for a running total the user comes back to, such as what a latch has earned so far.
+//
+// `cents="small"` sets the cents (".18") smaller and raised against the dollars, for hero figures.
+//
 // The moving digits are hidden from screen readers, which hear only the final value. With reduced
 // motion the new value shows at once.
 export function Figure({
   value,
   format,
   animate = "count",
+  cents = "inline",
   className = "",
 }: {
   value: number;
   format: (value: number) => string;
-  animate?: "count" | "roll";
+  animate?: "count" | "roll" | "enter";
+  cents?: "inline" | "small";
   className?: string;
 }) {
   const text = format(value);
+  const small = cents === "small";
   return (
     <span className={`tabular whitespace-nowrap ${className}`}>
-      {animate === "roll" ? <RollingText text={text} /> : <CountingText value={value} format={format} />}
+      {animate === "roll" ? (
+        <RollingText text={text} smallCents={small} />
+      ) : animate === "enter" ? (
+        <EnteringText value={value} format={format} smallCents={small} />
+      ) : (
+        <CountingText value={value} format={format} smallCents={small} />
+      )}
       <span className="sr-only">{text}</span>
     </span>
   );
 }
 
-function CountingText({ value, format }: { value: number; format: (value: number) => string }) {
+// Where the cents start in a formatted figure: the last "." followed only by digits, or -1.
+function centsAt(text: string): number {
+  const match = /\.\d+$/.exec(text);
+  return match ? match.index : -1;
+}
+
+// Half size, lifted so the top of the cents lines up with the top of the dollars.
+function SmallCents({ children }: { children: ReactNode }) {
+  return <span className="text-[0.5em] align-[0.7em]">{children}</span>;
+}
+
+function PlainText({ text, smallCents }: { text: string; smallCents: boolean }) {
+  const at = smallCents ? centsAt(text) : -1;
+  if (at < 0) return <span aria-hidden="true">{text}</span>;
+  return (
+    <span aria-hidden="true">
+      {text.slice(0, at)}
+      <SmallCents>{text.slice(at)}</SmallCents>
+    </span>
+  );
+}
+
+function CountingText({ value, format, smallCents }: { value: number; format: (value: number) => string; smallCents: boolean }) {
   const shown = useTweenedNumber(value);
-  return <span aria-hidden="true">{format(shown)}</span>;
+  return <PlainText text={format(shown)} smallCents={smallCents} />;
+}
+
+const ENTER_MS = 600;
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+
+// Counts from zero to the value once, then hands over to the rolling digits for every later change.
+function EnteringText({ value, format, smallCents }: { value: number; format: (value: number) => string; smallCents: boolean }) {
+  const reduce = useReducedMotion();
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (reduce) return;
+    let frame = 0;
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const next = Math.min((now - startedAt) / ENTER_MS, 1);
+      setProgress(next);
+      if (next < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [reduce]);
+  if (reduce || progress >= 1) return <RollingText text={format(value)} smallCents={smallCents} />;
+  return <PlainText text={format(value * easeOutCubic(progress))} smallCents={smallCents} />;
 }
 
 // Characters are keyed by their place counted from the right, so the ones digit stays the ones digit
 // when the number grows a digit, and only digits whose value changed move.
-function RollingText({ text }: { text: string }) {
+function RollingText({ text, smallCents = false }: { text: string; smallCents?: boolean }) {
   const chars = Array.from(text);
+  const at = smallCents ? centsAt(text) : -1;
+  const slot = (char: string, i: number) => {
+    const place = chars.length - i;
+    return /\d/.test(char) ? <RollingDigit key={`d${place}`} digit={Number(char)} /> : <span key={`c${place}${char}`}>{char}</span>;
+  };
   // Not selectable, so copying the figure takes the plain value beside it, not ten digits a slot.
   return (
     <span aria-hidden="true" className="select-none">
-      {chars.map((char, i) => {
-        const place = chars.length - i;
-        return /\d/.test(char) ? <RollingDigit key={`d${place}`} digit={Number(char)} /> : <span key={`c${place}${char}`}>{char}</span>;
-      })}
+      {at < 0 ? (
+        chars.map(slot)
+      ) : (
+        <>
+          {chars.slice(0, at).map(slot)}
+          <SmallCents>{chars.slice(at).map((char, i) => slot(char, at + i))}</SmallCents>
+        </>
+      )}
     </span>
   );
 }
