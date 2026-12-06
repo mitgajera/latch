@@ -25,6 +25,8 @@ export interface Shield {
   // The SOL the shield's latch locked, recorded when it is sent. The unlock acts only if the latch is
   // still exactly this, so it never closes a latch the user changed or made themselves.
   hedgedLamports: bigint | null;
+  // How Latch signs for this wallet: its Privy signer, or the automation key it delegated to.
+  signing: "privy" | "delegated";
   createdAt: Date;
 }
 
@@ -33,6 +35,7 @@ let client: Sql | null = null;
 let schemaReady: Promise<unknown> | null = null;
 let guardSchemaReady: Promise<unknown> | null = null;
 let triggerSchemaReady: Promise<unknown> | null = null;
+let signingReady: Promise<unknown> | null = null;
 
 export function shieldStoreConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -100,14 +103,22 @@ async function db(): Promise<Sql> {
     () => client!`create unique index if not exists triggers_one_active on triggers (authority)
       where status in ('armed', 'locking', 'locked', 'unlocking')`,
   );
+  signingReady ??= Promise.all([schemaReady, triggerSchemaReady]).then(() =>
+    Promise.all([
+      client!`alter table shields add column if not exists signing text not null default 'privy'`,
+      client!`alter table triggers add column if not exists signing text not null default 'privy'`,
+    ]),
+  );
   try {
     await schemaReady;
     await guardSchemaReady;
     await triggerSchemaReady;
+    await signingReady;
   } catch (error) {
     schemaReady = null;
     guardSchemaReady = null;
     triggerSchemaReady = null;
+    signingReady = null;
     throw error;
   }
   return client;
@@ -133,6 +144,7 @@ function toShield(row: Row): Shield {
     unlockSignature: (row.unlock_signature as string | null) ?? null,
     error: (row.error as string | null) ?? null,
     hedgedLamports: row.hedged_lamports === null || row.hedged_lamports === undefined ? null : BigInt(String(row.hedged_lamports)),
+    signing: row.signing === "delegated" ? "delegated" : "privy",
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -146,6 +158,7 @@ export interface NewShield {
   lockAt: Date;
   unlockAt: Date;
   mode: ShieldMode;
+  signing: "privy" | "delegated";
 }
 
 export class ShieldExists extends Error {}
@@ -153,9 +166,9 @@ export class ShieldExists extends Error {}
 export async function insertShield(input: NewShield): Promise<Shield> {
   const sql = await db();
   const rows = (await sql`
-    insert into shields (authority, event_id, event_title, event_at, lamports, lock_at, unlock_at, mode)
+    insert into shields (authority, event_id, event_title, event_at, lamports, lock_at, unlock_at, mode, signing)
     values (${input.authority}, ${input.eventId}, ${input.eventTitle}, ${input.eventAt.toISOString()},
-            ${input.lamports.toString()}, ${input.lockAt.toISOString()}, ${input.unlockAt.toISOString()}, ${input.mode})
+            ${input.lamports.toString()}, ${input.lockAt.toISOString()}, ${input.unlockAt.toISOString()}, ${input.mode}, ${input.signing})
     on conflict do nothing
     returning *`) as Row[];
   if (!rows[0]) throw new ShieldExists();
@@ -285,6 +298,7 @@ export interface TriggerRow {
   attempt: number;
   // The last transaction sent and not yet known to have landed or failed.
   pendingSignature: string | null;
+  signing: "privy" | "delegated";
   createdAt: Date;
 }
 
@@ -307,6 +321,7 @@ function toTrigger(row: Row): TriggerRow {
     note: (row.note as string | null) ?? null,
     attempt: Number(row.attempt ?? 0),
     pendingSignature: (row.pending_signature as string | null) ?? null,
+    signing: row.signing === "delegated" ? "delegated" : "privy",
     createdAt: new Date(row.created_at as string),
   };
 }
@@ -318,6 +333,7 @@ export interface NewTrigger {
   thresholdPercent: number | null;
   lamports: bigint;
   maxHours: number;
+  signing: "privy" | "delegated";
 }
 
 export class TriggerExists extends Error {}
@@ -325,9 +341,9 @@ export class TriggerExists extends Error {}
 export async function insertTrigger(input: NewTrigger): Promise<TriggerRow> {
   const sql = await db();
   const rows = (await sql`
-    insert into triggers (authority, kind, level_micro_usd, threshold_percent, lamports, max_hours)
+    insert into triggers (authority, kind, level_micro_usd, threshold_percent, lamports, max_hours, signing)
     values (${input.authority}, ${input.kind}, ${input.levelMicroUsd.toString()}, ${input.thresholdPercent},
-            ${input.lamports.toString()}, ${input.maxHours})
+            ${input.lamports.toString()}, ${input.maxHours}, ${input.signing})
     on conflict do nothing
     returning *`) as Row[];
   if (!rows[0]) throw new TriggerExists();

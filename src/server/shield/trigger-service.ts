@@ -13,10 +13,12 @@ import {
 } from "@/lib/latch/triggers";
 import { UserError } from "@/server/http";
 import { RateLimiter, enforce } from "@/server/rate-limit";
-import { accountSummary, latchTransaction, marketSummary, phoenixContext, unlatchTransaction } from "@/server/latch-service";
+import { accountSummary, marketSummary, phoenixContext } from "@/server/latch-service";
 import { solOddsAt } from "@/server/odds-service";
 import { requireOwner } from "./privy-auth";
-import { signAndSend, signerConfig, type SignerConfig } from "./privy-signer";
+import { autoLatch, autoUnlatch, automationFor, readyToLatch } from "./automation";
+import { AutopilotOff, keeperConfigured } from "./keeper";
+import { signerConfig, type SignerConfig } from "./privy-signer";
 import { qstashConfig, upsertSchedule } from "./qstash";
 import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
 import {
@@ -118,7 +120,6 @@ export async function createTrigger(
   input: { kind: TriggerKind; dropPercent: number; thresholdPercent: number | null; lamports: bigint; maxHours: number },
 ) {
   const owner = await requireOwner(request, authority);
-  if (!owner.embedded) throw new UserError("Automatic protection runs on Latch wallets.", 409);
   const { signer, queue } = ready();
   enforce(createByWallet, `wallet:${authority}`);
   if (!(DROP_CHOICES as readonly number[]).includes(input.dropPercent)) throw new UserError("Pick how far SOL would fall.", 422);
@@ -126,12 +127,11 @@ export async function createTrigger(
   if (input.kind === "odds" && !(ODDS_CHOICES as readonly number[]).includes(input.thresholdPercent ?? -1)) {
     throw new UserError("Pick the odds that should trigger it.", 422);
   }
-  if (!(await signerOn(signer, authority, await traderAccountOf(authority)))) {
-    throw new UserError("Turn on Event Shield for this wallet first.", 409);
-  }
+  const signing = await automationFor(authority, owner.embedded, signer);
+  if (!signing) throw new UserError(owner.embedded ? "Turn on Event Shield for this wallet first." : "Turn on autopilot for this wallet first.", 409);
   if ((await activeShields(authority)).length > 0) throw new UserError("An Event Shield is already set. Cancel it first.", 409);
-  const summary = await accountSummary(authority);
-  if (summary.status !== "cash" && summary.status !== "empty") throw new UserError("Unlatch first: this latches and unlatches on its own.", 409);
+  const state = await readyToLatch(signing, authority);
+  if (!state.ok) throw new UserError(signing === "delegated" ? "Keep SOL ready in autopilot and unlatch first." : "Unlatch first: this latches and unlatches on its own.", 409);
 
   const { markPriceMicroUsd } = await marketSummary();
   const level = levelBelow(markPriceMicroUsd, input.dropPercent);
@@ -144,6 +144,7 @@ export async function createTrigger(
       thresholdPercent: input.kind === "odds" ? input.thresholdPercent : null,
       lamports: input.lamports,
       maxHours: input.maxHours,
+      signing,
     });
     return publicTrigger(trigger);
   } catch (error) {
@@ -177,10 +178,10 @@ async function landing(signature: string): Promise<Landing> {
 
 // Problems a retry cannot fix (low balance, setup, a refused amount) end the trigger with the reason.
 function endsIt(error: unknown) {
-  return isPermanent(error) || error instanceof UserError;
+  return isPermanent(error) || error instanceof UserError || error instanceof AutopilotOff || error instanceof RangeError;
 }
 
-async function lock(signer: SignerConfig, t: TriggerRow): Promise<string> {
+async function lock(signer: SignerConfig | null, t: TriggerRow): Promise<string> {
   const claimed = await moveTrigger(t.id, "armed", "locking");
   if (!claimed) return "skipped";
   const authority = t.authority as Authority;
@@ -195,27 +196,22 @@ async function lock(signer: SignerConfig, t: TriggerRow): Promise<string> {
       await triggerEnded(t.id, "failed", "You latched yourself first, so it left things as they were.");
       return "changed";
     }
-    if (summary.status !== "cash" && summary.status !== "empty") {
-      await triggerEnded(t.id, "failed", "Your last unlatch still has a step left, so nothing was done. Finish it in the app.");
-      return "settling";
-    }
-    const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) {
-      await triggerEnded(t.id, "failed", "Event Shield was turned off for this wallet, so nothing was done.");
-      return "no signer";
-    }
-    const built = await latchTransaction(authority, t.lamports);
-    if (built.step !== "sign") {
-      await triggerEnded(t.id, "failed", "Latch is not set up on this wallet, so nothing was done.");
-      return "not set up";
+    const state = await readyToLatch(t.signing, authority);
+    if (!state.ok) {
+      await triggerEnded(t.id, "failed", state.reason);
+      return "not ready";
     }
     // Each attempt signs under its own key; the previous attempt's transaction has long expired by now.
     const attempt = t.attempt + 1;
-    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-lock-${attempt}`);
-    await triggerSent(t.id, attempt, signature);
-    const landed = await landing(signature);
+    const latched = await autoLatch(t.signing, signer, authority, t.lamports, `trigger-${t.id}-lock-${attempt}`);
+    if ("reason" in latched) {
+      await triggerEnded(t.id, "failed", latched.reason);
+      return "refused";
+    }
+    await triggerSent(t.id, attempt, latched.signature);
+    const landed = await landing(latched.signature);
     if (landed === "confirmed") {
-      await triggerLocked(t.id, signature, BigInt(built.preview.quote.hedgedLamports));
+      await triggerLocked(t.id, latched.signature, latched.hedgedLamports);
       return "locked";
     }
     await moveTrigger(t.id, "locking", "armed");
@@ -228,7 +224,7 @@ async function lock(signer: SignerConfig, t: TriggerRow): Promise<string> {
   }
 }
 
-async function release(signer: SignerConfig, t: TriggerRow, reason: string): Promise<string> {
+async function release(signer: SignerConfig | null, t: TriggerRow, reason: string): Promise<string> {
   const claimed = await moveTrigger(t.id, "locked", "unlocking");
   if (!claimed) return "skipped";
   const authority = t.authority as Authority;
@@ -243,18 +239,12 @@ async function release(signer: SignerConfig, t: TriggerRow, reason: string): Pro
       await triggerEnded(t.id, "done", "Your latch changed after it started, so it was left for you to unlatch.");
       return "changed";
     }
-    const walletId = await signerOn(signer, authority, await traderAccountOf(authority));
-    if (!walletId) {
-      await triggerEnded(t.id, "failed", "Event Shield was turned off for this wallet. Unlatch from the app.");
-      return "no signer";
-    }
-    const built = await unlatchTransaction(authority);
-    if (built.step !== "sign" || !("quote" in built)) {
+    const attempt = t.attempt + 1;
+    const signature = await autoUnlatch(t.signing, signer, authority, t.hedgedLamports, `trigger-${t.id}-unlock-${attempt}`);
+    if (!signature) {
       await triggerEnded(t.id, "done", reason);
       return "nothing to sign";
     }
-    const attempt = t.attempt + 1;
-    const signature = await signAndSend(signer, walletId, built.transaction, `trigger-${t.id}-unlock-${attempt}`);
     await triggerSent(t.id, attempt, signature);
     const landed = await landing(signature);
     if (landed === "confirmed") {
@@ -274,7 +264,7 @@ async function release(signer: SignerConfig, t: TriggerRow, reason: string): Pro
 // One five-minute pass. Odds are read once per level and shared across wallets.
 export async function runTriggers(now = Date.now()): Promise<Record<string, string>> {
   const signer = signerConfig();
-  if (!signer) throw new Error("signer not configured");
+  if (!signer && !keeperConfigured()) throw new Error("no signer configured");
   // Releases first, so a wallet whose time is up is never starved by new latches.
   const rank = (status: string) => (status === "locked" || status === "unlocking" ? 0 : 1);
   const triggers = (await workingTriggers()).sort((a, b) => rank(a.status) - rank(b.status));
