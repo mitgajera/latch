@@ -1,5 +1,6 @@
 "use client";
 
+import { ProtectedMoments } from "@/components/protected-moments";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BottomNav } from "@/components/bottom-nav";
 import { TopBar } from "@/components/top-bar";
@@ -347,6 +348,7 @@ function Screen() {
           <h1 className="font-display text-[40px] leading-none font-medium tracking-[-0.04em] lg:text-[56px]">Activity</h1>
           {address && <Earned address={address} />}
         </div>
+        {wallet.address && <ProtectedMoments />}
         {address ? (
           <ActivityList key={address} address={address} />
         ) : !wallet.ready ? (
