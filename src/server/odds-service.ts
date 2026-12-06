@@ -28,7 +28,7 @@ let loading: Promise<Odds> | null = null;
 
 // The live SOL price from Phoenix, or null if it is not back in time. The odds then fall back to
 // the market nearest even odds.
-async function currentPrice(): Promise<bigint | null> {
+export async function currentPrice(): Promise<bigint | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), FETCH_TIMEOUT_MS);
@@ -59,7 +59,7 @@ const STRIKE_TOLERANCE_BPS = 200n;
 const KALSHI_TTL_MS = 60_000;
 const kalshiCache = new Map<string, { at: number; value: Promise<unknown> }>();
 
-function cachedKalshi(path: string, params: Record<string, string>): Promise<unknown> {
+export function cachedKalshi(path: string, params: Record<string, string>): Promise<unknown> {
   const key = `${path}?${new URLSearchParams(params)}`;
   const hit = kalshiCache.get(key);
   if (hit && Date.now() - hit.at < KALSHI_TTL_MS) return hit.value;
