@@ -86,7 +86,7 @@ function OddsTile() {
       </div>
       <a className="src" href={odds?.url ?? "https://kalshi.com"} target="_blank" rel="noreferrer">
         <Tok name="kalshi" className="xs" title="Kalshi" />
-        From Kalshi, every minute<sup>2</sup>
+        From Kalshi, every minute
       </a>
     </article>
   );
@@ -159,7 +159,7 @@ function EarnTile() {
             <small>% a year</small>
           </div>
           <p style={{ marginTop: 10 }}>
-            Latched SOL earns a little each hour, paid into your own Phoenix account.<sup>3</sup>
+            Latched SOL earns a little each hour, paid into your own Phoenix account.
           </p>
         </div>
         <div>

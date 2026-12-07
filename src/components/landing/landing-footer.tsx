@@ -5,7 +5,7 @@ import { usd } from "@/lib/client/format";
 import { Ico, LogoMark, SolMark, Tok } from "./icons";
 import { eventDay, oddsShort } from "./landing-data";
 import { useMarket } from "./use-market";
-import { nextMoment, useBacktest, useDropOdds, useMinute } from "./use-live";
+import { nextMoment, useDropOdds, useMinute } from "./use-live";
 
 const GITHUB = "https://github.com/mitgajera/latch";
 
@@ -57,9 +57,6 @@ export function LandingFooter() {
   const now = useMinute();
   const moment = now === null ? null : nextMoment(now);
   const odds = useDropOdds();
-  const backtest = useBacktest();
-  const lead = backtest?.leadMinutes ?? 30;
-  const hold = (backtest?.holdAfterMinutes ?? 120) / 60;
 
   return (
     <footer>
@@ -110,26 +107,6 @@ export function LandingFooter() {
             </li>
           </ul>
         </div>
-        <ol className="f-notes">
-          <li>
-            <span>1</span>
-            <span>
-              Past Phoenix hourly prices around Fed and CPI moments, latched {lead} minutes before, let go {hold} hours after. Not a promise. Latching gives up any rise while latched.
-            </span>
-          </li>
-          <li>
-            <span>2</span>
-            <span>Odds come from public Kalshi markets and refresh every minute.</span>
-          </li>
-          <li>
-            <span>3</span>
-            <span>The earning rate is today&apos;s hourly rate over a year. It changes every hour and can go below zero. The Earnings guard can unlatch when it does.</span>
-          </li>
-          <li>
-            <span>4</span>
-            <span>Not audited yet. Phoenix is not available to people in the United States, Canada or the United Kingdom. You can still open the app.</span>
-          </li>
-        </ol>
         <div className="f-bot">
           <span className="built">
             © 2026 Latch · Built on <Tok name="phoenix" title="Phoenix" />

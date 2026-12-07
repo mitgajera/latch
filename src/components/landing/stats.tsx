@@ -58,7 +58,6 @@ export function Stats() {
         </b>
         <small>
           of swings sat out per SOL, last {events > 0 ? `${events} moments` : "moments"}
-          <sup>1</sup>
         </small>
       </div>
       <div className="stat">
@@ -73,7 +72,6 @@ export function Stats() {
         </b>
         <small>
           a year, {rate !== null && rate < 0 ? "paid while latched" : "earned while latched"}
-          <sup>3</sup>
         </small>
       </div>
       <div className="stat">
