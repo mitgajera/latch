@@ -3,7 +3,7 @@
 import { ProtectedMoments } from "@/components/protected-moments";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppMain } from "@/components/app-shell";
-import { Segmented, Title } from "@/components/kit";
+import { PanelHead, Segmented, Title, TokenLogo, panel } from "@/components/kit";
 import { useWallet } from "@/components/wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, sol, usd } from "@/lib/client/format";
@@ -141,7 +141,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
 
 function Skeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading your activity" className="mt-6 rounded-[20px] bg-paper px-4 py-2 shadow-panel">
+    <div role="status" aria-busy="true" aria-label="Loading your activity" className="rounded-[20px] bg-paper px-4 py-2 shadow-panel">
       <div className="h-4 w-20 animate-pulse rounded bg-card" />
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-4 py-3.5">
@@ -159,15 +159,15 @@ function Skeleton() {
 
 function Panel({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-6 flex flex-col items-center gap-4 rounded-[20px] bg-paper px-6 py-12 text-center text-[15px] text-muted shadow-panel">
+    <div className="flex flex-col items-center gap-4 rounded-[20px] bg-paper px-6 py-12 text-center text-[15px] text-muted shadow-panel">
       {children}
     </div>
   );
 }
 
-function Earned({ address }: { address: string }) {
-  // Kept with the address it was read for, so another wallet's earnings never show, even when
-  // the read for the new address fails.
+// What the wallet has earned on its current latch, or null when it is not latched. Kept with the
+// address it was read for, so another wallet's earnings never show, even when that read fails.
+function useEarned(address: string): string | null {
   const [loaded, setLoaded] = useState<{ address: string; account: AccountSummary } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -180,13 +180,67 @@ function Earned({ address }: { address: string }) {
     };
   }, [address]);
   const account = loaded?.address === address ? loaded.account : null;
-  if (account?.status !== "latched") return null;
+  return account?.status === "latched" ? account.unsettledFundingMicroUsd : null;
+}
+
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long" });
+
+// This month at a glance, counted from the rows loaded so far, then where to check every move.
+function Side({ address, entries }: { address: string; entries: ActivityEntry[] | null }) {
+  const earned = useEarned(address);
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000;
+  const month = entries?.filter((entry) => entry.ok && entry.time !== null && entry.time >= start) ?? null;
+  const count = (kind: ActivityKind) => (month ? String(month.filter((entry) => entry.kind === kind).length) : "‒");
+  const rows = [
+    { label: "Latches", value: count("latch") },
+    { label: "Unlatches", value: count("unlatch") },
+    ...(earned ? [{ label: "Earned while latched", value: usd(earned, { sign: true }), tone: "text-forest" }] : []),
+  ];
   return (
-    <div className="rounded-[20px] bg-paper px-[18px] py-3.5 shadow-panel">
-      <p className="text-xs text-muted">Earned so far</p>
-      <p className="tabular font-display text-[22px] leading-tight font-medium tracking-[-0.02em] text-forest">
-        {usd(account.unsettledFundingMicroUsd, { sign: true })}
-      </p>
+    <aside className="grid content-start gap-3.5">
+      <section aria-labelledby="month-title" className={panel}>
+        <PanelHead title={<span id="month-title">{monthName.format(now)} so far</span>}>
+          <span className="text-xs text-muted">{now.getDate()} day{now.getDate() === 1 ? "" : "s"}</span>
+        </PanelHead>
+        <dl className="tabular grid grid-cols-2 gap-x-3 gap-y-3.5">
+          {rows.map((row) => (
+            <div key={row.label}>
+              <dt className="text-xs text-muted">{row.label}</dt>
+              <dd className={`font-display text-[22px] leading-tight font-medium tracking-[-0.02em] ${"tone" in row ? row.tone : ""}`}>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section className={`${panel} grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3`}>
+        <TokenLogo name="phoenix" size={32} />
+        <p className="text-sm">
+          <b className="block font-semibold">Every move is on chain.</b>
+          <small className="text-[12.5px] text-muted">Open any row to see it on Solscan.</small>
+        </p>
+        <a
+          href={`https://solscan.io/account/${address}`}
+          target="_blank"
+          rel="noreferrer"
+          className="press col-span-2 inline-flex h-9 items-center gap-1.5 justify-self-start rounded-full bg-paper px-3.5 text-[13px] font-semibold shadow-[0_0_0_1px_var(--color-decor)] hover:shadow-[0_0_0_1px_var(--color-ink)]"
+        >
+          Your account
+          <Glyph>
+            <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
+          </Glyph>
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </section>
+    </aside>
+  );
+}
+
+// The side panels beside the feed on wide screens, above it on phones.
+function Columns({ side, children }: { side: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] lg:items-start lg:gap-5">
+      {side}
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -227,36 +281,47 @@ function ActivityList({ address }: { address: string }) {
       .catch((e: Error) => setMore({ loading: false, error: e.message }));
   };
 
-  if (state.status === "loading") return <Skeleton />;
+  const side = <Side address={address} entries={state.status === "ready" ? state.entries : null} />;
+  if (state.status === "loading") {
+    return (
+      <Columns side={side}>
+        <Skeleton />
+      </Columns>
+    );
+  }
   if (state.status === "error") {
     return (
-      <Panel>
-        <p role="alert">We could not load your activity. {state.message}</p>
-        <button
-          type="button"
-          onClick={() => {
-            setState({ status: "loading" });
-            setAttempt((n) => n + 1);
-          }}
-          className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
-        >
-          Try again
-        </button>
-      </Panel>
+      <Columns side={side}>
+        <Panel>
+          <p role="alert">We could not load your activity. {state.message}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setState({ status: "loading" });
+              setAttempt((n) => n + 1);
+            }}
+            className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
+          >
+            Try again
+          </button>
+        </Panel>
+      </Columns>
     );
   }
   if (state.entries.length === 0) {
     return (
-      <Panel>
-        <p>No activity yet. Your first latch will show here.</p>
-      </Panel>
+      <Columns side={side}>
+        <Panel>
+          <p>No activity yet. Your first latch will show here.</p>
+        </Panel>
+      </Columns>
     );
   }
 
   const shown = state.entries.filter((entry) => matchesFilter(entry, filter));
   return (
-    <>
-      <Segmented label="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} className="mt-6 max-w-full" />
+    <Columns side={side}>
+      <Segmented label="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} className="max-w-full" />
       {shown.length === 0 ? (
         <p className="mt-8 text-[15px] text-muted">
           {filter === "latches" ? "No latches" : "No unlatches"} in what is loaded so far.
@@ -294,7 +359,7 @@ function ActivityList({ address }: { address: string }) {
           )}
         </div>
       )}
-    </>
+    </Columns>
   );
 }
 
@@ -304,29 +369,30 @@ export function ActivityScreen() {
   const address = wallet.address ?? preview;
 
   return (
-    <AppMain className="max-w-[860px]">
+    <AppMain>
       <div className="stagger">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <Title lead="Every latch, every unlatch.">All of it on chain.</Title>
-          {address && <Earned address={address} />}
-        </div>
+        <Title lead="Every latch, every unlatch.">All of it on chain.</Title>
         {wallet.address && <ProtectedMoments />}
         {address ? (
           <ActivityList key={address} address={address} />
         ) : !wallet.ready ? (
-          <Skeleton />
+          <div className="mt-6">
+            <Skeleton />
+          </div>
         ) : (
-          <Panel>
-            <p>Sign in to see your activity.</p>
-            <button
-              type="button"
-              onClick={wallet.login}
-              disabled={!wallet.configured}
-              className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
-            >
-              Sign in
-            </button>
-          </Panel>
+          <div className="mt-6">
+            <Panel>
+              <p>Sign in to see your activity.</p>
+              <button
+                type="button"
+                onClick={wallet.login}
+                disabled={!wallet.configured}
+                className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
+              >
+                Sign in
+              </button>
+            </Panel>
+          </div>
         )}
       </div>
     </AppMain>
