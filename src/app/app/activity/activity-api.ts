@@ -1,14 +1,27 @@
 import { ApiError } from "@/lib/client/api";
 
-export type ActivityKind = "setup" | "latch" | "unlatch" | "returned" | "autopilot-on" | "autopilot-off" | "other";
+export type ActivityKind =
+  | "setup"
+  | "latch"
+  | "unlatch"
+  | "returned"
+  | "autopilot-on"
+  | "autopilot-off"
+  | "staked"
+  | "unstaked"
+  | "other";
 
 export interface ActivityEntry {
   signature: string;
   kind: ActivityKind;
   time: number | null;
-  lamports: string;
+  // Absent on stake rows, which carry the token amount instead.
+  lamports?: string;
   ok: boolean;
   byAutopilot?: boolean;
+  symbol?: string;
+  tokenAmount?: string;
+  decimals?: number;
 }
 
 export interface ActivityPage {
@@ -43,6 +56,8 @@ const LABELS: Record<ActivityKind, string> = {
   returned: "SOL returned",
   "autopilot-on": "Autopilot on",
   "autopilot-off": "Autopilot off",
+  staked: "Staked",
+  unstaked: "Unstaked",
   other: "Account update",
 };
 

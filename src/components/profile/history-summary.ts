@@ -19,7 +19,7 @@ export function summarizeHistory(entries: readonly ActivityEntry[]): HistorySumm
     if (!entry.ok) continue;
     if (entry.kind === "latch") {
       latches += 1;
-      const moved = BigInt(entry.lamports);
+      const moved = BigInt(entry.lamports ?? 0);
       if (moved > 0n) latchedLamports += moved;
       if (entry.time !== null && (firstLatchAt === null || entry.time < firstLatchAt)) firstLatchAt = entry.time;
     } else if (entry.kind === "unlatch") {
