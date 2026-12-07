@@ -222,6 +222,7 @@ export const GLYPHS = {
     </>
   ),
   bolt: <path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z" />,
+  stack: <path d="m12 4 8.5 4.25L12 12.5 3.5 8.25zM3.5 12.5 12 16.75l8.5-4.25M3.5 16.5 12 20.75l8.5-4.25" />,
   chev: <path d="m9 6 6 6-6 6" />,
   arrow: <path d="M8 16 16 8M9.5 8H16v6.5" />,
   copy: (

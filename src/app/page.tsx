@@ -8,11 +8,10 @@ import "@/components/landing/landing.css";
 import { motion } from "@/components/landing/motion";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingHeader } from "@/components/landing/landing-header";
-import { LiveNumbers } from "@/components/landing/live-numbers";
 import { ProofStrip } from "@/components/landing/proof-strip";
 import { WhySafe } from "@/components/landing/sections";
 import { Story } from "@/components/landing/story";
-import { ShieldSection } from "@/components/landing/shield-section";
+import { ShieldBento } from "@/components/landing/shield-bento";
 import { container, sectionTitle } from "@/components/landing/styles";
 import { pageMetadata } from "@/lib/page-metadata";
 import { pageOrigin } from "@/server/page-origin";
@@ -57,16 +56,7 @@ export default function Landing() {
       <main id="main" className="flex-1">
         <Story />
 
-        <section aria-labelledby="live-title" className="bg-forest text-paper">
-          <div className={`${container} flex flex-col gap-12 py-24 lg:py-32`}>
-            <h2 id="live-title" className={`${sectionTitle} max-w-[720px]`}>
-              Live from Phoenix.
-            </h2>
-            <LiveNumbers />
-          </div>
-        </section>
-
-        <ShieldSection />
+        <ShieldBento />
 
         <WhySafe />
 
