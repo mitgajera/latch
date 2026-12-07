@@ -7,7 +7,7 @@ import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { api, type StakeDirection, type StakingSummary } from "@/lib/client/api";
 import { hasPrice, lamportsToSolInput, lamportsToUsd, sol, solToLamports, usd } from "@/lib/client/format";
-import { jitoToLamports, lamportsToJito, yearlyRateText, type PoolRate } from "@/lib/client/staking";
+import { jitoToLamports, lamportsToJito, type PoolRate } from "@/lib/client/staking";
 
 // "Your SOL always earns": SOL the user is not latching can sit staked as JitoSOL, and comes back as SOL
 // whenever they ask (or when they latch). Each move is one swap the user approves in their wallet.
@@ -44,7 +44,8 @@ export function StakeCard({
   const stakeable = summary ? BigInt(summary.stakeableLamports) : 0n;
   const available = direction === "stake" ? stakeable : staked;
   const lamports = solToLamports(amount);
-  const rate = yearlyRateText(summary?.yearlyRate ?? null);
+  // Jito's own current yearly rate; nothing is shown in its place until it is known.
+  const rate = summary?.yearlyRate == null ? null : `${(summary.yearlyRate * 100).toFixed(1)}% a year`;
 
   const choose = (next: StakeDirection) => {
     if (next === direction) return;
@@ -100,17 +101,23 @@ export function StakeCard({
   return (
     <section aria-labelledby="stake-heading" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="stake-heading" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h2 id="stake-heading" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           While your SOL is free
         </h2>
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-card pr-2.5 pl-1 text-[12.5px] font-semibold text-ink-2">
-          <TokenLogo name="jitosol" size={20} />
-          JitoSOL
+      </div>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Stake it so it still earns. Latch swaps it back to SOL when you latch or ask.</p>
+
+      <div className="mt-3 grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
+        <TokenLogo name="jitosol" size={28} />
+        <p className="min-w-0">
+          <b className="block text-[14px] font-semibold">JitoSOL</b>
+          <small className="text-[12px] text-muted">Jito, adds block tips</small>
+        </p>
+        <span className="tabular text-right">
+          <span className="block font-display text-xl leading-none font-medium">{rate ? rate.replace(" a year", "") : "‒"}</span>
+          <small className="text-[11.5px] text-muted">{rate ? "a year, now" : !wallet.address ? "rate after sign-in" : unavailable ? "rate not available" : "loading"}</small>
         </span>
       </div>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        SOL you are not latching can sit staked as JitoSOL, earning {rate}. Latch swaps it back to SOL when you latch or ask.
-      </p>
 
       <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
         <div className="text-[13px] text-forest-soft">Staked</div>
@@ -119,7 +126,7 @@ export function StakeCard({
         </div>
         <div className="tabular text-[13px] text-forest-soft">
           {summary && price && staked > 0n ? `${usd(lamportsToUsd(staked, price))}, ` : ""}
-          {staked > 0n ? `earning ${rate} while staked` : `Stake to start earning ${rate}`}
+          {staked > 0n ? (rate ? `earning ${rate} while staked` : "earning while staked") : rate ? `Stake to start earning ${rate}` : "Stake to start earning"}
         </div>
       </div>
 

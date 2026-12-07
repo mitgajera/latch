@@ -170,24 +170,3 @@ export function SuggestionRow({
     </button>
   );
 }
-
-// Waits until `from` has left the page (the screen swapped to its next view), then scrolls to the
-// element with `targetId` and moves focus to it, so keyboard and screen reader users land there too.
-// Gives up waiting for the swap after a few seconds and goes to the target wherever it is.
-export function goToAfterSwap(from: HTMLElement | null, targetId: string, giveUpMs = 6_000) {
-  const startedAt = performance.now();
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const tick = () => {
-    const target = document.getElementById(targetId);
-    const swapped = !from?.isConnected;
-    if (!(target && swapped) && performance.now() - startedAt < giveUpMs) {
-      requestAnimationFrame(tick);
-      return;
-    }
-    if (!target) return;
-    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  };
-  requestAnimationFrame(tick);
-}

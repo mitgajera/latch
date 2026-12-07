@@ -1,6 +1,6 @@
 "use client";
 
-import { GLYPHS, Glyph, panel } from "./kit";
+import { GLYPHS, Glyph, panel, btnForest } from "./kit";
 import { useWallet } from "./wallet";
 
 const RULES = [
@@ -39,7 +39,7 @@ export function RulesPreview() {
           type="button"
           onClick={wallet.login}
           disabled={!wallet.configured || !wallet.ready}
-          className="press h-10 rounded-full bg-forest px-4 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted disabled:shadow-none"
+          className={btnForest}
         >
           Sign in to set rules
         </button>

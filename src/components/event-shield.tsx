@@ -10,7 +10,8 @@ import { AutoShield } from "./shield-auto";
 import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
-import { Title } from "./kit";
+import { Title, btnInkSmall } from "./kit";
+import { useShieldedMoments } from "./home-signals";
 import { ProtectTimeline } from "./protect-timeline";
 import { Replay } from "./replay";
 import { RulesPreview } from "./rules-preview";
@@ -270,7 +271,7 @@ function ReminderControl({ event, when, reminder }: { event: MarketEvent; when: 
         toggledRef.current = true;
         reminder.onRemind();
       }}
-      className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
+      className={btnInkSmall}
     >
       <BellIcon />
       Remind me to unlatch after
@@ -450,7 +451,7 @@ function ShieldBand() {
         <div>
           <div className="flex items-center gap-2.5">
             <ShieldIcon className="size-5 text-forest-soft" />
-            <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">Event Shield</h3>
+            <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">Event Shield</h3>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-forest-soft">A simple way to sit out a big announcement without selling.</p>
         </div>
@@ -478,6 +479,7 @@ function ShieldBand() {
 
 // latched: the viewer has a latch on, so the intro speaks to deciding when to unlatch.
 export function EventShield({ latched = false }: { latched?: boolean }) {
+  const shielded = useShieldedMoments();
   const wallet = useWallet();
   const now = useNow();
   const odds = useOdds();
@@ -512,7 +514,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
       </div>
 
-      {now !== null && <ProtectTimeline now={now} />}
+      {now !== null && <ProtectTimeline now={now} covered={shielded} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="stagger grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">

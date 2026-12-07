@@ -63,18 +63,21 @@ export function VenueRates() {
   if (!venues) return null;
   return (
     <section aria-labelledby="venues-title" className={`${panel} lift`}>
-      <PanelHead title={<span id="venues-title">Where SOL earns</span>} />
-      <p className="-mt-1.5 text-sm leading-relaxed text-muted">What latched SOL earns or costs a year on each place, right now. Latch uses Phoenix today; more places are next.</p>
-      <ul className="mt-3 divide-y divide-line">
+      <PanelHead title={<span id="venues-title">Where SOL earns</span>}>
+        <span className="text-xs text-muted">a year, now</span>
+      </PanelHead>
+      <ul className="-mx-3">
         {venues.latched.map((row) => (
-          <li key={row.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
+          <li
+            key={row.id}
+            className={`grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-[14px] px-3 py-[11px] ${
+              row.used ? "bg-mint" : "[&+&]:rounded-t-none [&+&]:shadow-[0_-1px_0_var(--color-line)]"
+            }`}
+          >
             <VenueMark id={row.id} name={row.name} />
             <div className="min-w-0">
-              <p className="text-[14.5px] font-semibold">
-                {row.name}
-                {row.used && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-mint-ink">Latch</span>}
-              </p>
-              <p className="text-xs text-muted">{row.note}</p>
+              <p className="text-[14.5px] font-semibold">{row.name}</p>
+              <p className={`text-[12.5px] ${row.used ? "text-mint-ink" : "text-muted"}`}>{row.note}</p>
             </div>
             <Rate value={row.yearlyPercent} />
           </li>

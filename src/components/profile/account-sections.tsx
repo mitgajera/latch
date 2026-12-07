@@ -4,6 +4,7 @@ import { usePrivy, type User } from "@privy-io/react-auth";
 import { useExportWallet } from "@privy-io/react-auth/solana";
 import { useState } from "react";
 import { EMBEDDED_CLIENTS, shortAddress } from "@/components/wallet";
+import { btnLine } from "../buttons";
 import { icons, Pill, Row, Section, Group } from "./ui";
 
 type LinkedWallet = Extract<User["linkedAccounts"][number], { type: "wallet" }>;
@@ -30,7 +31,6 @@ function solanaWallets(user: User | null): LinkedWallet[] {
   );
 }
 
-const smallButton = "h-9 rounded-full bg-card px-3.5 text-sm font-medium text-ink hover:bg-line";
 
 // Privy hooks: mount only inside a configured, signed-in WalletProvider.
 export function SignInSection({ address }: { address: string }) {
@@ -52,7 +52,7 @@ export function SignInSection({ address }: { address: string }) {
             label="Email"
             detail="Add one so you can always sign in to see your latch, even on a device without your wallet app. Your wallet app still approves every transaction."
           >
-            <button type="button" onClick={linkEmail} className={smallButton}>
+            <button type="button" onClick={linkEmail} className={btnLine}>
               Link email
             </button>
           </Row>
@@ -69,7 +69,7 @@ export function SignInSection({ address }: { address: string }) {
         ))}
         {!hasExternal && !usingLatchWallet && (
           <Row icon={icons.wallet} label="Wallet app" detail="Phantom, Solflare or Backpack">
-            <button type="button" onClick={() => linkWallet({ walletChainType: "solana-only" })} className={smallButton}>
+            <button type="button" onClick={() => linkWallet({ walletChainType: "solana-only" })} className={btnLine}>
               Link a wallet
             </button>
           </Row>
@@ -116,7 +116,7 @@ function ExportRow({ address }: { address: string }) {
             )
           }
         >
-          <button type="button" onClick={open} disabled={state === "open"} className={`${smallButton} disabled:opacity-60`}>
+          <button type="button" onClick={open} disabled={state === "open"} className={btnLine}>
             {state === "open" ? "Opening…" : "Export"}
           </button>
         </Row>

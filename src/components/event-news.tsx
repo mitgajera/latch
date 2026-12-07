@@ -26,7 +26,7 @@ export function EventNews({ headlines, now }: { headlines: HeadlineJson[]; now: 
   return (
     <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">In the news</h3>
+        <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">In the news</h3>
         <p className="text-xs text-muted">From {sources.join(", ")}. Updated every 10 minutes.</p>
       </div>
       <ul className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { dailyLine, riskLine } from "./flow-copy";
 import {
@@ -40,7 +40,9 @@ import { countdown, upcomingEvents } from "@/lib/events/calendar";
 import { unstakeAtomsFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
-const SHARES = [25n, 50n, 75n, 100n];
+const STOPS = [25, 50, 75, 100];
+// A drag that lands this close to a stop snaps onto it.
+const SNAP = 3;
 const FEE_BUFFER_LAMPORTS = 400_000n;
 const QUOTE_REFRESH_MS = 15_000;
 const SETUP_READ_DELAY_MS = 4_000;
@@ -146,6 +148,7 @@ export function LatchCard({
         })
       : null;
   const unstakeFirst = fromStake !== null && fromStake > 0n;
+  const sharePercent = usable && valid && lamports ? Number(lamports >= usable ? 100n : (lamports * 100n) / usable) : 0;
   const shortOfWallet = overBalance && !unstakeFirst;
 
   // The arrow keys step the amount: 0.1 SOL or $1, ten times that with shift. The new value slides in
@@ -489,7 +492,7 @@ export function LatchCard({
                 "Dollar entry opens once the live SOL price loads."
               ) : null}
             </p>
-            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px] shadow-hairline">
+            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-card p-[3px]">
               {(["sol", "usd"] as const).map((option) => (
                 <button
                   key={option}
@@ -498,7 +501,7 @@ export function LatchCard({
                   aria-pressed={unit === option}
                   disabled={option === "usd" && !price}
                   aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-250 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
                 >
                   {option === "sol" ? "SOL" : "USD"}
                 </button>
@@ -506,17 +509,37 @@ export function LatchCard({
             </div>
           </div>
           {usable !== null && usable >= SHARE_MIN_LAMPORTS && (
-            <div className="mt-3 flex gap-1.5">
-              {SHARES.map((share) => (
-                <button
-                  key={share.toString()}
-                  type="button"
-                  onClick={() => fillShare((usable * share) / 100n)}
-                  className="press h-[34px] flex-1 rounded-full bg-paper text-[13px] font-semibold text-muted shadow-hairline hover:text-ink"
-                >
-                  {share === 100n ? "Max" : `${share}%`}
-                </button>
-              ))}
+            <div className="mt-3">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={sharePercent}
+                onChange={(event) => {
+                  const raw = Number(event.target.value);
+                  const snapped = STOPS.find((stop) => Math.abs(stop - raw) <= SNAP) ?? raw;
+                  fillShare((usable * BigInt(snapped)) / 100n);
+                }}
+                aria-label="How much to latch"
+                aria-valuetext={sharePercent === 100 ? "All of it" : `${sharePercent}% of your SOL`}
+                className="latch-range w-full"
+                style={{ "--p": `${sharePercent}%` } as CSSProperties}
+              />
+              <div aria-hidden="true" className="tabular mt-1 flex justify-between text-[12px] font-semibold text-muted">
+                <span>0</span>
+                {STOPS.map((stop) => (
+                  <button
+                    key={stop}
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => fillShare((usable * BigInt(stop)) / 100n)}
+                    className={`rounded px-1 transition-colors hover:text-ink ${sharePercent === stop ? "text-ink" : ""}`}
+                  >
+                    {stop === 100 ? "All" : `${stop}%`}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -528,12 +551,12 @@ export function LatchCard({
         >
           <div className="flex items-start justify-between gap-4 py-3 text-muted">
             <dt className="min-w-0">
-              Dollar value locked
+              Locks at least
               <span className={`mt-0.5 block text-[12px] leading-snug ${!loading && !shownQuote && error ? "text-amber-ink" : ""}`}>
                 {loading
                   ? "Getting your quote from Phoenix"
                   : shownQuote
-                    ? `At least, at ${usd(shownQuote.worstPriceMicroUsd)} per SOL worst case within ${slippage}`
+                    ? `At ${usd(shownQuote.worstPriceMicroUsd)} per SOL worst case, within ${slippage}`
                     : (error ?? "Enter an amount to see your lock")}
               </span>
             </dt>
@@ -542,7 +565,11 @@ export function LatchCard({
             </dd>
           </div>
           <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
-            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costs" : "Earns"}</dt>
+            <dt>Fee</dt>
+            <dd className="font-medium text-ink">{shownQuote ? <Figure value={Number(shownQuote.feeMicroUsd)} format={microUsd} /> : "‒"}</dd>
+          </div>
+          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
+            <dt>{shownPreview && BigInt(shownPreview.fundingPerDayMicroUsd) < 0n ? "Costs now" : "Earns now"}</dt>
             <dd className="text-right font-medium text-ink">
               {shownPreview ? (
                 <>
@@ -552,10 +579,6 @@ export function LatchCard({
                 "‒"
               )}
             </dd>
-          </div>
-          <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
-            <dt>Fee</dt>
-            <dd className="font-medium text-ink">{shownQuote ? <Figure value={Number(shownQuote.feeMicroUsd)} format={microUsd} /> : "‒"}</dd>
           </div>
           <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted">
             <dt>Safety</dt>

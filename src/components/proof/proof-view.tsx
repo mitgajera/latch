@@ -1,5 +1,6 @@
 "use client";
 
+import { btnInkSmall } from "../kit";
 import type { ReactNode } from "react";
 import { shortAddress } from "@/components/wallet";
 import { usd } from "@/lib/client/format";
@@ -190,7 +191,7 @@ function Summary({ proof, stale }: { proof: ProofJson; stale: boolean }) {
           <p className="text-[13px] text-muted">Each line opens its transaction on Solscan</p>
         </div>
         {proof.recent.length === 0 ? (
-          <p className="mt-6 rounded-[24px] bg-card px-6 py-10 text-center text-[15px] text-muted">
+          <p className="mt-6 rounded-[20px] bg-paper px-6 py-10 shadow-panel text-center text-[15px] text-muted">
             No latches on chain yet for the wallets below.
           </p>
         ) : (
@@ -202,7 +203,7 @@ function Summary({ proof, stale }: { proof: ProofJson; stale: boolean }) {
         )}
       </section>
 
-      <section aria-labelledby="check" className="mt-14 rounded-[24px] bg-card px-5 py-6 sm:px-8 sm:py-8">
+      <section aria-labelledby="check" className="mt-14 rounded-[20px] bg-paper p-[18px] shadow-panel sm:p-7">
         <h2 id="check" className="font-display text-[22px] font-medium tracking-[-0.02em]">
           Check it yourself
         </h2>
@@ -275,12 +276,12 @@ export function ProofView() {
       </p>
       {state.status === "loading" && <Skeleton />}
       {state.status === "error" && (
-        <div className="mt-10 flex flex-col items-center gap-4 rounded-[24px] bg-card px-6 py-12 text-center text-[15px] text-muted">
+        <div className="mt-10 flex flex-col items-center gap-4 rounded-[20px] bg-paper px-6 py-12 shadow-panel text-center text-[15px] text-muted">
           <p role="alert">We could not read from Solana just now. {state.message}</p>
           <button
             type="button"
             onClick={state.retry}
-            className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-ink-hover"
+            className={btnInkSmall}
           >
             Try again
           </button>

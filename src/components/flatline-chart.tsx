@@ -217,7 +217,7 @@ export function FlatlineChart({
                 {heldName} <b className="font-semibold text-mint">{formatValue(scrubHeld)}</b>
               </span>
             )}
-            <span className="block text-[#bdbcb4]">
+            <span className="block text-decor">
               {marketName} <b className="font-semibold text-white">{formatValue(scrubMarket)}</b>
             </span>
           </span>

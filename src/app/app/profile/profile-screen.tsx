@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react";
 import { useAppData } from "@/components/app-data";
 import { AppMain } from "@/components/app-shell";
-import { Title } from "@/components/kit";
+import { Title, btnInk, btnLine } from "@/components/kit";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
+import { FundsCard } from "@/components/profile/funds-card";
 import { HistorySection } from "@/components/profile/history-section";
 import { PhoenixSection } from "@/components/profile/phoenix-section";
 import { SecuritySection, SendSection } from "@/components/profile/security-sections";
@@ -40,13 +41,26 @@ function Loading() {
 
 function Profile({ address, signedIn, price }: { address: string; signedIn: boolean; price: string | null }) {
   const wallet = useWallet();
+  const { staking, refresh } = useAppData();
   const [account, retryAccount] = useAccount(address);
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
 
-  // Its own wrapper, so the first section sits right under the heading.
+  // Two columns on wide screens, like the cards in the design; one on phones.
   return (
-    <div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-9">
+      {account.status === "ready" && (
+        <FundsCard
+          account={account.value}
+          staking={signedIn && wallet.address === address ? staking.summary : null}
+          priceMicroUsd={price}
+          canAct={signedIn}
+          onChanged={() => {
+            retryAccount();
+            refresh();
+          }}
+        />
+      )}
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       {signedIn && <SendSection account={account} onSent={retryAccount} />}
       {signedIn && <SecuritySection />}
@@ -57,11 +71,11 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
       <PreferencesSection unit={unit} onUnit={setUnit} />
       <HelpSection />
       {signedIn && (
-        <div className="mt-12 border-t border-line pt-8">
+        <div className="border-t border-line pt-8 lg:col-span-2">
           <button
             type="button"
             onClick={() => void wallet.logout()}
-            className="press h-11 w-full rounded-full bg-paper px-5 text-[15px] font-semibold text-[#b4321f] shadow-panel hover:bg-[#fbe9e6] sm:w-auto"
+            className={`${btnLine} w-full text-amber-ink sm:w-auto`}
           >
             Sign out
           </button>
@@ -80,7 +94,7 @@ export function ProfileScreen() {
   const signedIn = wallet.configured && wallet.address !== null;
 
   return (
-    <AppMain className="max-w-[760px]">
+    <AppMain>
       <Title lead="Your keys, your account." className="mb-6 lg:mb-8">
         Latch only holds the switch.
       </Title>
@@ -102,7 +116,7 @@ export function ProfileScreen() {
             type="button"
             onClick={wallet.login}
             disabled={!wallet.configured}
-            className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
+            className={btnInk}
           >
             Sign in
           </button>

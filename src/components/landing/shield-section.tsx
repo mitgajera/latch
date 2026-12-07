@@ -42,7 +42,7 @@ export function ShieldSection() {
           </p>
           <Link
             href="/app"
-            className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-sky-ink px-5 text-[15px] font-medium text-paper transition-[transform,background-color] duration-200 ease-out hover:bg-[#0f2457] active:scale-[.97] motion-reduce:transition-none"
+            className="mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-sky-ink px-5 text-[15px] font-medium text-paper transition-[transform,background-color] duration-200 ease-out hover:bg-sky-ink/90 active:scale-[.97] motion-reduce:transition-none"
           >
             See what is ahead
             <ArrowIcon className="size-4" />

@@ -109,7 +109,7 @@ export function EventMoves({ now, briefing }: { now: number | null; briefing: Br
 
   return (
     <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">How SOL moved last time</h3>
+      <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">How SOL moved last time</h3>
       {failed ? (
         <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className="mt-4 h-[220px]">
           SOL prices did not load, so past moves cannot be shown right now.

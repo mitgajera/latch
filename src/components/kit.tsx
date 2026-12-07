@@ -16,6 +16,8 @@ export function Title({ lead, children, id, className = "" }: { lead?: ReactNode
 }
 
 export const panel = "min-w-0 rounded-[20px] bg-paper p-[18px] shadow-panel";
+
+export { btnForest, btnInk, btnInkSmall, btnLine, btnMint } from "./buttons";
 export const card = "min-w-0 rounded-[24px] bg-paper shadow-card";
 
 export function PanelHead({ title, children, className = "" }: { title: ReactNode; children?: ReactNode; className?: string }) {
