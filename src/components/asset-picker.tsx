@@ -51,7 +51,7 @@ export function AssetPicker({ assets, selected, onSelect }: { assets: AssetJson[
       <p id="asset-picker-label" className="mb-2 text-[13px] text-muted">
         What would you like to latch?
       </p>
-      <div role="group" aria-labelledby="asset-picker-label" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible">
+      <div role="group" aria-labelledby="asset-picker-label" className="relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible">
         {assets.map((asset) => {
           const pressed = asset.symbol === selected;
           return (
