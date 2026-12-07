@@ -2,9 +2,9 @@
 
 import { ProtectedMoments } from "@/components/protected-moments";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { BottomNav } from "@/components/bottom-nav";
-import { TopBar } from "@/components/top-bar";
-import { WalletProvider, useWallet } from "@/components/wallet";
+import { AppMain } from "@/components/app-shell";
+import { Segmented, Title } from "@/components/kit";
+import { useWallet } from "@/components/wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, sol, usd } from "@/lib/client/format";
 import {
@@ -18,12 +18,10 @@ import {
   type ActivityKind,
 } from "./activity-api";
 
-const MARKET_REFRESH_MS = 30_000;
-
-const FILTERS: { id: ActivityFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "latches", label: "Latches" },
-  { id: "unlatches", label: "Unlatches" },
+const FILTER_OPTIONS: { value: ActivityFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "latches", label: "Latches" },
+  { value: "unlatches", label: "Unlatches" },
 ];
 
 // In development only, `?as=<address>` previews any wallet's public history without signing in.
@@ -36,31 +34,6 @@ function usePreviewAddress(): string | null {
     () => (process.env.NODE_ENV === "development" ? new URLSearchParams(window.location.search).get("as") : null),
     () => null,
   );
-}
-
-// The latest SOL price and whether the last poll failed, so the top bar never calls an old price live.
-function usePrice() {
-  const [price, setPrice] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      api
-        .market()
-        .then((m) => {
-          if (!alive) return;
-          setPrice(m.markPriceMicroUsd);
-          setStale(false);
-        })
-        .catch(() => alive && setStale(true));
-    load();
-    const timer = setInterval(load, MARKET_REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
-  return { price, stale };
 }
 
 function Glyph({ children }: { children: ReactNode }) {
@@ -114,7 +87,7 @@ const KIND_ICON: Record<ActivityKind, ReactNode> = {
 };
 
 const KIND_TONE: Record<ActivityKind, string> = {
-  latch: "bg-mint text-mint-ink",
+  latch: "bg-forest text-mint",
   unlatch: "bg-sky text-sky-ink",
   returned: "bg-sky text-sky-ink",
   setup: "bg-card text-ink-2",
@@ -133,21 +106,21 @@ function amountText(entry: ActivityEntry): string | null {
 function Row({ entry }: { entry: ActivityEntry }) {
   const amount = amountText(entry);
   return (
-    <li className="flex items-center gap-3 py-3.5 sm:gap-4">
+    <li className="group flex items-center gap-3 border-t border-line py-[11px] first:border-t-0 sm:gap-4">
       <span
-        className={`flex size-10 flex-none items-center justify-center rounded-full ${entry.ok ? KIND_TONE[entry.kind] : "bg-amber text-amber-ink"}`}
+        className={`flex size-9 flex-none items-center justify-center rounded-xl ${entry.ok ? KIND_TONE[entry.kind] : "bg-amber text-amber-ink"}`}
       >
         {KIND_ICON[entry.kind]}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-medium">{labelOf(entry.kind)}</p>
-        <p className="tabular text-[13px] text-muted">
+        <p className="truncate text-[14.5px] font-semibold">{labelOf(entry.kind)}</p>
+        <p className="tabular text-[12.5px] text-muted">
           {timeLabel(entry.time)}
           {!entry.ok && <span className="text-amber-ink">{entry.time === null ? "" : " · "}Did not go through</span>}
         </p>
       </div>
       {amount && (
-        <span className={`tabular text-right text-[15px] font-medium ${amount.startsWith("+") ? "text-forest" : ""}`}>
+        <span className={`tabular text-right text-sm font-semibold whitespace-nowrap ${amount.startsWith("+") ? "text-forest" : ""}`}>
           {amount}
         </span>
       )}
@@ -156,7 +129,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
         target="_blank"
         rel="noreferrer"
         aria-label={`${labelOf(entry.kind)}${entry.time === null ? "" : ` at ${timeLabel(entry.time)}`}${amount ? `, ${amount}` : ""}: view on Solscan`}
-        className="flex size-9 flex-none items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink"
+        className="flex size-7 flex-none items-center justify-center rounded-[9px] text-muted transition-[opacity,background-color,color] duration-200 hover:bg-mint hover:text-mint-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-70"
       >
         <Glyph>
           <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
@@ -168,7 +141,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
 
 function Skeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading your activity" className="mt-6">
+    <div role="status" aria-busy="true" aria-label="Loading your activity" className="mt-6 rounded-[20px] bg-paper px-4 py-2 shadow-panel">
       <div className="h-4 w-20 animate-pulse rounded bg-card" />
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-4 py-3.5">
@@ -186,7 +159,7 @@ function Skeleton() {
 
 function Panel({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-6 flex flex-col items-center gap-4 rounded-[24px] bg-card px-6 py-12 text-center text-[15px] text-muted">
+    <div className="mt-6 flex flex-col items-center gap-4 rounded-[20px] bg-paper px-6 py-12 text-center text-[15px] text-muted shadow-panel">
       {children}
     </div>
   );
@@ -209,9 +182,9 @@ function Earned({ address }: { address: string }) {
   const account = loaded?.address === address ? loaded.account : null;
   if (account?.status !== "latched") return null;
   return (
-    <div className="rounded-2xl bg-mint px-4 py-3 text-mint-ink">
-      <p className="text-[13px]">Earned so far</p>
-      <p className="tabular font-display text-2xl font-medium tracking-[-0.02em]">
+    <div className="rounded-[20px] bg-paper px-[18px] py-3.5 shadow-panel">
+      <p className="text-xs text-muted">Earned so far</p>
+      <p className="tabular font-display text-[22px] leading-tight font-medium tracking-[-0.02em] text-forest">
         {usd(account.unsettledFundingMicroUsd, { sign: true })}
       </p>
     </div>
@@ -283,19 +256,7 @@ function ActivityList({ address }: { address: string }) {
   const shown = state.entries.filter((entry) => matchesFilter(entry, filter));
   return (
     <>
-      <div className="mt-6 flex gap-2" role="group" aria-label="Show">
-        {FILTERS.map((chip) => (
-          <button
-            key={chip.id}
-            type="button"
-            onClick={() => setFilter(chip.id)}
-            aria-pressed={filter === chip.id}
-            className={`h-9 rounded-full px-4 text-sm ${filter === chip.id ? "bg-ink font-medium text-paper" : "bg-card text-ink-2 hover:bg-line"}`}
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} className="mt-6 max-w-full" />
       {shown.length === 0 ? (
         <p className="mt-8 text-[15px] text-muted">
           {filter === "latches" ? "No latches" : "No unlatches"} in what is loaded so far.
@@ -303,10 +264,12 @@ function ActivityList({ address }: { address: string }) {
       ) : (
         groupByDay(shown).map((group) => (
           // A day label can repeat (an undated entry between dated ones), so key by the group's first entry.
-          <section key={group.entries[0].signature} className="mt-6" aria-label={group.day}>
-            {/* The day stays pinned while its rows scroll under it. */}
-            <h2 className="sticky top-0 z-10 -mx-5 bg-paper/90 px-5 py-2 text-[13px] font-medium text-muted backdrop-blur-md">{group.day}</h2>
-            <ul className="divide-y divide-line">
+          <section key={group.entries[0].signature} className="mt-1.5" aria-label={group.day}>
+            {/* The day stays pinned under the top bar while its rows scroll under it. */}
+            <h2 className="sticky top-[60px] z-10 -mx-4 bg-canvas/90 px-4 pt-2.5 pb-2 text-[13px] font-semibold text-ink-2 backdrop-blur-[10px] md:top-[68px] md:-mx-7 md:px-7">
+              {group.day}
+            </h2>
+            <ul className="rounded-[20px] bg-paper px-4 py-0.5 shadow-panel">
               {group.entries.map((entry) => (
                 <Row key={entry.signature} entry={entry} />
               ))}
@@ -320,7 +283,7 @@ function ActivityList({ address }: { address: string }) {
             type="button"
             onClick={loadMore}
             disabled={more.loading}
-            className="h-10 rounded-full bg-card px-5 text-sm font-medium hover:bg-line disabled:opacity-60"
+            className="press h-10 rounded-full bg-paper px-5 text-sm font-semibold shadow-[0_0_0_1px_var(--color-decor)] hover:shadow-[0_0_0_1px_var(--color-ink)] disabled:opacity-60"
           >
             {more.loading ? "Loading…" : "Load more"}
           </button>
@@ -335,18 +298,16 @@ function ActivityList({ address }: { address: string }) {
   );
 }
 
-function Screen() {
+export function ActivityScreen() {
   const wallet = useWallet();
-  const { price, stale } = usePrice();
   const preview = usePreviewAddress();
   const address = wallet.address ?? preview;
 
   return (
-    <>
-      <TopBar priceMicroUsd={price} stale={stale} />
-      <main className="mx-auto w-full max-w-[760px] flex-1 px-5 pt-8 pb-10 lg:pt-[52px]">
+    <AppMain className="max-w-[860px]">
+      <div className="stagger">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h1 className="font-display text-[40px] leading-none font-medium tracking-[-0.04em] lg:text-[56px]">Activity</h1>
+          <Title lead="Every latch, every unlatch.">All of it on chain.</Title>
           {address && <Earned address={address} />}
         </div>
         {wallet.address && <ProtectedMoments />}
@@ -361,22 +322,13 @@ function Screen() {
               type="button"
               onClick={wallet.login}
               disabled={!wallet.configured}
-              className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f] disabled:cursor-not-allowed disabled:bg-[#d5d4cc] disabled:text-muted"
+              className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
             >
               Sign in
             </button>
           </Panel>
         )}
-      </main>
-      <BottomNav />
-    </>
-  );
-}
-
-export function ActivityScreen() {
-  return (
-    <WalletProvider>
-      <Screen />
-    </WalletProvider>
+      </div>
+    </AppMain>
   );
 }

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { BottomNav } from "@/components/bottom-nav";
-import { LatchApp } from "@/components/latch-app";
+import { HomeScreen } from "@/components/latch-app";
 import { pageMetadata } from "@/lib/page-metadata";
 
 export const metadata: Metadata = pageMetadata({
@@ -10,10 +9,5 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function Home() {
-  return (
-    <>
-      <LatchApp />
-      <BottomNav />
-    </>
-  );
+  return <HomeScreen />;
 }

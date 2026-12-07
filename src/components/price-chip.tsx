@@ -13,7 +13,7 @@ const PLAIN_TITLE = "SOL price from Phoenix";
 function SolMark() {
   const gradient = `sol-${useId()}`;
   return (
-    <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5 flex-none">
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="relative size-[22px] flex-none">
       <circle cx="10" cy="10" r="10" fill="#000" />
       <svg x="4.6" y="5.7" width="10.8" height="8.6" viewBox="0 0 397.7 311.7">
         <defs>
@@ -50,9 +50,9 @@ export function PriceChip({
   if (!priceMicroUsd) {
     return (
       // Not a live region: it mounts already filled, so it would either stay silent or speak on every
-      // page load. The same padding as the loaded chip keeps it from shifting when the price lands.
-      <span className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2">
-        <span className="size-5 flex-none rounded-full bg-line" />
+      // page load. The same size as the loaded chip keeps it from shifting when the price lands.
+      <span className="flex h-[38px] items-center gap-2 rounded-full bg-paper pr-3 pl-[5px] shadow-pill">
+        <span className="size-7 flex-none rounded-full bg-card" />
         <span className="h-3 w-14 animate-pulse rounded-full bg-line motion-reduce:animate-none" />
         <span className="sr-only">Loading the SOL price</span>
       </span>
@@ -64,33 +64,35 @@ export function PriceChip({
   const up = direction === "up";
   const down = direction === "down";
   return (
-    <span title={live ? TITLE : stale ? STALE_TITLE : PLAIN_TITLE} className="flex h-10 items-center gap-2 rounded-full bg-card pr-3 pl-2 text-[13px]">
-      <span className="relative flex-none">
-        <SolMark />
+    <span
+      title={live ? TITLE : stale ? STALE_TITLE : PLAIN_TITLE}
+      className="flex h-[38px] items-center gap-2 rounded-full bg-paper px-[5px] text-sm shadow-pill"
+    >
+      <span className="relative grid size-7 flex-none place-items-center">
         {stale !== undefined && (
           <span
             aria-hidden="true"
-            className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-card ${live ? "bg-live motion-safe:animate-live" : "bg-decor"}`}
+            className={`absolute inset-0 rounded-full ${live ? "opacity-55 shadow-[inset_0_0_0_1.5px_var(--color-live)] motion-safe:animate-live" : "shadow-[inset_0_0_0_1.5px_var(--color-decor)]"}`}
           />
         )}
+        <SolMark />
       </span>
       <span className="sr-only">
         {live ? "SOL price, live from Phoenix: " : stale ? "SOL price, last known, Phoenix is not responding: " : "SOL price from Phoenix: "}
       </span>
-      {/* Named in words too: a touch screen never shows the title, and the mark alone is not a label. */}
-      <span className="flex items-baseline gap-1">
-        <span aria-hidden="true" className="text-muted">
-          SOL
-        </span>
-        <Figure value={Number(priceMicroUsd)} format={microUsd} animate="roll" className="font-medium text-ink" />
-      </span>
+      <Figure value={Number(priceMicroUsd)} format={microUsd} animate="roll" className={`font-semibold tracking-[-0.01em] text-ink ${change24hBps === null ? "pr-2" : ""}`} />
       {change24hBps !== null && (
         <span
-          className={`hidden h-5 items-center rounded-full px-1.5 text-[12px] font-medium tabular-nums sm:inline-flex ${
-            up ? "bg-mint text-mint-ink" : down ? "bg-amber text-amber-ink" : "bg-line text-muted"
+          className={`inline-flex h-7 items-center gap-1 rounded-full pr-2.5 pl-2 text-[12.5px] leading-none font-semibold tabular-nums ${
+            up ? "bg-mint text-mint-ink" : down ? "bg-amber text-amber-ink" : "bg-card text-muted"
           }`}
         >
-          <span aria-hidden="true">{formatChange(change24hBps)}</span>
+          {direction !== "flat" && (
+            <svg viewBox="0 0 10 10" aria-hidden="true" className={`size-2.5 flex-none fill-current ${up ? "rotate-180" : ""}`}>
+              <path d="M5 7.6 1.4 2.6h7.2z" />
+            </svg>
+          )}
+          <span aria-hidden="true">{formatChange(Math.abs(change24hBps)).replace("+", "")}</span>
           <span className="sr-only">
             , {up ? "up" : down ? "down" : "flat"} {formatChange(Math.abs(change24hBps)).replace("+", "")} over 24 hours
           </span>

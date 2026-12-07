@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Figure } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
 import { useWide } from "@/lib/client/use-wide";
@@ -43,30 +43,41 @@ export function Simulator({
   const change = current > 0 ? Math.round(((price - current) / current) * 100) : 0;
 
   return (
-    <div className="relative">
-      <div className="h-[260px] lg:h-[352px]">
+    <div className="lift relative min-w-0 overflow-hidden rounded-[24px] bg-paper pt-3.5 shadow-card">
+      <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1 text-xs text-muted">
+        <span className="flex gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-[3px] w-3 rounded-full bg-forest" />
+            Latched
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-0.5 w-3 rounded-full bg-chart-market" />
+            Not latched
+          </span>
+        </span>
+        <span>Drag to read</span>
+      </div>
+      <div className="h-[230px] lg:h-[300px]">
         <FlatlineChart
           market={market}
           heldValue={lockedValueUsd}
           latchIndex={market.length - FUTURE_STEPS - 1}
           heldLabel={`Latched ${money(lockedValueUsd)}`}
           marketLabel={`Not latched ${money(notLatched)}`}
-          heldPill={
-            <>
-              Latched <Figure value={lockedValueUsd} format={money} animate="roll" />
-            </>
-          }
+          heldPill={<Figure value={lockedValueUsd} format={money} animate="roll" />}
           marketPill={
             <>
               Not latched <Figure value={notLatched} format={money} animate="roll" />
             </>
           }
           latchCaption="Latch here"
-          height={wide ? 352 : 260}
-          bottomInset={wide ? 66 : 0}
+          height={wide ? 300 : 230}
+          formatValue={money}
+          heldName="Latched"
+          marketName="Not latched"
         />
       </div>
-      <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-paper px-4 py-3 shadow-panel lg:absolute lg:right-6 lg:bottom-5 lg:left-6 lg:mt-0 lg:flex-row lg:items-center lg:gap-[18px]">
+      <div className="flex flex-col gap-3 border-t border-line px-4 py-3.5 lg:flex-row lg:items-center lg:gap-[18px]">
         <div className="flex flex-1 items-center gap-3 lg:gap-[18px]">
           <label htmlFor="sim-target" className="text-[13px] whitespace-nowrap text-muted">
             If SOL goes to
@@ -79,7 +90,8 @@ export function Simulator({
             step={1}
             value={price}
             onChange={(event) => setTarget(Number(event.target.value))}
-            className="min-w-0 flex-1"
+            className="latch-range min-w-0 flex-1"
+            style={{ "--p": `${((price - min) / Math.max(max - min, 1)) * 100}%` } as CSSProperties}
             aria-valuetext={`$${price}`}
           />
         </div>

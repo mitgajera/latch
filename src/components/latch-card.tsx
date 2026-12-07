@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { dailyLine, riskLine } from "./flow-copy";
 import {
   DoneMark,
@@ -11,13 +12,14 @@ import {
   SolscanLink,
   StepHeading,
   SuggestionRow,
-  goToAfterSwap,
   primaryButton,
   secondaryButton,
   useReturnFocus,
 } from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
-import { ArrowIcon, KeyIcon, ShieldIcon } from "./icons";
+import { KeyIcon, ShieldIcon } from "./icons";
+import { GLYPHS, Glyph } from "./kit";
+import { Sheet } from "./sheet";
 import { SendNote, isUserRejection, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { ApiError, api, quoteStillHolds, type LatchPreview, type StakingSummary } from "@/lib/client/api";
@@ -366,9 +368,20 @@ export function LatchCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
-    <aside className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
+    <aside className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card md:p-[22px]">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted">
+          <Glyph className="size-4">{GLYPHS.open}</Glyph>
+          Free
+        </span>
+      </div>
 
+      <Sheet
+        open={step !== "amount"}
+        onClose={step === "review" && !send.busy ? closeReview : undefined}
+        label={step === "done" ? "Latched" : "Review your latch"}
+      >
       {step === "done" && send.state.status === "done" ? (
         <LatchDone
           key="done"
@@ -376,13 +389,15 @@ export function LatchCard({
           signature={send.state.signature}
           onContinue={onLatched}
         />
-      ) : step === "review" && preview && quote ? (
-        <FlowStep key="review" label="Review your latch" onEscape={closeReview} className="mt-[18px]">
-          <StepHeading focusKey={send.busy ? "signing" : "review"}>Review your latch</StepHeading>
+      ) : preview && quote ? (
+        <FlowStep key="review" label="Review your latch" onEscape={closeReview} >
+          <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
+            Review your latch
+          </StepHeading>
           <p className="mt-1 text-sm leading-relaxed text-muted">
             Latch moves your SOL into your own Phoenix account and holds its dollar value steady until you unlatch.
           </p>
-          <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
+          <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
             <div className="text-[13px] text-forest-soft">You lock at least</div>
             <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
               <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" />
@@ -405,14 +420,17 @@ export function LatchCard({
           )}
           <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
           <SendNote state={send.state} done="Latched." />
-          <div className="mt-3 grid gap-2.5">
+          <div className="mt-4 grid gap-2">
             <button
               type="button"
               onClick={disconnected ? wallet.reconnect : latch}
               disabled={!(disconnected || canLatch)}
               aria-busy={send.busy}
-              className={`${primaryButton} h-[58px] text-[17px]`}
+              className={`${primaryButton} h-[52px] text-base`}
             >
+              {send.state.status === "working" && (
+                <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[2.5px] border-mint/30 border-t-mint motion-reduce:animate-none" />
+              )}
               {send.state.status === "working"
                 ? send.state.label
                 : disconnected
@@ -423,14 +441,16 @@ export function LatchCard({
                       : "Confirm latch"
                     : action}
             </button>
-            <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-12 text-[15px]`}>
+            <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-11 bg-transparent text-[15px] font-semibold text-muted`}>
               Back
             </button>
           </div>
         </FlowStep>
-      ) : (
+      ) : null}
+      </Sheet>
+
         <>
-        <div className="mt-[18px] rounded-[18px] bg-card px-[18px] py-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
+        <div className="mt-3.5 rounded-[18px] bg-card px-[18px] py-4 transition-shadow duration-200 has-[input:focus]:bg-paper has-[input:focus]:shadow-[0_0_0_1px_var(--color-forest),0_0_0_4px_rgba(15,61,48,.08)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
           <label htmlFor="latch-amount" className="sr-only">
             {unit === "usd" ? "Amount to latch, in dollars" : "Amount of SOL to latch"}
           </label>
@@ -469,7 +489,7 @@ export function LatchCard({
                 "Dollar entry opens once the live SOL price loads."
               ) : null}
             </p>
-            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px]">
+            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px] shadow-hairline">
               {(["sol", "usd"] as const).map((option) => (
                 <button
                   key={option}
@@ -478,7 +498,7 @@ export function LatchCard({
                   aria-pressed={unit === option}
                   disabled={option === "usd" && !price}
                   aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                  className="h-7 rounded-full px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
                 >
                   {option === "sol" ? "SOL" : "USD"}
                 </button>
@@ -492,7 +512,7 @@ export function LatchCard({
                   key={share.toString()}
                   type="button"
                   onClick={() => fillShare((usable * share) / 100n)}
-                  className="h-[34px] flex-1 rounded-[10px] bg-paper text-[13px] font-medium text-muted transition-[color,transform] duration-200 ease-out hover:text-ink active:scale-[.97] motion-reduce:transition-none"
+                  className="press h-[34px] flex-1 rounded-full bg-paper text-[13px] font-semibold text-muted shadow-hairline hover:text-ink"
                 >
                   {share === 100n ? "Max" : `${share}%`}
                 </button>
@@ -561,8 +581,11 @@ export function LatchCard({
           onClick={onAction}
           disabled={!actionEnabled}
           aria-busy={send.busy || setup.busy}
-          className={`${primaryButton} mt-4 h-[58px] text-[17px]`}
+          className={`${primaryButton} mt-4 h-[52px] text-base`}
         >
+          {(send.state.status === "working" || setup.state.status === "working") && (
+            <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[2.5px] border-mint/30 border-t-mint motion-reduce:animate-none" />
+          )}
           {send.state.status === "working"
             ? send.state.label
             : setup.state.status === "working"
@@ -572,14 +595,13 @@ export function LatchCard({
                   ? `Unstake and latch ${sol(quote.depositLamports)} SOL`
                   : `Latch ${sol(quote.depositLamports)} SOL`
                 : action}
-          {canLatch && <ArrowIcon />}
+          {canLatch && send.state.status !== "working" && <Glyph className="size-[18px]">{GLYPHS.lock}</Glyph>}
         </button>
         {send.state.status === "idle" && (
           <SendNote state={setup.state} done="Your Phoenix account is ready. Now press Latch." />
         )}
         <SendNote state={send.state} done="Latched." />
         </>
-      )}
       <div className="mt-3.5 flex justify-center gap-[18px] text-xs text-muted">
         <span className="inline-flex items-center gap-1.5">
           <KeyIcon className="size-3.5" />
@@ -610,23 +632,23 @@ function LatchDone({
   // Read once when the step opens, so the suggestion does not change under the user's finger.
   const [next] = useState(() => upcomingEvents(Date.now(), 1)[0] ?? null);
   const [now] = useState(() => Date.now());
-  const step = useRef<HTMLDivElement>(null);
+  const router = useRouter();
   // The account read can trail the transaction, so say something while the screen catches up.
   const [moving, setMoving] = useState(false);
   const moveOn = () => {
     setMoving(true);
     onContinue();
   };
-  // Opens the latched view, then takes the user to Big moments once it is on screen.
+  // Opens the latched view behind the sheet, then takes the user to Protect.
   const protect = () => {
-    goToAfterSwap(step.current, "events-title");
     moveOn();
+    router.push("/app/protect");
   };
   return (
-    <div ref={step}>
-      <FlowStep label="Latched" className="mt-6">
+    <div>
+      <FlowStep label="Latched" className="grid justify-items-center pt-2 text-center">
         <DoneMark />
-        <StepHeading className="tabular mt-4 text-[34px]! leading-[1.05] tracking-[-0.04em]! sm:text-[40px]!">
+        <StepHeading className="tabular mt-4 text-[34px]! leading-[1.05] tracking-[-0.04em]!">
           {quote ? (
             <>
               <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" /> latched
@@ -643,7 +665,7 @@ function LatchDone({
         </p>
         {next && (
           <SuggestionRow
-            className="mt-7"
+            className="mt-6"
             icon={<ShieldIcon className="size-[18px]" />}
             title={`Protect it through the ${next.title}`}
             detail={`${eventDay.format(next.at)}, ${countdown(next.at, now)}`}
@@ -654,7 +676,7 @@ function LatchDone({
           type="button"
           onClick={moveOn}
           aria-busy={moving}
-          className={`${primaryButton} ${next ? "mt-3" : "mt-7"} h-[58px] text-[17px]`}
+          className={`${primaryButton} ${next ? "mt-3" : "mt-6"} h-[52px] text-base`}
         >
           {moving ? "Opening your latch" : "Done"}
         </button>

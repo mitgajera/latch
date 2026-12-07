@@ -23,7 +23,7 @@ export function ChartState({
     <div
       role={loading ? "status" : kind === "error" ? "alert" : undefined}
       aria-busy={loading || undefined}
-      className={`relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-card px-6 text-center ${className}`}
+      className={`relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-[24px] bg-paper px-6 text-center shadow-panel ${className}`}
     >
       <svg
         viewBox="0 0 900 300"

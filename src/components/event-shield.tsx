@@ -35,7 +35,7 @@ function subscribeClock(onChange: () => void) {
 const readClock = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 const serverClock = () => null;
 
-function useNow(): number | null {
+export function useNow(): number | null {
   return useSyncExternalStore(subscribeClock, readClock, serverClock);
 }
 

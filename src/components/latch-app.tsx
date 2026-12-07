@@ -1,56 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { LatchCard } from "./latch-card";
-import { LatchedView } from "./latched-view";
-import { RegionNotice } from "./region-notice";
-import { EventShield } from "./event-shield";
-import { Replay } from "./replay";
-import { Simulator } from "./simulator";
-import { StakeCard } from "./stake-card";
-import { ChartState } from "./state-panel";
+import Link from "next/link";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useAppData, type Account } from "./app-data";
+import { AppMain } from "./app-shell";
 import { AssetPicker, AssetPreview, useAssets } from "./asset-picker";
-import { TopBar } from "./top-bar";
+import { useNow } from "./event-shield";
+import { Figure, usdFormat } from "./figure";
+import { GLYPHS, Glyph, PanelHead, Tag, TokenLogo, panel } from "./kit";
+import { LatchCard } from "./latch-card";
+import { LatchedCard, LatchedChart, LatchedTitle } from "./latched-view";
+import { Simulator } from "./simulator";
+import { ChartState } from "./state-panel";
 import { useSend } from "./use-send";
 import { Welcome } from "./welcome";
-import { WalletProvider, useWallet } from "./wallet";
-import { api, type AccountSummary, type LatchPreview, type MarketSummary, type StakingSummary } from "@/lib/client/api";
-import { change24hBps } from "@/lib/client/change";
-import { buildUnlatch } from "@/lib/client/unlatch";
+import { useWallet } from "./wallet";
+import type { LatchPreview } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
-
-type Account = AccountSummary & { walletLamports: string };
-
-const MARKET_REFRESH_MS = 15_000;
-const HISTORY_REFRESH_MS = 60_000;
-const ACCOUNT_REFRESH_MS = 30_000;
-const SETTLE_READ_DELAY_MS = 4_000;
+import { fetchOdds, type SolOddsJson } from "@/lib/client/odds";
+import { buildUnlatch } from "@/lib/client/unlatch";
+import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
+import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
 const CENT_MICRO_USD = 10_000n;
-
-function useMarketData() {
-  const [market, setMarket] = useState<MarketSummary | null>(null);
-  const [prices, setPrices] = useState<number[]>([]);
-  const [marketDown, setMarketDown] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const loadMarket = () =>
-      api
-        .market()
-        .then((m) => alive && (setMarket(m), setMarketDown(false)))
-        .catch(() => alive && setMarketDown(true));
-    const loadHistory = () =>
-      api.history().then((h) => alive && setPrices(h.points.map(([, p]) => Number(p) / 1e6))).catch(() => {});
-    loadMarket();
-    loadHistory();
-    const timers = [setInterval(loadMarket, MARKET_REFRESH_MS), setInterval(loadHistory, HISTORY_REFRESH_MS)];
-    return () => {
-      alive = false;
-      timers.forEach(clearInterval);
-    };
-  }, []);
-  return { market, prices, marketDown };
-}
+const ODDS_REFRESH_MS = 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const microUsd = usdFormat();
 
 function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: () => void }) {
   const wallet = useWallet();
@@ -65,7 +42,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   } else if (account.status === "cash") {
     // Dust under a cent left after settling is not worth a banner that would read "$0.00".
     if (BigInt(account.usdcMicroUsd) < CENT_MICRO_USD) return null;
-    text =`${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
+    text = `${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
   } else {
     return null;
   }
@@ -77,14 +54,14 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
   };
 
   return (
-    <div role="status" className="tabular flex flex-wrap items-center gap-x-4 gap-y-2 bg-sky px-5 py-2.5 text-sm text-sky-ink lg:px-14">
-      <span>{text}</span>
+    <div role="status" className="tabular mb-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-sky px-3.5 py-3 text-[13.5px] text-sky-ink">
+      <span className="min-w-0 flex-1">{text}</span>
       {((account.status === "reserve" && !account.autopilot) || account.status === "settling") && wallet.canSign && send.state.status !== "done" && (
         <button
           type="button"
           onClick={bringBack}
           disabled={send.locked}
-          className="shrink-0 rounded-full bg-sky-ink px-3.5 py-1.5 font-medium text-paper disabled:opacity-60"
+          className="press shrink-0 rounded-full bg-sky-ink px-3.5 py-1.5 font-semibold text-paper disabled:opacity-60"
         >
           {send.state.status === "working"
             ? send.state.label
@@ -100,7 +77,7 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
             href={`https://solscan.io/tx/${send.state.signature}`}
             target="_blank"
             rel="noreferrer"
-            className="font-medium underline underline-offset-2"
+            className="font-semibold underline underline-offset-2"
           >
             View on Solscan
           </a>
@@ -109,72 +86,6 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
       {send.state.status === "stopped" && <span className="text-amber-ink">{send.state.message}</span>}
     </div>
   );
-}
-
-type AccountState = { address: string; account: Account | null; error: string | null };
-
-// `held` pauses the background refresh, so a done step the user is reading is not switched away when
-// the account flips to latched or unlatched. An explicit refresh still loads.
-function useAccount(address: string | null, held: boolean) {
-  const [state, setState] = useState<AccountState | null>(null);
-  const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
-  const heldRef = useRef(held);
-  // Bumped when a hold starts, so a background poll already in flight when the done step appeared is
-  // dropped when it lands instead of switching the screen.
-  const pollRound = useRef(0);
-  useEffect(() => {
-    heldRef.current = held;
-    if (held) pollRound.current += 1;
-  }, [held]);
-  useEffect(() => {
-    if (!address) return;
-    let alive = true;
-    const load = (background: boolean) => {
-      const round = pollRound.current;
-      const stale = () => !alive || (background && (heldRef.current || round !== pollRound.current));
-      return api
-        .account(address)
-        .then((account) => {
-          if (!stale()) setState({ address, account, error: null });
-        })
-        .catch((e: Error) => {
-          if (!stale()) setState((prev) => ({ address, account: prev?.address === address ? prev.account : null, error: e.message }));
-        });
-    };
-    void load(false);
-    const timer = setInterval(() => {
-      if (!heldRef.current) void load(true);
-    }, ACCOUNT_REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [address, tick]);
-  const current = address && state?.address === address ? state : null;
-  return { account: current?.account ?? null, error: current?.error ?? null, loading: Boolean(address) && !current, refresh };
-}
-
-// The wallet's staked SOL. Read again whenever the account is, so both move together after a send.
-function useStaking(address: string | null, round: number) {
-  const [state, setState] = useState<{ address: string; summary: StakingSummary | null; failed: boolean } | null>(null);
-  useEffect(() => {
-    if (!address) return;
-    let alive = true;
-    const load = () =>
-      api
-        .staking(address)
-        .then((summary) => alive && setState({ address, summary, failed: false }))
-        .catch(() => alive && setState((prev) => ({ address, summary: prev?.address === address ? prev.summary : null, failed: true })));
-    void load();
-    const timer = setInterval(load, ACCOUNT_REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [address, round]);
-  const current = address && state?.address === address ? state : null;
-  return { summary: current?.summary ?? null, failed: current?.failed ?? false };
 }
 
 const SIGN_IN_PROMPT_DELAY_MS = 4_000;
@@ -210,22 +121,142 @@ function useSignInPrompt(wallet: ReturnType<typeof useWallet>) {
   }, [configured, ready, address, login]);
 }
 
-function Screen() {
+function useSolOdds(): SolOddsJson | null {
+  const [odds, setOdds] = useState<SolOddsJson | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => fetchOdds(controller.signal).then((o) => !controller.signal.aborted && setOdds(o.available ? o.sol : null));
+    load();
+    const timer = setInterval(load, ODDS_REFRESH_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+  return odds;
+}
+
+// "2d 4h", "5h 12m", "18m": short enough for a status line and a tag.
+function shortCountdown(at: number, now: number): string {
+  const left = Math.max(0, at - now);
+  if (left >= DAY) return `${Math.floor(left / DAY)}d ${Math.floor((left % DAY) / HOUR)}h`;
+  if (left >= HOUR) return `${Math.floor(left / HOUR)}h ${Math.floor((left % HOUR) / MINUTE)}m`;
+  return `${Math.max(1, Math.floor(left / MINUTE))}m`;
+}
+
+function shortName(event: MarketEvent): string {
+  return event.kind === "rates" ? "Fed" : "CPI";
+}
+
+const rowDay = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short" });
+const rowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+
+// The status ribbon under the heading: the SOL's mode and how long until the next big moment.
+function StatusRow({ latched, next, now }: { latched: boolean; next: MarketEvent | null; now: number | null }) {
+  return (
+    <div role="status" className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-2">
+      <span
+        className={`inline-flex h-7 items-center gap-[7px] rounded-full pr-[11px] pl-[9px] font-semibold transition-colors duration-400 ${
+          latched ? "bg-forest text-mint" : "bg-paper text-ink-2 shadow-hairline"
+        }`}
+      >
+        <span className={`relative size-[7px] rounded-full ${latched ? "bg-current" : "bg-decor"}`}>
+          {latched && <span className="absolute inset-0 rounded-full bg-current motion-safe:animate-ping-soft" />}
+        </span>
+        {latched ? "Latched" : "Free"}
+      </span>
+      <span>{latched ? "Dollar value held" : "Moves with SOL"}</span>
+      {next && now !== null && (
+        <>
+          <span aria-hidden="true" className="size-[3px] rounded-full bg-decor" />
+          <span>
+            {shortName(next)} in <b className="tabular font-semibold">{shortCountdown(next.at, now)}</b>
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ComingUp({ events, now, odds, latched }: { events: MarketEvent[]; now: number | null; odds: SolOddsJson | null; latched: boolean }) {
+  return (
+    <section className={`${panel} lift`}>
+      <PanelHead title="Coming up">
+        <Link href="/app/protect" className="group inline-flex items-center gap-0.5 text-[13px] font-semibold text-forest">
+          Rules
+          <Glyph className="size-[15px] transition-transform duration-250 ease-out-expo group-hover:translate-x-0.5">{GLYPHS.chev}</Glyph>
+        </Link>
+      </PanelHead>
+      {now === null ? (
+        <div className="h-[150px] animate-pulse rounded-xl bg-card motion-reduce:animate-none" />
+      ) : (
+        <ul className="stagger">
+          {events.map((event) => (
+            <li key={event.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px] first:border-t-0 first:pt-0.5">
+              <span className={`grid size-9 place-items-center rounded-xl ${latched ? "bg-forest text-mint" : "bg-card text-ink-2"}`}>
+                <Glyph>{GLYPHS.calendar}</Glyph>
+              </span>
+              <span className="min-w-0">
+                <b className="block truncate text-[14.5px] font-semibold">{event.title}</b>
+                <small className="tabular block text-[12.5px] text-muted">
+                  {rowDay.format(event.at)} · {rowTime.format(event.at)}
+                </small>
+              </span>
+              <Tag on={latched} className="tabular">
+                {latched ? "Latched" : `in ${shortCountdown(event.at, now)}`}
+              </Tag>
+            </li>
+          ))}
+          {odds && (
+            <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px]">
+              <span className="grid size-9 place-items-center rounded-xl bg-card text-ink-2">
+                <Glyph>{GLYPHS.odds}</Glyph>
+              </span>
+              <span className="min-w-0">
+                <b className="tabular block truncate text-[14.5px] font-semibold">
+                  SOL at {usd(odds.strikeMicroUsd, { cents: false })} or more today
+                </b>
+                <a
+                  href={odds.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink"
+                >
+                  <TokenLogo name="kalshi" size={16} />
+                  Kalshi odds, not advice
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </span>
+              <Tag className="tabular">{odds.probabilityPercent}%</Tag>
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, children, sub }: { label: string; children: ReactNode; sub: ReactNode }) {
+  return (
+    <div className="grid min-w-0 content-start gap-0.5 border-l border-chart-guide px-3 first:border-l-0 first:pl-0.5 lg:px-[22px] lg:first:pl-3.5">
+      <span className="text-xs text-muted">{label}</span>
+      <span className="tabular truncate font-display text-[23px] leading-tight font-medium tracking-[-0.02em] lg:text-[30px]">{children}</span>
+      <span className="truncate text-[11.5px] text-muted">{sub}</span>
+    </div>
+  );
+}
+
+function Stats({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-3 py-1 lg:rounded-[20px] lg:bg-paper lg:px-1.5 lg:py-[18px] lg:shadow-panel">{children}</div>;
+}
+
+export function HomeScreen() {
   const wallet = useWallet();
   useSignInPrompt(wallet);
-  const { market, prices, marketDown } = useMarketData();
-  // True while a latch or unlatch done step is on screen.
-  const [holding, setHolding] = useState(false);
-  const { account, error, loading, refresh: refreshAccount } = useAccount(wallet.address, holding);
-  const [stakeRound, setStakeRound] = useState(0);
-  const staking = useStaking(wallet.address, stakeRound);
-  const refresh = useCallback(() => {
-    refreshAccount();
-    setStakeRound((n) => n + 1);
-  }, [refreshAccount]);
-  const stakeCard = (
-    <StakeCard summary={staking.summary} unavailable={staking.failed} priceMicroUsd={market?.markPriceMicroUsd ?? null} onChanged={refresh} />
-  );
+  const { market, price, prices, marketDown, account, accountError, accountLoading, staking, refresh, afterSend, holding, setHolding } = useAppData();
+  const now = useNow();
+  const odds = useSolOdds();
+  const events = now === null ? [] : upcomingEvents(now, 2);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
   const onPreview = useCallback((preview: LatchPreview | null, lamports: bigint | null) => {
@@ -236,89 +267,105 @@ function Screen() {
     );
   }, []);
 
-  // Phoenix state can trail confirmation slightly, so read the account again a few seconds later too.
-  const afterSend = useCallback(() => {
-    setHolding(false);
-    refresh();
-    setTimeout(refresh, SETTLE_READ_DELAY_MS);
-  }, [refresh]);
-
-  const price = market?.markPriceMicroUsd ?? null;
   const latched = account?.status === "latched" ? account : null;
   const assets = useAssets();
   const [picked, setPicked] = useState("SOL");
   // Another asset is only previewed: SOL is the one Latch can latch today. Never while a done step is on
   // screen, so a latch confirmed after switching assets still shows its result.
   const previewing = holding ? null : (assets.find((asset) => asset.symbol === picked && asset.status !== "live") ?? null);
+  const rate = market ? annualizedPercent(market.hourlyFundingRate) : null;
+  const walletLamports = account ? BigInt(account.walletLamports) : null;
 
-  return (
+  const notices = (
     <>
-      <RegionNotice />
-      <TopBar priceMicroUsd={price} change24hBps={change24hBps(prices, price)} stale={marketDown} />
-      {(error || marketDown) && (
-        <p role="alert" className="bg-amber px-5 py-2.5 text-sm text-amber-ink lg:px-14">
-          {error ?? "Phoenix is not responding right now. Numbers may be out of date."}
+      {(accountError || marketDown) && (
+        <p role="alert" className="mb-3.5 rounded-2xl bg-amber px-3.5 py-3 text-[13.5px] text-amber-ink">
+          {accountError ?? "Phoenix is not responding right now. Numbers may be out of date."}
         </p>
       )}
       {account && <LeftoverNotice account={account} onChanged={afterSend} />}
-      {loading || (latched && !price) ? (
-        <main className="flex-1 px-5 pt-8 lg:px-14 lg:pt-11">
-          <ChartState kind="loading" className="h-[420px] lg:h-[560px]">
-            Loading your account
-          </ChartState>
-        </main>
-      ) : latched && price ? (
-        <>
-          <LatchedView
-            summary={latched}
-            pricesUsd={prices}
-            priceMicroUsd={price}
-            onUnlatched={afterSend}
-            onHoldChange={setHolding}
-          />
-          <div className="px-5 pb-10 lg:px-14 lg:pb-11">
-            <div className="border-t border-line pt-10 lg:pt-14">
-              <EventShield latched />
+    </>
+  );
+
+  if (accountLoading || (latched && !price)) {
+    return (
+      <AppMain>
+        {notices}
+        <ChartState kind="loading" className="h-[420px] lg:h-[520px]">
+          Loading your account
+        </ChartState>
+      </AppMain>
+    );
+  }
+
+  if (latched && price) {
+    return (
+      <AppMain>
+        {notices}
+        <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-5">
+          <div className="contents lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
+            <div className="order-0 animate-rise">
+              <LatchedTitle summary={latched} priceMicroUsd={price} />
+              <StatusRow latched next={events[0] ?? null} now={now} />
             </div>
-            <div className="mt-10 border-t border-line pt-10 lg:mt-14 lg:pt-14">
-              <div className="max-w-[500px]">{stakeCard}</div>
+            <section aria-label="Your value against the market" className="lift order-2 min-w-0 animate-rise rounded-[24px] bg-paper pt-3.5 pb-2.5 shadow-card [animation-delay:90ms]">
+              <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1.5 text-xs text-muted">
+                <span className="flex gap-3">
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="h-[3px] w-3 rounded-full bg-forest" />
+                    Latched
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="h-0.5 w-3 rounded-full bg-chart-market" />
+                    Market
+                  </span>
+                </span>
+                <span>Drag to read</span>
+              </div>
+              <LatchedChart summary={latched} pricesUsd={prices} priceMicroUsd={price} />
+              <p className="px-3.5 pt-1.5 text-xs text-muted">Last {Math.max(1, Math.round(prices.length / 24))} days, hourly</p>
+            </section>
+            <div className="order-3 animate-rise [animation-delay:135ms]">
+              <Stats>
+                <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`}>
+                  <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
+                </Stat>
+                <Stat label={BigInt(latched.fundingPerDayMicroUsd) < 0n ? "Costing" : "Earning"} sub="a year, now">
+                  {rate === null ? "‒" : formatAnnualPercent(Math.abs(rate))}
+                </Stat>
+                <Stat label="Earned" sub="waiting to settle">
+                  <Figure value={Number(latched.unsettledFundingMicroUsd)} format={microUsd} animate="enter" />
+                </Stat>
+              </Stats>
             </div>
           </div>
-        </>
-      ) : (
-        <main className="grid flex-1 grid-cols-1 gap-8 px-5 pt-8 pb-10 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8 lg:px-14 lg:pt-[52px] lg:pb-11">
-          <div className="lg:col-start-1 lg:row-start-1">
-            <h1 className="font-display text-[48px] leading-[0.96] font-medium tracking-[-0.04em] sm:text-[64px] lg:text-[88px]">
-              Lock the price
-              <br />
-              of your SOL.
-              <br />
-              <span className="text-forest">Keep the SOL.</span>
+          <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
+            <div className="order-1 animate-rise [animation-delay:45ms]">
+              <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} />
+            </div>
+            <div className="order-4 animate-rise [animation-delay:180ms]">
+              <ComingUp events={events} now={now} odds={odds} latched />
+            </div>
+          </div>
+        </div>
+      </AppMain>
+    );
+  }
+
+  return (
+    <AppMain>
+      {notices}
+      <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-5">
+        <div className="contents lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
+          <div className="order-0 animate-rise">
+            <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
+              <span className="block text-muted">Lock the dollar value of your SOL.</span>
+              <span className="block">Keep the SOL.</span>
             </h1>
-            <p className="mt-4 max-w-[520px] text-base leading-relaxed text-muted lg:mt-5 lg:text-lg">
-              Latch holds the dollar value of your SOL steady, usually pays you while it holds, and lets go the moment you ask.
-            </p>
-            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-8 lg:mt-10" />
+            <StatusRow latched={false} next={events[0] ?? null} now={now} />
+            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-5" />
           </div>
-          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            {!holding && <AssetPicker assets={assets} selected={previewing?.symbol ?? "SOL"} onSelect={setPicked} />}
-            {previewing && <AssetPreview asset={previewing} onBack={() => setPicked("SOL")} />}
-            {/* Kept mounted while another asset is previewed, so a typed amount is not lost. */}
-            <div hidden={Boolean(previewing)}>
-              <LatchCard
-                walletLamports={account ? BigInt(account.walletLamports) : null}
-                priceMicroUsd={price}
-                slippageBps={market?.slippageBps ?? null}
-                onPreview={onPreview}
-                onLatched={afterSend}
-                onHoldChange={setHolding}
-                staking={staking.summary}
-                onStakeChanged={refresh}
-              />
-            </div>
-            {!holding && <div className="mt-6">{stakeCard}</div>}
-          </div>
-          <div className="lg:col-start-1 lg:row-start-2">
+          <div className="order-2 min-w-0 animate-rise [animation-delay:90ms]">
             {prices.length > 1 && price && locked ? (
               <Simulator pricesUsd={prices} currentUsd={Number(price) / 1e6} amountSol={locked.sol} lockedValueUsd={locked.value} />
             ) : prices.length > 1 ? (
@@ -331,22 +378,47 @@ function Screen() {
               </ChartState>
             )}
           </div>
-          <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-3 lg:mt-6 lg:pt-14">
-            <Replay />
+          <div className="order-3 animate-rise [animation-delay:135ms]">
+            <Stats>
+              <Stat label="In wallet" sub={walletLamports === null ? "sign in to see" : `${sol(walletLamports, 3)} SOL`}>
+                {walletLamports !== null && price ? (
+                  <Figure value={Number((walletLamports * BigInt(price)) / 1_000_000_000n)} format={microUsd} animate="roll" cents="small" />
+                ) : (
+                  "‒"
+                )}
+              </Stat>
+              <Stat label={rate !== null && rate < 0 ? "Latched costs" : "Latched earns"} sub="a year, now">
+                {rate === null ? "‒" : formatAnnualPercent(Math.abs(rate))}
+              </Stat>
+              <Stat label="Next moment" sub={events[0] ? events[0].title : "calendar"}>
+                {events[0] && now !== null ? shortCountdown(events[0].at, now) : "‒"}
+              </Stat>
+            </Stats>
           </div>
-          <div className="mt-4 border-t border-line pt-10 lg:col-span-2 lg:row-start-4 lg:mt-6 lg:pt-14">
-            <EventShield />
+        </div>
+        <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
+          <div className="order-1 animate-rise [animation-delay:45ms]">
+            {!holding && <AssetPicker assets={assets} selected={previewing?.symbol ?? "SOL"} onSelect={setPicked} />}
+            {previewing && <AssetPreview asset={previewing} onBack={() => setPicked("SOL")} />}
+            {/* Kept mounted while another asset is previewed, so a typed amount is not lost. */}
+            <div hidden={Boolean(previewing)}>
+              <LatchCard
+                walletLamports={walletLamports}
+                priceMicroUsd={price}
+                slippageBps={market?.slippageBps ?? null}
+                onPreview={onPreview}
+                onLatched={afterSend}
+                onHoldChange={setHolding}
+                staking={staking.summary}
+                onStakeChanged={refresh}
+              />
+            </div>
           </div>
-        </main>
-      )}
-    </>
-  );
-}
-
-export function LatchApp() {
-  return (
-    <WalletProvider>
-      <Screen />
-    </WalletProvider>
+          <div className="order-4 animate-rise [animation-delay:180ms]">
+            <ComingUp events={events} now={now} odds={odds} latched={false} />
+          </div>
+        </div>
+      </div>
+    </AppMain>
   );
 }
