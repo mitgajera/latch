@@ -13,12 +13,12 @@ export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit:
   return (
     <Section title="Preferences">
       <Group>
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-3 py-[11px]">
           <div className="min-w-0 flex-1 basis-[220px]">
-            <p id="unit-label" className="text-[15px] font-medium">
+            <p id="unit-label" className="text-[14.5px] font-semibold">
               Show amounts in
             </p>
-            <p className="mt-0.5 text-[13px] text-muted">Your wallet balance shows this first. Saved on this device.</p>
+            <p className="mt-0.5 text-[12.5px] text-muted">Your wallet balance shows this first. Saved on this device.</p>
           </div>
           <div role="radiogroup" aria-labelledby="unit-label" className="flex rounded-full bg-card p-1">
             {UNITS.map((option) => {

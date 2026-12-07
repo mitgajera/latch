@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { useAppData } from "@/components/app-data";
 import { AppMain } from "@/components/app-shell";
-import { Title } from "@/components/kit";
+import { Title, btnInk, btnLine } from "@/components/kit";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
 import { FundsCard } from "@/components/profile/funds-card";
 import { HistorySection } from "@/components/profile/history-section";
@@ -75,7 +75,7 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
           <button
             type="button"
             onClick={() => void wallet.logout()}
-            className="press h-11 w-full rounded-full bg-paper px-5 text-[15px] font-semibold text-[#b4321f] shadow-panel hover:bg-[#fbe9e6] sm:w-auto"
+            className={`${btnLine} w-full text-amber-ink sm:w-auto`}
           >
             Sign out
           </button>
@@ -116,7 +116,7 @@ export function ProfileScreen() {
             type="button"
             onClick={wallet.login}
             disabled={!wallet.configured}
-            className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
+            className={btnInk}
           >
             Sign in
           </button>

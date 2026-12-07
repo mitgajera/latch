@@ -71,10 +71,10 @@ export function PhoenixSection({ address, account }: { address: string; account:
             </>
           )}
         </Row>
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-[11px]">
           <div className="min-w-0 flex-1 basis-[160px]">
-            <p className="text-[15px] font-medium">Status</p>
-            <p className="tabular mt-0.5 text-[13px] text-muted">
+            <p className="text-[14.5px] font-semibold">Status</p>
+            <p className="tabular mt-0.5 text-[12.5px] text-muted">
               {status ? status.detail : account.status === "error" ? "We could not read your account right now." : <Shimmer className="mt-1 h-3.5 w-48" />}
             </p>
           </div>

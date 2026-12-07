@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { btnInkSmall } from "../kit";
 
 export function Glyph({ children, className = "size-[18px]" }: { children: ReactNode; className?: string }) {
   return (
@@ -76,22 +77,22 @@ export function Section({
 }) {
   const id = `profile-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
   return (
-    <section aria-labelledby={id} className="min-w-0 animate-rise">
-      <div className="flex items-end justify-between gap-4">
-        <h2 id={id} className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+    <section aria-labelledby={id} className="min-w-0 animate-rise rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id={id} className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           {title}
         </h2>
         {action}
       </div>
-      {description && <p className="mt-1 max-w-[60ch] text-sm text-muted">{description}</p>}
+      {description && <p className="mt-1 max-w-[60ch] text-[13px] text-muted">{description}</p>}
       <div className="mt-3">{children}</div>
     </section>
   );
 }
 
-// A grouped list: rows divided by hairlines inside one outline, never a card per row.
+// A grouped list: rows divided by hairlines inside the section's panel, never a card per row.
 export function Group({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-line rounded-[20px] bg-paper shadow-panel">{children}</div>;
+  return <div className="-my-1 divide-y divide-line">{children}</div>;
 }
 
 export function Row({
@@ -106,15 +107,15 @@ export function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-16 items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
+    <div className="flex min-h-14 items-center gap-3 py-[11px]">
       {icon && (
         <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-forest text-mint">
           <Glyph>{icon}</Glyph>
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-semibold">{label}</div>
-        {detail && <div className="mt-0.5 text-[13px] text-muted">{detail}</div>}
+        <div className="text-[14.5px] font-semibold">{label}</div>
+        {detail && <div className="mt-0.5 text-[12.5px] text-muted">{detail}</div>}
       </div>
       {children && <div className="flex flex-none items-center gap-1.5">{children}</div>}
     </div>
@@ -127,14 +128,14 @@ export function LinkRow({ href, icon, label, detail }: { href: string; icon: Rea
     <a
       href={href}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
-      className="group flex min-h-16 items-center gap-3 px-4 py-3 first:rounded-t-[19px] last:rounded-b-[19px] hover:bg-card sm:gap-4 sm:px-5"
+      className="group -mx-3 flex min-h-14 items-center gap-3 rounded-[14px] px-3 py-[11px] hover:bg-card"
     >
       <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-card text-ink-2 group-hover:bg-paper">
         <Glyph>{icon}</Glyph>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold">{label}</span>
-        <span className="mt-0.5 block text-[13px] text-muted">{detail}</span>
+        <span className="block text-[14.5px] font-semibold">{label}</span>
+        <span className="mt-0.5 block text-[12.5px] text-muted">{detail}</span>
       </span>
       <span className="text-muted group-hover:text-ink">
         <Glyph>{external ? icons.external : icons.arrow}</Glyph>
@@ -202,7 +203,7 @@ export function CopyButton({ text, children }: { text: string; children: string 
       <button
         type="button"
         onClick={copy}
-        className="press flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover"
+        className={btnInkSmall}
       >
         <Glyph className="size-4">{state === "copied" ? icons.check : icons.copy}</Glyph>
         {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : children}

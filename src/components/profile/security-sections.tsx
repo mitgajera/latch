@@ -159,7 +159,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
 
   return (
     <Section title="Send SOL" description="Move SOL from this wallet to another address, such as an exchange or a wallet app.">
-      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:p-7">
+      <div>
         {review ? (
           <>
             <h3 className="text-[15px] font-medium">Check before you send</h3>
