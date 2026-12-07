@@ -117,6 +117,7 @@ export function StakeCard({
     if (!atoms) return;
     void send.run(async () => {
       const built = await api.stakeTransaction(authority, direction, tokenId, atoms);
+      // A consistency check of the figures the server reports beside the transaction, not a decode of it.
       if (built.token !== tokenId || built.direction !== direction || built.amountIn !== atoms.toString()) {
         return { reason: "That swap did not match what you reviewed, so nothing was sent. Please try again." };
       }

@@ -40,8 +40,9 @@ export async function buildUnlatch(
 // the price can move between the review and the build.
 export const PARTIAL_DRIFT_BPS = 200n;
 
-// Builds an unlatch of part of the latch. Signed only if the server built that same share and the SOL it
-// sends back is no more than a little below what the user reviewed.
+// Builds an unlatch of part of the latch. A consistency check, not a decode of the transaction: it is
+// passed on for signing only if the figures the server reports beside it match the reviewed share and
+// the SOL back is no more than a little below what the user reviewed.
 export async function buildPartialUnlatch(authority: string, reviewed: PartialUnlatch): Promise<UnlatchBuild> {
   const built = await api.partialUnlatchTransaction(authority, BigInt(reviewed.shareBps));
   if (built.step !== "sign" || !built.partial) return { reason: "This latch changed. Nothing was sent. Close this and look again." };
