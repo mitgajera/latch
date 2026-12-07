@@ -9,6 +9,6 @@ export async function GET() {
     return json(await marketBriefing());
   } catch (error) {
     console.error(error);
-    return json({ headlines: [], outcomes: [], statements: [], polymarket: [] });
+    return json({ headlines: [], outcomes: [], statements: [], polymarket: [], world: [] });
   }
 }

@@ -486,6 +486,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
   const oddsFor = (event: MarketEvent): SourcedOdds[] => [
     ...(available?.events.filter((o) => o.eventId === event.id) ?? []),
     ...briefing.polymarket.filter((o) => o.eventId === event.id),
+    ...briefing.world.filter((o) => o.eventId === event.id),
   ];
   const reminderFor = (event: MarketEvent): Reminder => ({
     reminded: reminders.ids.includes(event.id),

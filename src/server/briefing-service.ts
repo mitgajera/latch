@@ -1,12 +1,14 @@
 import { inflationMonth, recentEvents, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { readCpiResult, readFedResult, type EventResult } from "@/lib/events/kalshi";
 import { POLYMARKET_API, readPolymarketFed, type PolymarketOdds } from "@/lib/events/polymarket";
+import { readWorldFed, type WorldOdds } from "@/lib/events/world";
 import { fedStatements, parseFeed, pickHeadlines, type FeedItem, type Headline } from "@/lib/events/rss";
 import { kalshi } from "./kalshi-client";
+import { worldFedQuotes } from "./world-client";
 
 // The context around the big announcements, from public sources with no keys: news headlines, the
 // Fed's own statements, what past announcements turned out to be (Kalshi's settled markets) and
-// Polymarket's odds. Every source is optional. One that fails or times out is left out on its own.
+// Polymarket's and World's odds. Every source is optional. One that fails or times out is left out on its own.
 
 const BRIEFING_TTL_MS = 10 * 60_000;
 const FETCH_TIMEOUT_MS = 5_000;
@@ -27,9 +29,10 @@ export interface Briefing {
   outcomes: ({ eventId: string } & EventResult)[];
   statements: { eventId: string; url: string }[];
   polymarket: ({ eventId: string } & PolymarketOdds)[];
+  world: ({ eventId: string } & WorldOdds)[];
 }
 
-const EMPTY: Briefing = { headlines: [], outcomes: [], statements: [], polymarket: [] };
+const EMPTY: Briefing = { headlines: [], outcomes: [], statements: [], polymarket: [], world: [] };
 
 let cached: { briefing: Briefing; at: number } | null = null;
 let loading: Promise<Briefing> | null = null;
@@ -72,18 +75,20 @@ async function loadBriefing(): Promise<Briefing> {
   const past = recentEvents(now, LOOKBACK_MS);
   const upcomingRates = upcomingEvents(now).filter((event) => event.kind === "rates");
 
-  const [newsResults, fedResult, outcomeResults, polymarketResult] = await Promise.all([
+  const [newsResults, fedResult, outcomeResults, polymarketResult, worldResult] = await Promise.all([
     Promise.allSettled(NEWS_FEEDS.map(feed)),
     Promise.allSettled([feed(FED_FEED)]).then(([result]) => result),
     Promise.allSettled(past.map(outcome)),
     Promise.allSettled([polymarketFedEvents()]).then(([result]) => result),
+    Promise.allSettled([worldFedQuotes()]).then(([result]) => result),
   ]);
 
   const fedItems = fulfilled(fedResult) ?? [];
   const newsItems = newsResults.flatMap((result) => fulfilled(result) ?? []);
   const polymarketEvents = fulfilled(polymarketResult);
+  const worldQuotes = fulfilled(worldResult) ?? [];
 
-  const failures = [...newsResults, fedResult, ...outcomeResults, polymarketResult].filter((result) => result.status === "rejected");
+  const failures = [...newsResults, fedResult, ...outcomeResults, polymarketResult, worldResult].filter((result) => result.status === "rejected");
   if (failures.length) console.warn(`Briefing: ${failures.length} source(s) failed`, (failures[0] as PromiseRejectedResult).reason);
 
   return {
@@ -96,6 +101,10 @@ async function loadBriefing(): Promise<Briefing> {
           return odds ? [{ eventId: event.id, ...odds }] : [];
         })
       : [],
+    world: upcomingRates.flatMap((event) => {
+      const odds = readWorldFed(worldQuotes, event, now);
+      return odds ? [{ eventId: event.id, ...odds }] : [];
+    }),
   };
 }
 
