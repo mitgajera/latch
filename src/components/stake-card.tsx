@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TokenLogo } from "./kit";
+import { TokenLogo, type LogoName } from "./kit";
 import { FlowStatus, primaryButton } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -16,6 +16,14 @@ const DONE_TEXT: Record<StakeDirection, string> = {
   stake: "Staked. Your SOL is earning.",
   unstake: "Unstaked. Your SOL is back in your wallet.",
 };
+
+const SOON: { logo: LogoName; name: string; note: string }[] = [
+  { logo: "hsol", name: "hSOL", note: "Helius validators" },
+  { logo: "msol", name: "mSOL", note: "Marinade, spread wide" },
+  { logo: "jupsol", name: "JupSOL", note: "Jupiter validator" },
+  { logo: "inf", name: "INF", note: "Sanctum, a basket" },
+  { logo: "bsol", name: "bSOL", note: "BlazeStake, smaller validators" },
+];
 
 function poolOf(summary: StakingSummary): PoolRate {
   return { totalLamports: BigInt(summary.pool.totalLamports), poolTokenSupply: BigInt(summary.pool.poolTokenSupply) };
@@ -103,14 +111,34 @@ export function StakeCard({
         <h2 id="stake-heading" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           While your SOL is free
         </h2>
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-card pr-2.5 pl-1 text-[12.5px] font-semibold text-ink-2">
-          <TokenLogo name="jitosol" size={20} />
-          JitoSOL
-        </span>
       </div>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        SOL you are not latching can sit staked as JitoSOL, earning {rate}. Latch swaps it back to SOL when you latch or ask.
-      </p>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Stake it so it still earns. Latch swaps it back to SOL when you latch or ask.</p>
+
+      <ul
+        aria-label="Ways to stake"
+        className="-mx-[18px] mt-3 flex snap-x snap-mandatory scroll-px-[18px] gap-2 overflow-x-auto px-[18px] pt-[3px] pb-1.5 [scrollbar-width:none] md:-mx-[22px] md:px-[22px] lg:mx-0 lg:grid lg:grid-cols-3 lg:overflow-visible lg:px-0"
+      >
+        <li className="grid flex-[0_0_128px] snap-start gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_2px_var(--color-ink)]">
+          <span className="flex items-center gap-[7px] text-[13.5px] font-semibold">
+            <TokenLogo name="jitosol" size={20} />
+            JitoSOL
+          </span>
+          <span className="tabular font-display text-xl leading-none font-medium">{summary?.yearlyRate == null ? "‒" : `${(summary.yearlyRate * 100).toFixed(1)}%`}</span>
+          <small className="text-[11.5px] leading-snug text-muted">Jito, adds block tips. In use.</small>
+        </li>
+        {SOON.map((token) => (
+          <li key={token.name} className="grid flex-[0_0_128px] snap-start gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
+            <span className="flex items-center gap-[7px] text-[13.5px] font-semibold text-muted">
+              <span className="opacity-60">
+                <TokenLogo name={token.logo} size={20} />
+              </span>
+              {token.name}
+            </span>
+            <span className="text-[13px] leading-5 font-semibold text-muted">Not yet available</span>
+            <small className="text-[11.5px] leading-snug text-muted">{token.note}</small>
+          </li>
+        ))}
+      </ul>
 
       <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
         <div className="text-[13px] text-forest-soft">Staked</div>
