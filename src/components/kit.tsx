@@ -72,6 +72,45 @@ export function Switch({
 }
 
 // Segmented buttons with an indicator that slides to the chosen one.
+// Puts one pill under whichever button in the group is pressed or checked, and slides it there when that
+// changes. The group must be `relative isolate`; the pill measures the button, so it works for rows of
+// any widths and for grids. It appears in place on first paint and only animates moves after that.
+export function useSlidingPill<T extends HTMLElement>(selected: unknown) {
+  const group = useRef<T>(null);
+  useLayoutEffect(() => {
+    const root = group.current;
+    if (!root) return;
+    const place = () => {
+      const chosen = root.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]');
+      root.style.setProperty("--pill-o", chosen ? "1" : "0");
+      if (!chosen) return;
+      root.style.setProperty("--pill-x", `${chosen.offsetLeft}px`);
+      root.style.setProperty("--pill-y", `${chosen.offsetTop}px`);
+      root.style.setProperty("--pill-w", `${chosen.offsetWidth}px`);
+      root.style.setProperty("--pill-h", `${chosen.offsetHeight}px`);
+    };
+    place();
+    const frame = requestAnimationFrame(() => root.setAttribute("data-pill-ready", ""));
+    const observer = new ResizeObserver(place);
+    observer.observe(root);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [selected]);
+  return group;
+}
+
+// The pill itself. Pass the radius and fill when they differ from a white round segment.
+export function SlidingPill({ className = "rounded-full bg-paper shadow-segment" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute top-0 left-0 -z-10 h-(--pill-h) w-(--pill-w) translate-x-(--pill-x) translate-y-(--pill-y) opacity-[var(--pill-o,0)] motion-safe:in-data-pill-ready:transition-[translate,width,height,opacity] motion-safe:in-data-pill-ready:duration-[380ms] motion-safe:in-data-pill-ready:ease-spring ${className}`}
+    />
+  );
+}
+
 export function Segmented<T extends string>({
   options,
   value,
@@ -85,27 +124,10 @@ export function Segmented<T extends string>({
   label: string;
   className?: string;
 }) {
-  const group = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const root = group.current;
-    if (!root) return;
-    const place = () => {
-      const chosen = root.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!chosen) return;
-      root.style.setProperty("--seg-x", `${chosen.offsetLeft}px`);
-      root.style.setProperty("--seg-w", `${chosen.offsetWidth}px`);
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [value, options]);
+  const group = useSlidingPill<HTMLDivElement>(value);
   return (
     <div ref={group} role="group" aria-label={label} className={`relative isolate inline-flex rounded-full bg-card p-[3px] ${className}`}>
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-[3px] left-0 -z-10 w-(--seg-w) translate-x-(--seg-x) rounded-full bg-paper shadow-segment transition-[translate,width] duration-[380ms] ease-spring motion-reduce:transition-none"
-      />
+      <SlidingPill />
       {options.map((option) => (
         <button
           key={option.value}

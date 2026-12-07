@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { SlidingPill, useSlidingPill } from "./kit";
 import { ChartState } from "./state-panel";
 import { api, type HistoryRange } from "@/lib/client/api";
 import { solToLamports, usd } from "@/lib/client/format";
@@ -85,6 +86,7 @@ const wholeUsd = usdFormat({ cents: false });
 export function Replay() {
   const wide = useWide();
   const [choice, setChoice] = useState<Choice>("30d");
+  const choiceGroup = useSlidingPill<HTMLDivElement>(choice);
   // null until the user edits the date, so a cleared field stays cleared.
   const [day, setDay] = useState<string | null>(null);
   const [amount, setAmount] = useState("10");
@@ -143,15 +145,16 @@ export function Replay() {
       </div>
 
       <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-        <div role="group" aria-label="When to latch" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1 sm:grid-cols-4">
+        <div ref={choiceGroup} role="group" aria-label="When to latch" className="relative isolate grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1 sm:grid-cols-4">
+          <SlidingPill className="rounded-[10px] bg-paper shadow-segment" />
           {CHOICES.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               aria-pressed={choice === id}
               onClick={() => setChoice(id)}
-              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow,transform] duration-200 ease-out active:scale-[.97] motion-reduce:transition-none ${
-                choice === id ? "bg-paper text-ink shadow-segment" : "text-muted hover:text-ink"
+              className={`h-[36px] rounded-[10px] text-[13px] font-medium whitespace-nowrap transition-[color,transform] duration-200 ease-out active:scale-[.97] motion-reduce:transition-none ${
+                choice === id ? "text-ink" : "text-muted hover:text-ink"
               }`}
             >
               {label}

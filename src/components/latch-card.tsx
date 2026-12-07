@@ -18,7 +18,7 @@ import {
 } from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
 import { KeyIcon, ShieldIcon } from "./icons";
-import { GLYPHS, Glyph } from "./kit";
+import { GLYPHS, Glyph, SlidingPill, useSlidingPill } from "./kit";
 import { Sheet } from "./sheet";
 import { SendNote, isUserRejection, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -94,6 +94,7 @@ export function LatchCard({
   const [signed, setSigned] = useState<LatchPreview | null>(null);
   const [amount, setAmount] = useState("5");
   const [unit, setUnit] = useState<Unit>("sol");
+  const unitGroup = useSlidingPill<HTMLDivElement>(unit);
   const [carried, setCarried] = useState<Carried | null>(null);
   const price = hasPrice(priceMicroUsd) ? BigInt(priceMicroUsd) : null;
   const [result, setResult] = useState<PreviewResult | null>(null);
@@ -492,7 +493,8 @@ export function LatchCard({
                 "Dollar entry opens once the live SOL price loads."
               ) : null}
             </p>
-            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-card p-[3px]">
+            <div ref={unitGroup} role="group" aria-label="Enter the amount in" className="relative isolate flex shrink-0 rounded-full bg-card p-[3px]">
+              <SlidingPill />
               {(["sol", "usd"] as const).map((option) => (
                 <button
                   key={option}
@@ -501,7 +503,7 @@ export function LatchCard({
                   aria-pressed={unit === option}
                   disabled={option === "usd" && !price}
                   aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-250 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
                 >
                   {option === "sol" ? "SOL" : "USD"}
                 </button>

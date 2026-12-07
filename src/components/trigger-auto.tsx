@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useWallet } from "./wallet";
-import { GLYPHS, Glyph, Switch, panel } from "./kit";
+import { GLYPHS, Glyph, SlidingPill, Switch, panel, useSlidingPill } from "./kit";
 import { sol, solToLamports, usd } from "@/lib/client/format";
 import { EARN_CHOICES, EARN_FLOOR_PERCENT } from "@/lib/latch/triggers";
 
@@ -159,6 +159,7 @@ function useTriggers() {
 export function AutoTrigger() {
   const { wallet, overview, busy, error, act } = useTriggers();
   const [kind, setKind] = useState<Kind>("odds");
+  const kindGroup = useSlidingPill<HTMLDivElement>(kind);
   const [drop, setDrop] = useState(5);
   const [threshold, setThreshold] = useState(40);
   const [earnAt, setEarnAt] = useState(10);
@@ -227,14 +228,15 @@ export function AutoTrigger() {
             );
           }}
         >
-          <div role="group" aria-label="Trigger" className="flex rounded-full bg-card p-[3px]">
+          <div ref={kindGroup} role="group" aria-label="Trigger" className="relative isolate flex rounded-full bg-card p-[3px]">
+            <SlidingPill />
             {(["odds", "price", "earn"] as const).map((k) => (
               <button
                 key={k}
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className="h-9 min-w-0 flex-1 rounded-full px-1.5 text-[13px] leading-tight sm:text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment"
+                className="h-9 min-w-0 flex-1 rounded-full px-1.5 text-[13px] leading-tight sm:text-[14px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:text-ink"
               >
                 {k === "odds" ? "When the odds turn" : k === "price" ? "If SOL falls" : "When it pays well"}
               </button>
