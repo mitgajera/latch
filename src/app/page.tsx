@@ -9,9 +9,9 @@ import { motion } from "@/components/landing/motion";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingHeader } from "@/components/landing/landing-header";
 import { ProofStrip } from "@/components/landing/proof-strip";
-import { WhySafe } from "@/components/landing/sections";
 import { Story } from "@/components/landing/story";
 import { ShieldBento } from "@/components/landing/shield-bento";
+import { Trust } from "@/components/landing/trust";
 import { container, sectionTitle } from "@/components/landing/styles";
 import { pageMetadata } from "@/lib/page-metadata";
 import { pageOrigin } from "@/server/page-origin";
@@ -58,7 +58,7 @@ export default function Landing() {
 
         <ShieldBento />
 
-        <WhySafe />
+        <Trust />
 
         <Faq />
       </main>

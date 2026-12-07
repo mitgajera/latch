@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { fetchGauge } from "@/lib/client/gauge";
+import { fetchProof, type ProofEntryJson } from "@/lib/client/proof";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -68,4 +69,17 @@ export function useDropOdds(): DropOdds | null {
     };
   }, []);
   return odds;
+}
+
+// The latest latch, unlatch and settle moves Latch has made on mainnet. Null while loading, [] on failure.
+export function useRecentMoves(count: number): ProofEntryJson[] | null {
+  const [moves, setMoves] = useState<ProofEntryJson[] | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchProof(controller.signal)
+      .then((proof) => setMoves(proof.recent.filter((entry) => entry.kind !== "setup").slice(0, count)))
+      .catch(() => !controller.signal.aborted && setMoves([]));
+    return () => controller.abort();
+  }, [count]);
+  return moves;
 }
