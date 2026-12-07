@@ -160,7 +160,8 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
       <div className="flex flex-1 flex-col">
         {review ? (
           <>
-            <h3 className="text-[15px] font-medium">Check before you send</h3>
+            <h3 className="text-[15px] font-medium">Review send</h3>
+            <p className="mt-1 text-sm text-muted">Check the address. Sends cannot be undone.</p>
             <dl className="mt-4 grid gap-3 text-[15px]">
               <div>
                 <dt className="text-[13px] text-muted">To</dt>
@@ -217,7 +218,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                     disabled={send.busy}
                     className={`${btnLine} h-[50px] sm:flex-1`}
                   >
-                    Back
+                    Not now
                   </button>
                 </div>
                 <SendNote state={send.state} done="Sent." />

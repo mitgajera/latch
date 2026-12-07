@@ -221,13 +221,14 @@ export function LatchedCard({
         <p className="tabular text-[12.5px] text-[color-mix(in_srgb,var(--color-mint)_70%,var(--color-forest))]">{foot}</p>
       </section>
 
-      <Sheet open={step !== "position"} onClose={step === "review" && !send.busy ? closeReview : undefined} label={step === "done" ? "Unlatched" : "Review your unlatch"}>
+      <Sheet open={step !== "position"} onClose={step === "review" && !send.busy ? closeReview : undefined} label={step === "done" ? "Unlatched" : "Unlatch"}>
         {step === "done" && send.state.status === "done" ? (
           <FlowStep key="done" label="Unlatched" className="grid justify-items-center pt-2 text-center">
             <DoneMark />
-            <StepHeading className="tabular mt-4 text-[26px]!">
-              Unlatched. {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet.
-            </StepHeading>
+            <StepHeading className="mt-4 text-[26px]!">Unlatched</StepHeading>
+            <p className="tabular mt-1.5 text-sm leading-relaxed text-muted">
+              {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet. Confirmed on Solana.
+            </p>
             {doneReserve && (
               <p className="tabular mt-1.5 text-sm leading-relaxed text-muted">
                 {doneReserve.replace(/^a/, "A")} more comes back shortly after, once the last fee settles.
@@ -242,22 +243,20 @@ export function LatchedCard({
             <FlowStatus text={movingOn ? "Updating your account" : null} />
           </FlowStep>
         ) : (
-          <FlowStep key="review" label="Review your unlatch" onEscape={closeReview}>
+          <FlowStep key="review" label="Unlatch" onEscape={closeReview}>
             <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
-              Review your unlatch
+              Unlatch
             </StepHeading>
-            <p className="mt-1 text-sm leading-relaxed text-muted">
-              Unlatch sends your SOL back to your wallet. From then on its dollar value moves with SOL again.
-            </p>
-            <div className="mt-4 flex items-baseline gap-2">
+            <p className="mt-1 text-sm leading-relaxed text-muted">Your SOL goes back to your wallet and moves with the market again.</p>
+            <div className="mt-[18px] mb-0.5 flex items-baseline gap-2">
               <span className="tabular font-display text-[44px] leading-none font-medium tracking-[-0.035em]">{sol(plan.withdrawNowLamports, 3)}</span>
-              <span className="text-[15px] text-muted">SOL back now</span>
+              <span className="text-[15px] text-muted">SOL back</span>
             </div>
             <ReviewList className="mt-3.5">
-              {reserve && <ReviewRow label="Shortly after" value={reserve} />}
-              <ReviewRow label="Worth now" value={usdCompact(backValue)} />
+              <ReviewRow label="Dollar value" value={usdCompact(backValue)} />
+              {reserve && <ReviewRow label="Held back until settled" value={reserve} />}
               <ReviewRow label="Your latched value" value={usdCompact(summary.heldValueMicroUsd)} />
-              <ReviewRow label="Fees" value={usd(summary.unlatch.quote.feeMicroUsd)} />
+              <ReviewRow label="Fee" value={usd(summary.unlatch.quote.feeMicroUsd)} />
             </ReviewList>
             {reserve && <p className="tabular mt-1.5 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
             <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
@@ -276,13 +275,13 @@ export function LatchedCard({
                     {send.state.label}
                   </>
                 ) : wallet.canSign ? (
-                  "Confirm unlatch"
+                  "Unlatch all"
                 ) : (
                   "Reconnect your wallet"
                 )}
               </button>
               <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-11 bg-transparent text-[15px] font-semibold text-muted`}>
-                Back
+                Not now
               </button>
             </div>
           </FlowStep>

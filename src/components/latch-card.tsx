@@ -381,7 +381,7 @@ export function LatchCard({
       <Sheet
         open={step !== "amount"}
         onClose={step === "review" && !send.busy ? closeReview : undefined}
-        label={step === "done" ? "Latched" : "Review your latch"}
+        label={step === "done" ? "Latched" : "Latch your SOL"}
       >
       {step === "done" && send.state.status === "done" ? (
         <LatchDone
@@ -391,21 +391,18 @@ export function LatchCard({
           onContinue={onLatched}
         />
       ) : preview && quote ? (
-        <FlowStep key="review" label="Review your latch" onEscape={closeReview} >
+        <FlowStep key="review" label="Latch your SOL" onEscape={closeReview} >
           <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
-            Review your latch
+            Latch your SOL
           </StepHeading>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
-            Latch moves your SOL into your own Phoenix account and holds its dollar value steady until you unlatch.
-          </p>
-          <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
-            <div className="text-[13px] text-forest-soft">You lock at least</div>
-            <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
+          <p className="mt-1 text-sm leading-relaxed text-muted">Holds its dollar value in your own Phoenix account. Unlatch any time.</p>
+          <div className="mt-[18px] mb-0.5 flex items-baseline gap-2">
+            <span className="tabular font-display text-[44px] leading-none font-medium tracking-[-0.035em]">
               <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" />
-            </div>
-            <div className="tabular text-[13px] text-forest-soft">for {sol(quote.depositLamports)} SOL</div>
+            </span>
+            <span className="tabular text-[15px] text-muted">{sol(quote.depositLamports)} SOL, at least</span>
           </div>
-          <ReviewList className="mt-4">
+          <ReviewList className="mt-3.5">
             <ReviewRow label="Worst price per SOL" value={`${usd(quote.worstPriceMicroUsd)}, within ${slippage}`} />
             <ReviewRow label="Fee" value={usd(quote.feeMicroUsd)} />
             <ReviewRow label={dailyLine(preview.fundingPerDayMicroUsd).label} value={dailyLine(preview.fundingPerDayMicroUsd).value} />
@@ -439,11 +436,11 @@ export function LatchCard({
                   : canLatch
                     ? unstakeFirst
                       ? "Unstake and latch"
-                      : "Confirm latch"
+                      : `Latch ${usd(quote.lockedValueMicroUsd)}`
                     : action}
             </button>
             <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-11 bg-transparent text-[15px] font-semibold text-muted`}>
-              Back
+              Not now
             </button>
           </div>
         </FlowStep>
