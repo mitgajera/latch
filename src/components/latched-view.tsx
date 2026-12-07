@@ -158,6 +158,13 @@ export function LatchedCard({
   // The account read can trail the transaction, so say something while the screen catches up.
   const [movingOn, setMovingOn] = useState(false);
   const moveOn = () => {
+    // After a partial unlatch the account is still latched, so this card stays: close the sheet here.
+    if (sent?.stays) {
+      send.reset();
+      setReviewing(false);
+      onUnlatched();
+      return;
+    }
     setMovingOn(true);
     onUnlatched();
   };
