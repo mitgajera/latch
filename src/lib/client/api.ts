@@ -59,8 +59,19 @@ export type AccountSummary =
       fundingPerDayMicroUsd: Amount;
       liquidationPriceMicroUsd: Amount | null;
       safety: Safety;
-      unlatch: { quote: UnlatchQuote; plan: { withdrawNowLamports: Amount; reserveLamports: Amount } };
+      unlatch: { quote: UnlatchQuote; plan: { withdrawNowLamports: Amount; reserveLamports: Amount }; partials?: PartialUnlatch[] };
     };
+
+// Part of a latch, as the server would unlatch it now: the share (out of 10 000), the SOL that comes back,
+// the fee, and what stays latched.
+export interface PartialUnlatch {
+  shareBps: Amount;
+  closeLamports: Amount;
+  withdrawLamports: Amount;
+  feeMicroUsd: Amount;
+  remainingShortLamports: Amount;
+  remainingHeldValueMicroUsd: Amount;
+}
 
 export interface Region {
   country: string | null;
@@ -130,7 +141,7 @@ export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
   | { step: "login-needed"; challenge: PhoenixSignInChallenge | null }
-  | ({ step: "sign" } & UnsignedTransaction);
+  | ({ step: "sign"; partial?: Pick<PartialUnlatch, "shareBps" | "closeLamports" | "withdrawLamports" | "feeMicroUsd"> } & UnsignedTransaction);
 
 export interface PhoenixSignIn {
   nonceId: string;
@@ -184,6 +195,8 @@ export const api = {
     call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
   unlatchTransaction: (authority: string, phoenixSignIn?: PhoenixSignIn) =>
     call<UnlatchTransaction>("/api/unlatch/transaction", phoenixSignIn ? { authority, phoenixSignIn } : { authority }),
+  partialUnlatchTransaction: (authority: string, shareBps: bigint) =>
+    call<UnlatchTransaction>("/api/unlatch/transaction", { authority, shareBps: shareBps.toString() }),
   withdrawTransaction: (authority: string, destination: string, lamports: bigint) =>
     call<WithdrawTransaction>("/api/withdraw/transaction", { authority, destination, lamports: lamports.toString() }),
   onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),

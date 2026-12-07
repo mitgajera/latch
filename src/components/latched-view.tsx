@@ -9,15 +9,18 @@ import { reserveSol } from "./flow-copy";
 import { DoneMark, FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import { api, type AccountSummary } from "@/lib/client/api";
+import { api, type AccountSummary, type PartialUnlatch } from "@/lib/client/api";
 import { hasPrice, multiple, sol, usd, usdCompact } from "@/lib/client/format";
-import { buildUnlatch } from "@/lib/client/unlatch";
+import { buildPartialUnlatch, buildUnlatch } from "@/lib/client/unlatch";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 type Latched = Extract<AccountSummary, { status: "latched" }>;
-type Plan = Latched["unlatch"]["plan"];
+// What was sent, for the done step: the SOL back now, any held back, and what stays latched after a partial.
+type Sent = { backLamports: string; reserveLamports: string; stays: string | null };
+const SHARES = [25, 50, 75, 100] as const;
+type Share = (typeof SHARES)[number];
 
 // The account refresh that moves the screen on waits for "Done", so the done step stays on screen.
 const LATER = () => {};
@@ -147,7 +150,11 @@ export function LatchedCard({
   const send = useSend(LATER);
   const [reviewing, setReviewing] = useState(false);
   // The plan on screen when the user confirmed, for the done step.
-  const [sentPlan, setSentPlan] = useState<Plan | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const [share, setShare] = useState<Share>(100);
+  const partials = summary.unlatch.partials ?? [];
+  const partial: PartialUnlatch | null = share === 100 ? null : (partials.find((p) => p.shareBps === String(share * 100)) ?? null);
+  const unavailable = share !== 100 && partial === null;
   // The account read can trail the transaction, so say something while the screen catches up.
   const [movingOn, setMovingOn] = useState(false);
   const moveOn = () => {
@@ -158,10 +165,25 @@ export function LatchedCard({
   const unlatch = () => {
     const authority = wallet.address;
     if (!authority) return;
-    setSentPlan(summary.unlatch.plan);
+    if (partial) {
+      setSent({ backLamports: partial.withdrawLamports, reserveLamports: "0", stays: partial.remainingHeldValueMicroUsd });
+      void send.run(async () => {
+        const built = await buildPartialUnlatch(authority, partial);
+        // The done step shows what this transaction sends back, which can differ a little from the review.
+        if ("withdrawLamports" in built && built.withdrawLamports) {
+          const back = built.withdrawLamports;
+          setSent((was) => (was ? { ...was, backLamports: back } : was));
+        }
+        return built;
+      });
+      return;
+    }
+    if (unavailable) return;
+    setSent({ backLamports: summary.unlatch.plan.withdrawNowLamports, reserveLamports: summary.unlatch.plan.reserveLamports, stays: null });
     void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing to unlatch.", setLabel));
   };
   const plan = summary.unlatch.plan;
+  const backLamports = partial ? BigInt(partial.withdrawLamports) : BigInt(plan.withdrawNowLamports);
   const safety = SAFETY[summary.safety];
   const step = send.state.status === "done" ? "done" : reviewing ? "review" : "position";
   const unlatchButton = useReturnFocus<HTMLButtonElement>(step === "review");
@@ -173,6 +195,7 @@ export function LatchedCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
   const openReview = () => {
     send.reset();
+    setShare(100);
     setReviewing(true);
   };
   const closeReview = () => {
@@ -180,10 +203,9 @@ export function LatchedCard({
     send.reset();
     setReviewing(false);
   };
-  const reserve = reserveSol(plan.reserveLamports);
-  const doneReserve = reserveSol((sentPlan ?? plan).reserveLamports);
-  const backValue =
-    ((BigInt(plan.withdrawNowLamports) + BigInt(plan.reserveLamports)) * BigInt(priceMicroUsd)) / 1_000_000_000n;
+  const reserve = partial ? null : reserveSol(plan.reserveLamports);
+  const doneReserve = sent ? reserveSol(sent.reserveLamports) : null;
+  const backValue = ((partial ? backLamports : backLamports + BigInt(plan.reserveLamports)) * BigInt(priceMicroUsd)) / 1_000_000_000n;
   const atRisk = hasPrice(summary.liquidationPriceMicroUsd)
     ? `Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}, ${multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.`
     : null;
@@ -225,9 +247,10 @@ export function LatchedCard({
         {step === "done" && send.state.status === "done" ? (
           <FlowStep key="done" label="Unlatched" className="grid justify-items-center pt-2 text-center">
             <DoneMark />
-            <StepHeading className="mt-4 text-[26px]!">Unlatched</StepHeading>
+            <StepHeading className="mt-4 text-[26px]!">{sent?.stays ? "Part unlatched" : "Unlatched"}</StepHeading>
             <p className="tabular mt-1.5 text-sm leading-relaxed text-muted">
-              {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet. Confirmed on Solana.
+              {sol(BigInt(sent?.backLamports ?? plan.withdrawNowLamports))} SOL is back in your wallet.
+              {sent?.stays ? ` ${usdCompact(sent.stays)} stays latched.` : ""} Confirmed on Solana.
             </p>
             {doneReserve && (
               <p className="tabular mt-1.5 text-sm leading-relaxed text-muted">
@@ -247,22 +270,64 @@ export function LatchedCard({
             <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
               Unlatch
             </StepHeading>
-            <p className="mt-1 text-sm leading-relaxed text-muted">Your SOL goes back to your wallet and moves with the market again.</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              Your SOL goes back to your wallet and moves with the market again.{partials.length > 0 ? " You can unlatch part of it." : ""}
+            </p>
             <div className="mt-[18px] mb-0.5 flex items-baseline gap-2">
               <Figure
-                value={Number(plan.withdrawNowLamports)}
+                value={Number(backLamports)}
                 format={(lamports) => sol(BigInt(Math.round(lamports)), 3)}
                 animate="roll"
                 className="font-display text-[44px] leading-none font-medium tracking-[-0.035em]"
               />
               <span className="text-[15px] text-muted">SOL back</span>
             </div>
+            {partials.length > 0 && (
+              <div className="mt-3">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={25}
+                  value={share}
+                  onChange={(event) => setShare(Math.max(25, Number(event.target.value)) as Share)}
+                  disabled={send.busy}
+                  aria-label="How much to unlatch"
+                  aria-valuetext={share === 100 ? "All of it" : `${share}% of your latch`}
+                  className="latch-range w-full"
+                  style={{ "--p": `${share}%` } as CSSProperties}
+                />
+                {/* Pointer shortcuts only: the slider itself carries the value for keyboards and screen readers. */}
+                <div aria-hidden="true" className="tabular mt-1 flex justify-between text-[12px] font-semibold text-muted">
+                  <span>0</span>
+                  {SHARES.map((stop) => (
+                    <span
+                      key={stop}
+                      onClick={() => !send.busy && setShare(stop)}
+                      className={`cursor-pointer rounded px-1 transition-colors hover:text-ink ${share === stop ? "text-ink" : ""}`}
+                    >
+                      {stop === 100 ? "All" : `${stop}%`}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <ReviewList className="mt-3.5">
               <ReviewRow label="Dollar value" value={usdCompact(backValue)} />
               {reserve && <ReviewRow label="Held back until settled" value={reserve} />}
-              <ReviewRow label="Your latched value" value={usdCompact(summary.heldValueMicroUsd)} />
-              <ReviewRow label="Fee" value={usd(summary.unlatch.quote.feeMicroUsd)} />
+              {partial ? (
+                <ReviewRow label="Stays latched" value={usdCompact(partial.remainingHeldValueMicroUsd)} />
+              ) : (
+                <ReviewRow label="Your latched value" value={usdCompact(summary.heldValueMicroUsd)} />
+              )}
+              <ReviewRow label="Fee" value={usd(partial ? partial.feeMicroUsd : summary.unlatch.quote.feeMicroUsd)} />
             </ReviewList>
+            {unavailable && (
+              <p className="mt-1.5 text-xs leading-relaxed text-amber-ink">This share cannot be split off right now. Unlatch all of it, or pick another share.</p>
+            )}
+            {partial && (
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">The rest stays latched and just as safe as now. Any loss or fee on this part stays in your account to back it.</p>
+            )}
             {reserve && <p className="tabular mt-1.5 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
             <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
             <SendNote state={send.state} done="Unlatched." />
@@ -270,7 +335,7 @@ export function LatchedCard({
               <button
                 type="button"
                 onClick={wallet.canSign ? unlatch : wallet.reconnect}
-                disabled={!wallet.ready || send.locked}
+                disabled={!wallet.ready || send.locked || (wallet.canSign && unavailable)}
                 aria-busy={send.busy}
                 className={`${primaryButton} h-[50px] text-[15.5px]`}
               >
@@ -280,7 +345,7 @@ export function LatchedCard({
                     {send.state.label}
                   </>
                 ) : wallet.canSign ? (
-                  "Unlatch all"
+                  share === 100 ? "Unlatch all" : `Unlatch ${share}%`
                 ) : (
                   "Reconnect your wallet"
                 )}

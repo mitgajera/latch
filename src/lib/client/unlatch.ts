@@ -1,7 +1,8 @@
 import { isPhoenixSignInMessage } from "@/lib/phoenix/sign-in";
-import { api, type UnlatchTransaction } from "./api";
+import { api, type PartialUnlatch, type UnlatchTransaction } from "./api";
 
-export type UnlatchBuild = { transaction: string } | { reason: string };
+// `withdrawLamports` is set for a partial unlatch: the SOL the built transaction sends back.
+export type UnlatchBuild = { transaction: string; withdrawLamports?: string } | { reason: string };
 
 const SIGN_IN_REFUSED = "Phoenix asked for a sign-in we could not check, so nothing was signed. Your SOL stays safe in your Phoenix account.";
 
@@ -33,4 +34,24 @@ export async function buildUnlatch(
   // Phoenix still wants a sign-in after the wallet signed its login: no transaction was signed.
   if (built.step === "login-needed") return { reason: "Phoenix did not accept the sign-in. Nothing was sent. Please try again." };
   return { reason: nothingLeft };
+}
+
+// How far the SOL coming back may fall below what the review showed before the browser refuses to sign:
+// the price can move between the review and the build.
+export const PARTIAL_DRIFT_BPS = 200n;
+
+// Builds an unlatch of part of the latch. Signed only if the server built that same share and the SOL it
+// sends back is no more than a little below what the user reviewed.
+export async function buildPartialUnlatch(authority: string, reviewed: PartialUnlatch): Promise<UnlatchBuild> {
+  const built = await api.partialUnlatchTransaction(authority, BigInt(reviewed.shareBps));
+  if (built.step !== "sign" || !built.partial) return { reason: "This latch changed. Nothing was sent. Close this and look again." };
+  const { partial } = built;
+  const expected = BigInt(reviewed.withdrawLamports);
+  if (partial.shareBps !== reviewed.shareBps || partial.closeLamports !== reviewed.closeLamports) {
+    return { reason: "This latch changed. Nothing was sent. Close this and look again." };
+  }
+  if (BigInt(partial.withdrawLamports) * 10_000n < expected * (10_000n - PARTIAL_DRIFT_BPS)) {
+    return { reason: "The price moved since you looked, so less SOL would come back. Nothing was sent. Look again and confirm." };
+  }
+  return { transaction: built.transaction, withdrawLamports: partial.withdrawLamports };
 }
