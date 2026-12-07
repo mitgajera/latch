@@ -24,6 +24,20 @@ function until(at: number, now: number): string {
   return days > 0 ? `in ${days}d ${hours}h` : `in ${Math.max(hours, 0)}h`;
 }
 
+// Two moments closer than this would print their labels over each other, so they lean apart.
+const CLOSE = 2 * DAY;
+const LABEL_ALIGN = {
+  center: "-translate-x-1/2 justify-items-center",
+  before: "-translate-x-full justify-items-end text-right",
+  after: "justify-items-start",
+} as const;
+
+function labelSide(events: MarketEvent[], i: number): keyof typeof LABEL_ALIGN {
+  if (i + 1 < events.length && events[i + 1].at - events[i].at < CLOSE) return "before";
+  if (i > 0 && events[i].at - events[i - 1].at < CLOSE) return "after";
+  return "center";
+}
+
 // The next two weeks as a strip: one column per day, a marker for now, and each big moment as a
 // forest bar on its day. Scrolls sideways on phones, fills the width on desktop.
 export function ProtectTimeline({ now }: { now: number }) {
@@ -63,10 +77,7 @@ export function ProtectTimeline({ now }: { now: number }) {
                 style={{ left: `${at(event.at)}%`, animationDelay: `${200 + i * 80}ms` }}
                 className="absolute bottom-[40px] h-11 w-4 -translate-x-1/2 origin-bottom animate-grow-y rounded-t-lg rounded-b-sm bg-forest"
               />
-              <span
-                style={{ left: `${at(event.at)}%` }}
-                className="absolute top-0 grid -translate-x-1/2 justify-items-center leading-tight"
-              >
+              <span style={{ left: `${at(event.at)}%` }} className={`absolute top-0 grid leading-tight ${LABEL_ALIGN[labelSide(events, i)]}`}>
                 <b className="text-[12.5px] font-semibold">{short(event)}</b>
                 <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{until(event.at, now)}</small>
                 <i aria-hidden="true" className="mt-1 h-3 w-px bg-forest" />

@@ -137,13 +137,13 @@ export function EarnScreen() {
   const rate = market ? annualizedPercent(market.hourlyFundingRate) : null;
   return (
     <AppMain>
-      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
-        <div className="stagger grid content-start gap-3.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
+        <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <RateHero rate={rate} />
           <PaysPanel rate={rate} priceMicroUsd={price} />
           <HowItEarns />
         </div>
-        <div className="stagger grid content-start gap-3.5 lg:pt-1">
+        <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5 lg:pt-1">
           <StakeCard summary={staking.summary} unavailable={staking.failed} priceMicroUsd={price} onChanged={refresh} />
         </div>
       </div>
