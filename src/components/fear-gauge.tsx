@@ -262,7 +262,7 @@ export function FearGauge({ now }: { now: number | null }) {
             Kalshi
             <span className="sr-only"> (opens in a new tab)</span>
           </a>{" "}
-          odds for {closeWords(day)}, <time dateTime={gauge.closesAt}>{clockFormat.format(closesAt)}</time>
+          odds for {closeWords(day)}, <time dateTime={gauge.closesAt}>{clockFormat.format(closesAt)}</time>. Market odds, not advice.
         </span>
       </p>
     </article>

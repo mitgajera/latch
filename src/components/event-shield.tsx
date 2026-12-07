@@ -331,6 +331,7 @@ function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: num
             <SourceLink odds={entry} />: <span className="tabular font-medium text-ink">{chance(entry.probabilityPercent)}</span> on {entry.outcome}.
           </p>
         ))}
+        {odds.length > 0 && <p className="mt-0.5 text-xs text-muted">Market odds, not advice.</p>}
       </div>
       {reminder.canRemind &&
         (reminder.reminded ? (
