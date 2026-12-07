@@ -371,7 +371,7 @@ export function LatchCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
-    <aside className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card md:p-[22px]">
+    <aside className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
         <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted">

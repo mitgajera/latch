@@ -7,7 +7,7 @@ export function Title({ lead, children, id, className = "" }: { lead?: ReactNode
   return (
     <h1
       id={id}
-      className={`font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px] ${className}`}
+      className={`font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance min-[720px]:text-[38px] lg:text-[46px] ${className}`}
     >
       {lead && <span className="block text-muted">{lead}</span>}
       <span className="block">{children}</span>
@@ -23,7 +23,7 @@ export const card = "min-w-0 rounded-[24px] bg-paper shadow-card";
 export function PanelHead({ title, children, className = "" }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={`mb-3 flex items-center justify-between gap-2.5 ${className}`}>
-      <h2 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">{title}</h2>
+      <h2 className="font-display text-[17px] leading-[1.2] font-medium tracking-[-0.015em]">{title}</h2>
       {children}
     </div>
   );
@@ -112,7 +112,7 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className="rounded-full px-3 py-[5px] text-[12.5px] font-semibold text-muted transition-colors duration-250 aria-pressed:text-ink"
+          className="rounded-full px-[11px] py-[5px] text-[12.5px] font-semibold text-muted transition-colors duration-250 aria-pressed:text-ink"
         >
           {option.label}
         </button>

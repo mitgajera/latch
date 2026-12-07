@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GLYPHS, Glyph } from "./kit";
-import { Wordmark } from "./logo";
+import { LogoMark } from "./logo";
 import { APP_TABS, tabIndex } from "./nav-tabs";
 import { PriceChip } from "./price-chip";
 import { WalletAvatar } from "./wallet-avatar";
@@ -32,7 +32,7 @@ function TopNav({ pathname }: { pathname: string }) {
     <nav
       ref={nav}
       aria-label="Main"
-      className="relative isolate ml-6 hidden gap-0.5 rounded-full bg-card p-1 shadow-hairline lg:flex"
+      className="relative isolate ml-[26px] hidden gap-0.5 rounded-full bg-card p-1 shadow-hairline lg:flex"
     >
       <span
         aria-hidden="true"
@@ -81,13 +81,13 @@ function WalletMenu({ address }: { address: string }) {
   const item =
     "flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-semibold text-ink hover:bg-card focus-visible:bg-card";
   return (
-    <div ref={area} className="relative hidden lg:block">
+    <div ref={area} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="press tabular flex h-9 items-center gap-2 rounded-full bg-paper pr-2.5 pl-1.5 text-[13.5px] font-semibold shadow-pill"
+        className="press tabular hidden h-9 items-center gap-2 rounded-full bg-paper pr-2.5 pl-1.5 text-[13.5px] font-semibold shadow-pill lg:flex"
       >
         <WalletAvatar address={address} />
         {shortAddress(address)}
@@ -98,9 +98,9 @@ function WalletMenu({ address }: { address: string }) {
       <div
         role="menu"
         aria-label="Wallet"
-        className={`absolute top-[calc(100%+10px)] right-0 z-50 w-[260px] origin-top-right rounded-[18px] bg-paper p-1.5 shadow-[0_0_0_1px_var(--color-line),0_24px_48px_-18px_rgba(11,11,10,.28)] transition-[opacity,transform,visibility] duration-[180ms,300ms,0ms] ease-out-expo ${
+        className={`absolute top-[calc(100%+10px)] right-0 z-50 hidden w-[260px] origin-top-right rounded-[18px] bg-paper p-1.5 shadow-[0_0_0_1px_var(--color-line),0_24px_48px_-18px_rgba(11,11,10,.28)] transition-[opacity,transform,visibility] duration-[180ms,300ms,0ms] ease-out-expo ${
           open ? "visible opacity-100" : "invisible -translate-y-1.5 scale-[.97] opacity-0"
-        }`}
+        } lg:block`}
       >
         <div className="flex items-center gap-2.5 px-2.5 pt-2.5 pb-3">
           <WalletAvatar address={address} className="size-9" />
@@ -175,9 +175,14 @@ export function TopBar({
         scrolled ? "shadow-[0_1px_0_var(--color-line)]" : ""
       }`}
     >
-      <div className="mx-auto flex h-[60px] max-w-[1180px] items-center gap-3 px-4 md:h-[68px] md:px-7">
-        <Link href="/" aria-label="Latch home" className="rounded-lg">
-          <Wordmark />
+      <div className="mx-auto flex h-[60px] max-w-[1180px] items-center gap-3 px-4 min-[720px]:h-[68px] min-[720px]:px-7">
+        <Link
+          href="/"
+          aria-label="Latch home"
+          className="flex items-center gap-[9px] rounded-lg font-display text-[21px] leading-none font-semibold tracking-[-0.035em] text-ink"
+        >
+          <LogoMark className="size-6" />
+          latch
         </Link>
         <TopNav pathname={pathname} />
         <div className="ml-auto flex items-center gap-2">

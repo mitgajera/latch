@@ -8,19 +8,19 @@ import { APP_TABS, tabIndex } from "./nav-tabs";
 // Outline and filled versions of each tab icon; the filled one pops in when the tab is current.
 export const TAB_ICONS: { outline: ReactNode; filled: ReactNode }[] = [
   {
-    outline: <path d="M4.5 10.6 12 4.5l7.5 6.1V18a2 2 0 0 1-2 2h-3v-5.5h-5V20h-3a2 2 0 0 1-2-2z" />,
-    filled: <path d="M4.5 10.6 12 4.5l7.5 6.1V18a2 2 0 0 1-2 2h-3v-5.5h-5V20h-3a2 2 0 0 1-2-2z" fill="currentColor" />,
+    outline: <path d="M3.5 10.2 12 3.8l8.5 6.4V19a1.5 1.5 0 0 1-1.5 1.5h-4v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5H5A1.5 1.5 0 0 1 3.5 19z" />,
+    filled: <path d="M3.5 10.2 12 3.8l8.5 6.4V19a1.5 1.5 0 0 1-1.5 1.5h-4v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5H5A1.5 1.5 0 0 1 3.5 19z" fill="currentColor" />,
   },
   {
     outline: (
       <>
-        <path d="M12 3.8 5.5 6.3v5.2c0 4.1 2.7 7.4 6.5 8.7 3.8-1.3 6.5-4.6 6.5-8.7V6.3z" />
+        <path d="M12 3 19.5 5.8v5.7c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V5.8z" />
         <path d="m8.8 12 2.3 2.3 4.3-4.6" />
       </>
     ),
     filled: (
       <>
-        <path d="M12 3.8 5.5 6.3v5.2c0 4.1 2.7 7.4 6.5 8.7 3.8-1.3 6.5-4.6 6.5-8.7V6.3z" fill="currentColor" />
+        <path d="M12 3 19.5 5.8v5.7c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V5.8z" fill="currentColor" />
         <path d="m8.8 12 2.3 2.3 4.3-4.6" stroke="var(--color-mint)" />
       </>
     ),
@@ -65,7 +65,7 @@ export const TAB_ICONS: { outline: ReactNode; filled: ReactNode }[] = [
     filled: (
       <>
         <circle cx="12" cy="8.8" r="3.7" fill="currentColor" />
-        <path d="M5.4 19.6c.9-3.5 3.6-5.4 6.6-5.4s5.7 1.9 6.6 5.4z" fill="currentColor" />
+        <path d="M5.2 19.4c.9-3.6 3.6-5.6 6.8-5.6s5.9 2 6.8 5.6a1 1 0 0 1-1 1.3H6.2a1 1 0 0 1-1-1.3z" fill="currentColor" />
       </>
     ),
   },

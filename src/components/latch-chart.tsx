@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from "react";
 
-// Home's latched chart: the protected value as a flat line from the moment of the latch, the market
-// value of the same SOL as a smoothed line, and only the gap between them filled. Time runs left to
-// right; the axis sits outside the plot on the right.
+// Home's latched chart: the market value of the same SOL as a thin line, the protected value as a
+// flat forest line from the moment of the latch with a soft mint fade under it, and the values on
+// quiet labels inside the plot. Time runs left to right.
 
 export interface LatchChartProps {
   // [time in ms, SOL price in dollars], oldest first, the live price last.
   points: [number, number][];
   sol: number;
   held: number;
-  // The SOL price the latch locked, so the market line starts exactly where the protected one does.
+  // The SOL price the latch locked, so the market line passes exactly where the protected one starts.
   entryPrice: number;
   since: number | null;
   height: number;
@@ -22,39 +22,14 @@ export interface LatchChartProps {
   latchCaption: string | null;
 }
 
-const AXIS_W = 66;
-const TOP = 22;
-const BOTTOM = 10;
-// Room kept above and below the lines, as a share of their spread.
-const Y_PAD = 0.13;
+// Side and top/bottom margins as shares of the plot, so the lines keep the same proportions at any size.
+const PAD_X = 18 / 900;
+const PAD_Y = 24 / 280;
+const GRID = [0.2, 0.5, 0.8];
 // About one drawn point per this many pixels; the samples themselves are untouched.
-const PX_PER_POINT = 3;
+const PX_PER_POINT = 7;
 
 type P = { x: number; y: number };
-
-// Fritsch-Carlson monotone cubic through the points, so the curve never overshoots a sample.
-function monotonePath(pts: P[]): string {
-  const n = pts.length;
-  if (n === 0) return "";
-  if (n === 1) return `M${pts[0].x},${pts[0].y}`;
-  const dx: number[] = [];
-  const slope: number[] = [];
-  for (let i = 0; i < n - 1; i++) {
-    dx.push(pts[i + 1].x - pts[i].x);
-    slope.push(dx[i] === 0 ? 0 : (pts[i + 1].y - pts[i].y) / dx[i]);
-  }
-  const tangent = [slope[0]];
-  for (let i = 1; i < n - 1; i++) {
-    tangent.push(slope[i - 1] * slope[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / slope[i - 1] + (dx[i] + 2 * dx[i - 1]) / slope[i]));
-  }
-  tangent.push(slope[n - 2]);
-  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-  for (let i = 0; i < n - 1; i++) {
-    const h = dx[i] / 3;
-    d += `C${(pts[i].x + h).toFixed(1)},${(pts[i].y + h * tangent[i]).toFixed(1)} ${(pts[i + 1].x - h).toFixed(1)},${(pts[i + 1].y - h * tangent[i + 1]).toFixed(1)} ${pts[i + 1].x.toFixed(1)},${pts[i + 1].y.toFixed(1)}`;
-  }
-  return d;
-}
 
 // Averages the samples that fall in the same few pixels; the first and last stay exact.
 function thin(pts: P[]): P[] {
@@ -75,34 +50,8 @@ function thin(pts: P[]): P[] {
   return out;
 }
 
-// Near the latch point the market line leaves the locked price for the next samples. When those sit
-// far off, the drawing skips the closest ones (up to EASE_PX) so the line eases over instead of dropping.
-const EASE_PX = 48;
-const EASE_SLOPE = 1.2;
-
-function easeFrom(pts: P[]): P[] {
-  if (pts.length < 3) return pts;
-  const a = pts[0];
-  let i = 1;
-  while (i < pts.length - 1 && pts[i].x - a.x < EASE_PX && Math.abs(pts[i].y - a.y) > EASE_SLOPE * (pts[i].x - a.x)) i++;
-  return [a, ...pts.slice(i)];
-}
-
-function easeInto(pts: P[]): P[] {
-  return easeFrom(pts.map((p) => ({ x: -p.x, y: p.y })).reverse())
-    .reverse()
-    .map((p) => ({ x: -p.x, y: p.y }));
-}
-
-// Three round values inside [lo, hi] for the gridlines.
-function ticks(lo: number, hi: number): number[] {
-  const raw = (hi - lo) / 3;
-  const mag = 10 ** Math.floor(Math.log10(raw || 1));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const first = Math.ceil(lo / step) * step;
-  const out: number[] = [];
-  for (let v = first; v <= hi && out.length < 3; v += step) out.push(v);
-  return out;
+function line(pts: P[]): string {
+  return pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
 }
 
 function useWidth(): [RefObject<HTMLDivElement | null>, number] {
@@ -121,14 +70,13 @@ function useWidth(): [RefObject<HTMLDivElement | null>, number] {
 export function LatchChart({ points, sol, held, entryPrice, since, height, rangeKey, heldPill, format, formatTime, latchCaption }: LatchChartProps) {
   const [box, width] = useWidth();
   const [scrub, setScrub] = useState<number | null>(null);
+  const fade = `held-fade-${useId()}`;
 
   const model = useMemo(() => {
     if (width === 0 || points.length < 2) return null;
     const t0 = points[0][0];
     const t1 = points[points.length - 1][0];
     const latchAt = since !== null && since > t0 && since < t1 ? since : null;
-    // The market line runs through the locked price at the moment of the latch, so the two lines
-    // meet there instead of the market stepping down from it.
     const series = points.map(([t, p]) => ({ t, v: p * sol }));
     if (latchAt !== null) {
       const at = series.findIndex((s) => s.t >= latchAt);
@@ -137,148 +85,146 @@ export function LatchChart({ points, sol, held, entryPrice, since, height, range
     const values = series.map((s) => s.v).concat(held);
     const rawLo = Math.min(...values);
     const rawHi = Math.max(...values);
-    const spread = Math.max(rawHi - rawLo, rawHi * 0.01);
-    const lo = rawLo - spread * Y_PAD;
-    const hi = rawHi + spread * Y_PAD;
-    const plotW = width - AXIS_W;
-    const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * plotW;
-    const y = (v: number) => TOP + (1 - (v - lo) / (hi - lo)) * (height - TOP - BOTTOM);
+    const spread = Math.max(rawHi - rawLo, rawHi * 0.03);
+    const lo = rawLo - spread * 0.2;
+    const hi = rawHi + spread * 0.25;
+    const px = width * PAD_X;
+    const py = height * PAD_Y;
+    const x = (t: number) => px + ((t - t0) / (t1 - t0 || 1)) * (width - 2 * px);
+    const y = (v: number) => height - py - ((v - lo) / (hi - lo)) * (height - 2 * py);
     const pts = series.map((s) => ({ x: x(s.t), y: y(s.v) }));
-    const split = latchAt === null ? 0 : series.findIndex((s) => s.t === latchAt);
-    const before = split > 0 ? easeInto(thin(pts.slice(0, split + 1))) : [];
-    const after = latchAt === null ? thin(pts) : easeFrom(thin(pts.slice(split)));
-    const xLatch = latchAt === null ? 0 : x(latchAt);
-    const yHeld = y(held);
-    return { series, lo, hi, plotW, x, y, before, after, xLatch, yHeld, latchAt, end: pts[pts.length - 1] };
+    const split = latchAt === null ? -1 : series.findIndex((s) => s.t === latchAt);
+    // The latch point itself is always drawn, so the two lines meet there.
+    const market = split < 0 ? thin(pts) : [...thin(pts.slice(0, split + 1)), ...thin(pts.slice(split)).slice(1)];
+    const xLatch = latchAt === null ? px : x(latchAt);
+    return { series, lo, hi, px, py, x, y, market, xLatch, xEnd: width - px, yHeld: y(held), latchAt };
   }, [width, points, sol, held, entryPrice, since, height]);
 
   if (!model) return <div ref={box} style={{ height }} />;
 
-  const { plotW, before, after, xLatch, yHeld, latchAt, end } = model;
-  const afterPath = monotonePath(after);
-  const gap = `${afterPath}L${end.x.toFixed(1)},${yHeld.toFixed(1)}L${xLatch.toFixed(1)},${yHeld.toFixed(1)}Z`;
+  const { px, py, market, xLatch, xEnd, yHeld, latchAt } = model;
   const marketNow = model.series[model.series.length - 1].v;
-  // Both end values sit in the axis gutter beside their lines, nudged apart when the lines are close;
-  // an axis label they would cover is left out.
-  const heldAbove = yHeld <= end.y;
-  const tooClose = Math.abs(end.y - yHeld) < 24;
-  const mid = (yHeld + end.y) / 2;
-  const heldTagY = tooClose ? mid + (heldAbove ? -12 : 12) : yHeld;
-  const marketTagY = tooClose ? mid + (heldAbove ? 12 : -12) : end.y;
-  const clear = (ty: number) => Math.abs(ty - heldTagY) > 14 && Math.abs(ty - marketTagY) > 12;
+  const yMarket = model.y(marketNow);
+  const shortRun = xEnd - xLatch < (220 / 900) * width;
+  const marketBelow = yMarket < height * 0.62;
+  const lateCaption = xLatch > width * 0.75;
 
   const scrubbed = scrub === null ? null : model.series[scrub];
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const px = Math.min(Math.max(event.clientX - rect.left, 0), plotW);
+    const at = event.clientX - rect.left;
     let best = 0;
     for (let i = 1; i < model.series.length; i++) {
-      if (Math.abs(model.x(model.series[i].t) - px) < Math.abs(model.x(model.series[best].t) - px)) best = i;
+      if (Math.abs(model.x(model.series[i].t) - at) < Math.abs(model.x(model.series[best].t) - at)) best = i;
     }
     setScrub(best);
   };
-
   const sx = scrubbed ? model.x(scrubbed.t) : 0;
   const protectedThen = scrubbed && (latchAt === null || scrubbed.t >= latchAt) ? held : null;
+  const tipLeft = Math.min(Math.max(sx, 84), width - 84);
 
   return (
-    <div ref={box} role="img" aria-label={`Protected ${format(held)}, market ${format(marketNow)}. Drag across to read any moment.`} className="relative select-none" style={{ height }}>
+    <div
+      ref={box}
+      role="img"
+      aria-label={`Protected ${format(held)}, market ${format(marketNow)}. Drag across to read any moment.`}
+      className="relative cursor-crosshair touch-pan-y select-none"
+      style={{ height }}
+      onPointerDown={onPointer}
+      onPointerMove={onPointer}
+      onPointerLeave={() => setScrub(null)}
+      onPointerUp={(event) => event.pointerType !== "mouse" && setScrub(null)}
+      onPointerCancel={() => setScrub(null)}
+    >
       <svg width={width} height={height} aria-hidden="true" className="absolute inset-0 overflow-visible">
         <defs>
-          <clipPath id={`below-${rangeKey}`}>
-            <rect x={0} y={yHeld} width={plotW} height={Math.max(0, height - yHeld)} />
-          </clipPath>
-          <clipPath id={`above-${rangeKey}`}>
-            <rect x={0} y={0} width={plotW} height={Math.max(0, yHeld)} />
-          </clipPath>
+          <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#cdeedd" stopOpacity=".75" />
+            <stop offset="1" stopColor="#cdeedd" stopOpacity="0" />
+          </linearGradient>
         </defs>
-        {ticks(model.lo, model.hi).map((v) => (
-          <g key={v}>
-            <line x1={0} x2={plotW} y1={model.y(v)} y2={model.y(v)} className="stroke-line" strokeWidth={1} />
-            {clear(model.y(v)) && (
-              <text x={plotW + 10} y={model.y(v)} dy="0.32em" className="tabular fill-muted text-[11px]">
-                {format(v)}
-              </text>
-            )}
-          </g>
-        ))}
-        <g key={rangeKey} className="animate-[fade-in_280ms_var(--ease-out-expo)_both] motion-reduce:animate-none">
-          <path d={gap} clipPath={`url(#below-${rangeKey})`} className="fill-mint" opacity={0.75} />
-          <path d={gap} clipPath={`url(#above-${rangeKey})`} className="fill-amber" opacity={0.6} />
-          {before.length > 1 && <path d={monotonePath(before)} fill="none" className="stroke-chart-market" strokeWidth={1.5} opacity={0.45} strokeLinecap="round" />}
-          <path d={afterPath} fill="none" className="stroke-chart-market" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-          <line x1={xLatch} x2={plotW} y1={yHeld} y2={yHeld} className="stroke-forest" strokeWidth={3} strokeLinecap="round" />
-          {latchAt !== null && (
-            <>
-              <line x1={xLatch} x2={xLatch} y1={TOP - 4} y2={height - BOTTOM} className="stroke-forest" strokeWidth={1} strokeDasharray="3 4" opacity={0.6} />
-              <circle cx={xLatch} cy={yHeld} r={3.5} className="fill-forest" />
-            </>
-          )}
-          <circle cx={end.x} cy={end.y} r={8} className="fill-chart-market opacity-20 motion-safe:animate-live" />
-          <circle cx={end.x} cy={end.y} r={3.5} className="fill-chart-market" />
-        </g>
-        {scrubbed && (
-          <g>
-            <line x1={sx} x2={sx} y1={TOP - 4} y2={height - BOTTOM} className="stroke-ink" strokeWidth={1} opacity={0.35} />
-            <circle cx={sx} cy={model.y(scrubbed.v)} r={4} className="fill-paper stroke-chart-market" strokeWidth={2} />
-            {protectedThen !== null && <circle cx={sx} cy={yHeld} r={4} className="fill-paper stroke-forest" strokeWidth={2} />}
-          </g>
+        {GRID.map((t) => {
+          const gy = height - py - t * (height - 2 * py);
+          return <line key={t} x1={px} x2={xEnd} y1={gy} y2={gy} className="stroke-grid" strokeWidth={1} />;
+        })}
+        {latchAt !== null && (
+          <line x1={xLatch} x2={xLatch} y1={(10 / 280) * height} y2={(262 / 280) * height} className="stroke-chart-guide" strokeDasharray="3 5" />
         )}
+        <g key={rangeKey} className="animate-[fade-in_280ms_var(--ease-out-expo)_both] motion-reduce:animate-none">
+          <path d={`M${xLatch.toFixed(1)} ${yHeld.toFixed(1)}L${xEnd.toFixed(1)} ${yHeld.toFixed(1)}L${xEnd.toFixed(1)} ${(height - py).toFixed(1)}L${xLatch.toFixed(1)} ${(height - py).toFixed(1)}Z`} fill={`url(#${fade})`} />
+          <path d={line(market)} fill="none" className="stroke-chart-market" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+          <line x1={xLatch} x2={xEnd} y1={yHeld} y2={yHeld} className="stroke-forest" strokeWidth={3.2} strokeLinecap="round" />
+        </g>
       </svg>
+
+      {GRID.filter((t) => {
+        const gy = height - py - t * (height - 2 * py);
+        return yHeld < gy - 24 || yHeld > gy + 6;
+      }).map((t) => (
+        <span
+          key={t}
+          className="tabular pointer-events-none absolute right-2.5 mt-[-3px] -translate-y-full rounded-md bg-paper/90 px-[5px] py-px text-[11px] font-medium text-decor"
+          style={{ top: height - py - t * (height - 2 * py) }}
+        >
+          {format(model.lo + (model.hi - model.lo) * t)}
+        </span>
+      ))}
 
       {latchAt !== null && latchCaption && (
         <span
-          className="tabular absolute top-0 -translate-x-1/2 rounded-full bg-paper px-1.5 text-[11px] font-medium whitespace-nowrap text-forest"
-          style={{ left: Math.min(Math.max(xLatch, 50), plotW - 50) }}
+          className={`tabular pointer-events-none absolute top-[-2px] text-[11.5px] font-medium whitespace-nowrap text-muted ${lateCaption ? "-translate-x-full" : ""}`}
+          style={{ left: lateCaption ? xLatch - 8 : xLatch + 8 }}
         >
           {latchCaption}
         </span>
       )}
 
       <span
-        className="tabular absolute -translate-y-1/2 rounded-full bg-forest px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-mint shadow-held"
-        style={{ top: heldTagY, left: plotW + 6 }}
+        className="tabular pointer-events-none absolute -translate-y-1/2 rounded-full bg-paper px-2.5 py-1 text-[12.5px] font-medium whitespace-nowrap text-ink-2 shadow-pill"
+        style={{ right: 64, top: Math.min(Math.max(yMarket, 30), height - 30) + (marketBelow ? 24 : -24) }}
+      >
+        Market {format(marketNow)}
+      </span>
+      <span
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-forest px-[11px] py-[5px] font-display text-[13.5px] leading-[1.2] font-medium whitespace-nowrap text-white shadow-held"
+        style={{ left: shortRun ? xEnd - 40 : (xLatch + xEnd) / 2, top: shortRun ? yHeld - 26 : yHeld }}
       >
         {heldPill}
       </span>
       <span
-        className="tabular absolute -translate-y-1/2 rounded-full bg-card px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-ink-2 shadow-[0_0_0_1px_var(--color-line)]"
-        style={{ top: marketTagY, left: plotW + 6 }}
+        aria-hidden="true"
+        className="pointer-events-none absolute size-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-forest shadow-[0_0_0_3px_var(--color-paper)]"
+        style={{ left: xEnd, top: yHeld }}
       >
-        {format(marketNow)}
+        <span className="absolute -inset-[7px] rounded-full bg-forest opacity-[.18] motion-safe:animate-[glow_2.4s_ease-in-out_infinite]" />
       </span>
 
       {scrubbed && (
-        <div
-          role="status"
-          className="tabular pointer-events-none absolute top-1 z-10 w-[176px] rounded-[14px] bg-paper px-3 py-2.5 text-[12px] shadow-[0_8px_24px_rgba(11,11,10,.14),0_0_0_1px_rgba(11,11,10,.06)]"
-          style={{ left: Math.min(Math.max(sx - 88, 0), plotW - 176) }}
-        >
-          <p className="font-semibold">{formatTime(scrubbed.t)}</p>
-          <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
-            <dt className="text-muted">Protected</dt>
-            <dd className="text-right font-semibold text-forest">{protectedThen === null ? "not latched" : format(protectedThen)}</dd>
-            <dt className="text-muted">Market</dt>
-            <dd className="text-right font-semibold">{format(scrubbed.v)}</dd>
-            {protectedThen !== null && (
-              <>
-                <dt className="text-muted">{protectedThen >= scrubbed.v ? "Kept" : "Given up"}</dt>
-                <dd className={`text-right font-semibold ${protectedThen >= scrubbed.v ? "text-forest" : "text-amber-ink"}`}>{format(Math.abs(protectedThen - scrubbed.v))}</dd>
-              </>
-            )}
-          </dl>
-        </div>
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-ink" style={{ left: sx }} />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper shadow-[0_0_0_2px_var(--color-ink)]"
+            style={{ left: sx, top: model.y(scrubbed.v) }}
+          />
+          {protectedThen !== null && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper shadow-[0_0_0_2.5px_var(--color-forest)]"
+              style={{ left: sx, top: yHeld }}
+            />
+          )}
+          <div
+            role="status"
+            className="tabular pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-xl bg-ink px-2.5 py-[7px] text-[12px] leading-[1.35] whitespace-nowrap text-white shadow-[0_10px_24px_-10px_rgba(0,0,0,.5)]"
+            style={{ left: tipLeft }}
+          >
+            <small className="block text-[11px] text-[#bdbcb4]">{formatTime(scrubbed.t)}</small>
+            {protectedThen !== null && <b className="block font-semibold text-mint">Protected {format(protectedThen)}</b>}
+            Market {format(scrubbed.v)}
+          </div>
+        </>
       )}
-
-      <div
-        className="absolute inset-y-0 left-0 cursor-crosshair touch-pan-y"
-        style={{ width: plotW }}
-        onPointerDown={onPointer}
-        onPointerMove={onPointer}
-        onPointerLeave={() => setScrub(null)}
-        onPointerUp={(event) => event.pointerType !== "mouse" && setScrub(null)}
-        onPointerCancel={() => setScrub(null)}
-      />
     </div>
   );
 }

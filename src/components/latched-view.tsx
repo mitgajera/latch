@@ -40,10 +40,10 @@ const RANGES = [
 const RANGE_FOOT: Record<Range, string> = { live: "Last 24 hours, live", "1w": "Last 7 days", "1m": "Last 30 days" };
 const HISTORY_REFRESH_MS = 60_000;
 const DAY_MS = 86_400_000;
-const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-const dayClock = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const dayClock = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-// "2:02 PM" today, "Dec 3, 9:15 AM" before that.
+// "14:02" today, "Dec 3, 09:15" before that.
 export function sinceText(at: number): string {
   return new Date(at).toDateString() === new Date().toDateString() ? clock.format(at) : dayClock.format(at);
 }
@@ -86,7 +86,7 @@ export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps
   }, [history, range, priceMicroUsd]);
   return (
     <section aria-label="Your value against the market" className="lift min-w-0 rounded-[24px] bg-paper pt-3.5 pb-2.5 shadow-card">
-      <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1.5 text-xs text-muted">
+      <div className="flex items-center justify-between gap-2.5 px-3.5 text-[12px] text-muted">
         <span className="flex gap-3">
           <span className="inline-flex items-center gap-1.5">
             <i className="h-[3px] w-3 rounded-full bg-forest" />
@@ -97,21 +97,21 @@ export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps
             Market
           </span>
         </span>
-        <Segmented options={RANGES} value={range} onChange={setRange} label="Chart range" className="w-[150px]" />
+        <Segmented options={RANGES} value={range} onChange={setRange} label="Chart range" />
       </div>
       {(points?.length ?? 0) <= 1 ? (
-        <ChartState kind={history === null ? "loading" : "empty"} className="mx-3.5 h-[240px] lg:h-[330px]">
+        <ChartState kind={history === null ? "loading" : "empty"} className="mx-3.5 mt-1.5 h-[220px] lg:h-[330px]">
           {history === null ? "Loading SOL prices" : "The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way."}
         </ChartState>
       ) : (
-        <div className="px-3.5">
+        <div className="mt-1.5">
           <LatchChart
             points={points ?? []}
             sol={shortSol}
             held={held}
             entryPrice={Number(summary.entryPriceMicroUsd) / 1e6}
             since={since}
-            height={wide ? 330 : 240}
+            height={wide ? 330 : 220}
             rangeKey={range}
             heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
             format={(v) => usd(BigInt(Math.round(v * 1e6)))}
@@ -120,7 +120,7 @@ export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps
           />
         </div>
       )}
-      <div className="flex justify-between px-3.5 pt-1.5 text-xs text-muted">
+      <div className="flex justify-between gap-2.5 px-3.5 pt-1.5 text-[12px] text-muted">
         <span>{RANGE_FOOT[range]}</span>
         <span>Drag to read</span>
       </div>
@@ -193,20 +193,20 @@ export function LatchedCard({
     <>
       <section
         aria-label="Your latch"
-        className="forest-card relative isolate grid gap-3.5 overflow-hidden rounded-[24px] p-[18px] text-mint shadow-[0_0_0_1px_rgba(15,61,48,.2),0_30px_60px_-30px_rgba(15,61,48,.55)] md:p-[22px]"
+        className="forest-card relative isolate grid gap-3.5 overflow-hidden rounded-[24px] p-[18px] text-mint shadow-[0_0_0_1px_rgba(15,61,48,.2),0_30px_60px_-30px_rgba(15,61,48,.55)]"
       >
         <div className="flex items-center justify-between text-[13px]">
-          <span className="inline-flex items-center gap-1.5 font-semibold">
-            <Glyph className="size-4">{GLYPHS.lock}</Glyph>
+          <span className="inline-flex items-center gap-[7px] font-semibold">
+            <Glyph>{GLYPHS.lock}</Glyph>
             Latched
           </span>
-          <span className="tabular text-mint/70">{since !== null ? `since ${sinceText(since)}` : `at ${usd(summary.entryPriceMicroUsd)} a SOL`}</span>
+          <span className="tabular text-[color-mix(in_srgb,var(--color-mint)_72%,var(--color-forest))]">{since !== null ? `since ${sinceText(since)}` : `at ${usd(summary.entryPriceMicroUsd)} a SOL`}</span>
         </div>
         <div>
           <div className="font-display text-[46px] leading-none font-medium tracking-[-0.035em] text-white">
             <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
           </div>
-          <p className="mt-1.5 text-[13px] text-mint/75">Locked in dollars, in your own Phoenix account</p>
+          <p className="mt-1.5 text-[13px] text-[color-mix(in_srgb,var(--color-mint)_72%,var(--color-forest))]">Locked in dollars, in your own Phoenix account</p>
         </div>
         <button
           ref={unlatchButton}
@@ -218,7 +218,7 @@ export function LatchedCard({
           <Glyph className="size-[18px]">{GLYPHS.open}</Glyph>
           {wallet.canSign ? "Unlatch" : "Reconnect your wallet"}
         </button>
-        <p className="tabular text-[12.5px] text-mint/70">{foot}</p>
+        <p className="tabular text-[12.5px] text-[color-mix(in_srgb,var(--color-mint)_70%,var(--color-forest))]">{foot}</p>
       </section>
 
       <Sheet open={step !== "position"} onClose={step === "review" && !send.busy ? closeReview : undefined} label={step === "done" ? "Unlatched" : "Review your unlatch"}>

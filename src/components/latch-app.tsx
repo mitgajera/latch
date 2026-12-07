@@ -118,20 +118,25 @@ function nextHeadline(event: MarketEvent | undefined, now: number | null): strin
 
 function HomeTitle({ lead, children }: { lead: string; children: ReactNode }) {
   return (
-    <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
+    <h1 className="mt-1.5 font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance min-[720px]:mt-2 min-[720px]:text-[38px] lg:text-[46px]">
       <span className="block text-muted">{lead}</span>
       <span className="block">{children}</span>
     </h1>
   );
 }
 
-const rowDay = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: ET });
-const rowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET });
+const rowDay = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: ET });
+
+// "Wed 9 Dec · 2:00pm ET"
+function rowWhen(at: number): string {
+  const part = Object.fromEntries(rowDay.formatToParts(at).map((p) => [p.type, p.value]));
+  return `${part.weekday} ${part.day} ${part.month} · ${part.hour}:${part.minute}${(part.dayPeriod ?? "").toLowerCase()} ET`;
+}
 
 // The status ribbon under the heading: the SOL's mode and how long until the next big moment.
 function StatusRow({ latched, autopilot, next, now }: { latched: boolean; autopilot: boolean; next: MarketEvent | null; now: number | null }) {
   return (
-    <div role="status" className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-2">
+    <div role="status" className="mt-3.5 mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-2 min-[720px]:mt-[18px]">
       <span
         className={`inline-flex h-7 items-center gap-[7px] rounded-full pr-[11px] pl-[9px] font-semibold transition-colors duration-400 ${
           latched ? "bg-forest text-mint" : "bg-paper text-ink-2 shadow-hairline"
@@ -176,7 +181,7 @@ function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEven
               <span className="min-w-0">
                 <b className="block truncate text-[14.5px] font-semibold">{eventName(event)}</b>
                 <small className="tabular block text-[12.5px] text-muted">
-                  {rowDay.format(event.at)} · {rowTime.format(event.at)} ET
+                  {rowWhen(event.at)}
                 </small>
               </span>
               <Tag on={latched || shielded?.has(event.at)} className="tabular">
@@ -197,7 +202,7 @@ function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEven
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink"
                 >
-                  <TokenLogo name="kalshi" size={16} />
+                  <TokenLogo name="kalshi" size={20} />
                   A 10% fall, odds from Kalshi
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
@@ -216,11 +221,11 @@ const statBox = "grid min-w-0 content-start gap-0.5 border-l border-chart-guide 
 function Stat({ label, children, sub, href }: { label: string; children: ReactNode; sub: ReactNode; href?: string }) {
   const body = (
     <>
-      <span className="flex items-center gap-0.5 text-xs text-muted">
+      <span className="flex items-center gap-0.5 text-[12px] text-muted">
         {label}
         {href && <Glyph className="size-3.5 transition-transform duration-250 group-hover:translate-x-0.5">{GLYPHS.chev}</Glyph>}
       </span>
-      <span className="tabular truncate font-display text-[23px] leading-tight font-medium tracking-[-0.02em] lg:text-[30px]">{children}</span>
+      <span className="tabular truncate font-display text-[23px] leading-[1.15] font-medium tracking-[-0.02em] lg:text-[30px]">{children}</span>
       <span className="truncate text-[11.5px] text-muted">{sub}</span>
     </>
   );
@@ -310,10 +315,21 @@ export function HomeScreen() {
               <HomeTitle lead={nextHeadline(events[0], now)}>You are latched.</HomeTitle>
               <StatusRow latched autopilot={autopilot} next={events[0] ?? null} now={now} />
             </div>
-            <div className="order-2 animate-rise [animation-delay:90ms]">
+            <div className="order-2 animate-rise [animation-delay:90ms] lg:order-none">
               <LatchedChartCard summary={latched} priceMicroUsd={price} since={since} />
             </div>
-            <div className="order-3 grid gap-3.5 animate-rise [animation-delay:135ms]">
+            <div className="order-5 animate-rise [animation-delay:225ms] lg:order-none">
+              <ShareActions summary={latched} />
+            </div>
+          </div>
+          <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
+            <div className="order-1 animate-rise [animation-delay:45ms] lg:order-none">
+              <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} since={since} autopilot={autopilot} />
+            </div>
+            <div className="order-4 animate-rise [animation-delay:135ms] lg:order-none">
+              <ComingUp events={events} now={now} drop={drop} latched shielded={shielded} />
+            </div>
+            <div className="order-3 animate-rise [animation-delay:180ms] lg:order-none">
               <Stats>
                 <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`} href="/app/profile#funds">
                   <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
@@ -323,15 +339,6 @@ export function HomeScreen() {
                 </Stat>
                 <Saved summary={latched} priceMicroUsd={price} />
               </Stats>
-              <ShareActions summary={latched} />
-            </div>
-          </div>
-          <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
-            <div className="order-1 animate-rise [animation-delay:45ms]">
-              <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} since={since} autopilot={autopilot} />
-            </div>
-            <div className="order-4 animate-rise [animation-delay:180ms]">
-              <ComingUp events={events} now={now} drop={drop} latched shielded={shielded} />
             </div>
           </div>
         </div>
@@ -351,7 +358,7 @@ export function HomeScreen() {
               <HomeTitle lead="Lock the dollar value of your SOL.">Keep the SOL.</HomeTitle>
             )}
             <StatusRow latched={false} autopilot={autopilot} next={events[0] ?? null} now={now} />
-            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-5" />
+            <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-1.5" />
           </div>
           <div className="order-2 min-w-0 animate-rise [animation-delay:90ms]">
             {prices.length > 1 && price && locked ? (

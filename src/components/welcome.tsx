@@ -123,7 +123,7 @@ export function Welcome({
     <section
       ref={section}
       aria-labelledby={titleId}
-      className={`@container rounded-[24px] bg-paper p-5 shadow-card transition-[opacity,translate] duration-500 ease-out-expo starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none sm:rounded-[28px] sm:p-[26px] ${className}`}
+      className={`@container rounded-[24px] bg-paper p-[18px] shadow-card transition-[opacity,translate] duration-500 ease-out-expo starting:translate-y-2 starting:opacity-0 motion-reduce:transition-none ${className}`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
