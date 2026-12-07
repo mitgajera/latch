@@ -246,21 +246,26 @@ export function unlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLot
 
 // Part of the latch, closed at the current price. The position includes unsettled funding, as the
 // liquidation price does.
-export function partialUnlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, shareBps: bigint) {
+export function partialUnlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, shareBps: bigint, bufferBps: bigint) {
   const position: Position = {
     collateralLamports: account.nativeSolLamports,
     shortLamports: shortBaseLots * live.base.baseLotLamports,
     entryPriceMicroUsd: entryPriceMicroUsd(account.position, live.base.baseLotLamports),
     usdcBalanceMicroUsd: account.quoteBalanceMicroUsd + account.position.unsettledFundingMicroUsd,
   };
-  return planPartialUnlatch(position, live.base.baseLotLamports, shareBps, live.markPriceMicroUsd, (collateral, short) =>
-    resolveMarketForPosition(live.base, live.tiers, live.curve, collateral, short),
+  return planPartialUnlatch(
+    position,
+    live.base.baseLotLamports,
+    shareBps,
+    { markMicroUsd: live.markPriceMicroUsd, indexMicroUsd: live.indexPriceMicroUsd },
+    bufferBps,
+    (collateral, short) => resolveMarketForPosition(live.base, live.tiers, live.curve, collateral, short),
   );
 }
 
-function partialSummary(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint) {
+function partialSummary(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, bufferBps: bigint) {
   return PARTIAL_SHARES_BPS.flatMap((shareBps) => {
-    const plan = partialUnlatchPlan(live, account, shortBaseLots, shareBps);
+    const plan = partialUnlatchPlan(live, account, shortBaseLots, shareBps, bufferBps);
     if (!plan) return [];
     return [
       {
@@ -307,7 +312,7 @@ export function summarizeAccount(live: LiveMarket, account: LiveAccount | null, 
     fundingPerDayMicroUsd: fundingPerDayMicroUsd(shortLamports, live.markPriceMicroUsd, live.hourlyFundingRate),
     liquidationPriceMicroUsd: liquidationPriceMicroUsd(position, market),
     safety: safetyLevel(riskMultipleBps(position, market, live.indexPriceMicroUsd)),
-    unlatch: { quote, plan, partials: partialSummary(live, account, shortBaseLots) },
+    unlatch: { quote, plan, partials: partialSummary(live, account, shortBaseLots, bufferBps) },
   };
 }
 
@@ -436,7 +441,7 @@ export async function unlatchTransaction(authority: Authority, signIn?: PhoenixS
   }
 
   if (shareBps !== undefined && shareBps < 10_000n) {
-    const partial = partialUnlatchPlan(live, account, shortBaseLots, shareBps);
+    const partial = partialUnlatchPlan(live, account, shortBaseLots, shareBps, config.reserveBufferBps);
     if (!partial) throw new UserError("That share cannot be split off right now. Unlatch all of it, or pick another share.", 409);
     const instructions = await buildPartialUnlatchInstructions(ctx, authority, partial);
     return {

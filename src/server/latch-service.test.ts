@@ -128,8 +128,8 @@ describe("partial unlatch", () => {
 
   it("counts unsettled funding owed, so the rest liquidates no sooner than the whole latch does", () => {
     const owing = account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }, -500n, -20_000_000n);
-    const clean = partialUnlatchPlan(live, account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }), 500n, 5_000n)!;
-    const plan = partialUnlatchPlan(live, owing, 500n, 5_000n)!;
+    const clean = partialUnlatchPlan(live, account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }), 500n, 5_000n, 2_000n)!;
+    const plan = partialUnlatchPlan(live, owing, 500n, 5_000n, 2_000n)!;
     expect(plan.withdrawLamports).toBeLessThan(clean.withdrawLamports);
     expect(plan.remaining.usdcBalanceMicroUsd).toBe(5_000_000n - 20_000_000n + plan.pnlMicroUsd - plan.feeMicroUsd);
     const summary = summarizeAccount(live, owing, 2_000n);
