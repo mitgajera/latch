@@ -56,8 +56,8 @@ export async function protectedMoments(request: Request, authority: Authority): 
     .map((t) => {
       const start = t.lockedAt!.getTime();
       const ended = ENDED.has(t.status);
-      // Triggers do not store when they let go; the time limit is the latest it could have been.
-      const end = ended ? Math.min(now, start + t.maxHours * 3_600_000) : null;
+      // Older triggers did not store when they let go; for those the time limit is the latest it could have been.
+      const end = ended ? (t.releasedAt?.getTime() ?? Math.min(now, start + t.maxHours * 3_600_000)) : null;
       return {
         kind: t.kind,
         title: t.kind === "odds" ? "Odds Shield" : t.kind === "earn" ? "Earn Autopilot" : "Price Shield",
