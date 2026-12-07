@@ -235,12 +235,12 @@ function Side({ address, entries }: { address: string; entries: ActivityEntry[] 
   );
 }
 
-// The side panels beside the feed on wide screens, above it on phones.
+// The side panels to the right of the feed on wide screens, staying in view while it scrolls; above it on phones.
 function Columns({ side, children }: { side: ReactNode; children: ReactNode }) {
   return (
-    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] lg:items-start lg:gap-5">
-      {side}
-      <div className="min-w-0">{children}</div>
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)] lg:items-start lg:gap-6">
+      <div className="lg:sticky lg:top-[84px] lg:col-start-2 lg:row-start-1">{side}</div>
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
     </div>
   );
 }
