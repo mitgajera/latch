@@ -99,38 +99,43 @@ export function StakeCard({
   const enabled = wallet.configured && wallet.ready && (!wallet.address || !wallet.canSign || canSend);
 
   return (
-    <section aria-labelledby="stake-heading" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+    <section
+      aria-labelledby="stake-heading"
+      className="lift rounded-[20px] bg-card p-[18px] shadow-[0_0_0_1px_var(--color-line)] md:p-[22px]"
+    >
       <div className="flex items-center justify-between gap-3">
-        <h2 id="stake-heading" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
+        <h2 id="stake-heading" className="font-display text-[15px] leading-tight font-medium tracking-[-0.015em]">
           While your SOL is free
         </h2>
+        <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] font-semibold text-muted shadow-[0_0_0_1px_var(--color-line)]">
+          {rate ? "live rate" : "rate loading"}
+        </span>
       </div>
       <p className="mt-1 text-sm leading-relaxed text-muted">Stake it so it still earns. Latch swaps it back to SOL when you latch or ask.</p>
 
-      <div className="mt-3 grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
-        <TokenLogo name="jitosol" size={28} />
-        <p className="min-w-0">
-          <b className="block text-[14px] font-semibold">JitoSOL</b>
-          <small className="text-[12px] text-muted">Jito, adds block tips</small>
-        </p>
-        <span className="tabular text-right">
-          <span className="block font-display text-xl leading-none font-medium">{rate ? rate.replace(" a year", "") : "‒"}</span>
-          <small className="text-[11.5px] text-muted">{rate ? "a year, now" : !wallet.address ? "rate after sign-in" : unavailable ? "rate not available" : "loading"}</small>
-        </span>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div aria-label="Staking with JitoSOL" className="grid gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_2px_var(--color-ink)]">
+          <span className="flex items-center gap-[7px] text-[13.5px] font-semibold">
+            <TokenLogo name="jitosol" size={20} />
+            JitoSOL
+          </span>
+          <span className="tabular font-display text-xl leading-none font-medium">{rate ? rate.replace(" a year", "") : "‒"}</span>
+          <small className="text-[11.5px] leading-snug text-muted">
+            {rate ? "Jito, adds block tips" : !wallet.address ? "Rate after sign-in" : unavailable ? "Rate not available" : "Loading"}
+          </small>
+        </div>
+        <div className="grid gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
+          <span className="text-[13.5px] font-semibold">Staked</span>
+          <span className="tabular font-display text-xl leading-none font-medium">
+            {summary ? `${sol(staked, staked > 0n && staked < 10_000_000n ? 4 : 2)} SOL` : "‒"}
+          </span>
+          <small className="tabular text-[11.5px] leading-snug text-muted">
+            {summary && price && staked > 0n ? `${usd(lamportsToUsd(staked, price))}, earning` : "Stake to start earning"}
+          </small>
+        </div>
       </div>
 
-      <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
-        <div className="text-[13px] text-forest-soft">Staked</div>
-        <div className="tabular font-display text-[34px] font-medium tracking-[-0.04em] sm:text-[40px]">
-          {summary ? `${sol(staked, staked > 0n && staked < 10_000_000n ? 4 : 2)} SOL` : "‒"}
-        </div>
-        <div className="tabular text-[13px] text-forest-soft">
-          {summary && price && staked > 0n ? `${usd(lamportsToUsd(staked, price))}, ` : ""}
-          {staked > 0n ? (rate ? `earning ${rate} while staked` : "earning while staked") : rate ? `Stake to start earning ${rate}` : "Stake to start earning"}
-        </div>
-      </div>
-
-      <div role="group" aria-label="Stake or unstake" className="mt-4 flex rounded-full bg-card p-[3px]">
+      <div role="group" aria-label="Stake or unstake" className="mt-4 flex rounded-full bg-canvas p-[3px]">
         {(["stake", "unstake"] as const).map((option) => (
           <button
             key={option}
@@ -145,7 +150,7 @@ export function StakeCard({
         ))}
       </div>
 
-      <div className="mt-3 rounded-[18px] bg-card px-[18px] py-3.5 transition-shadow duration-200 has-[input:focus]:bg-paper has-[input:focus]:shadow-[0_0_0_1px_var(--color-forest),0_0_0_4px_rgba(15,61,48,.08)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
+      <div className="mt-3 rounded-[18px] bg-paper px-[18px] py-3.5 transition-shadow duration-200 has-[input:focus]:bg-paper has-[input:focus]:shadow-[0_0_0_1px_var(--color-forest),0_0_0_4px_rgba(15,61,48,.08)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
         <label htmlFor="stake-amount" className="text-[13px] text-muted">
           {direction === "stake" ? "SOL to stake" : "SOL to unstake"}
         </label>
