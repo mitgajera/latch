@@ -40,7 +40,7 @@ function labelSide(events: MarketEvent[], i: number): keyof typeof LABEL_ALIGN {
 
 // The next two weeks as a strip: one column per day, a marker for now, and each big moment as a
 // forest bar on its day. Scrolls sideways on phones, fills the width on desktop.
-export function ProtectTimeline({ now }: { now: number }) {
+export function ProtectTimeline({ now, covered = null }: { now: number; covered?: Set<number> | null }) {
   const start = startOfDay(now);
   const end = start + DAYS * DAY;
   const events = EVENTS.filter((event) => event.at >= now && event.at < end);
@@ -49,7 +49,11 @@ export function ProtectTimeline({ now }: { now: number }) {
     <section className={`${panel} lift`} aria-labelledby="timeline-title">
       <PanelHead title={<span id="timeline-title">Next 14 days</span>}>
         <span className="text-[12.5px] text-muted">
-          {events.length === 0 ? "No big moments" : `${events.length} big moment${events.length === 1 ? "" : "s"}`}
+          {events.length === 0
+            ? "No big moments"
+            : covered
+              ? `${events.filter((event) => covered.has(event.at)).length} of ${events.length} moments shielded`
+              : `${events.length} big moment${events.length === 1 ? "" : "s"}`}
         </span>
       </PanelHead>
       <div className="no-scrollbar -mx-[18px] overflow-x-auto px-[18px] md:-mx-[22px] md:px-[22px]">
@@ -70,20 +74,23 @@ export function ProtectTimeline({ now }: { now: number }) {
               );
             })}
           </ol>
-          {events.map((event, i) => (
+          {events.map((event, i) => {
+            const off = covered !== null && !covered.has(event.at);
+            return (
             <div key={event.id}>
               <span
                 aria-hidden="true"
                 style={{ left: `${at(event.at)}%`, animationDelay: `${200 + i * 80}ms` }}
-                className="absolute bottom-[40px] h-11 w-4 -translate-x-1/2 origin-bottom animate-grow-y rounded-t-lg rounded-b-sm bg-forest"
+                className={`absolute bottom-[40px] w-4 -translate-x-1/2 origin-bottom animate-grow-y rounded-t-lg rounded-b-sm ${off ? "h-6 border border-dashed border-chart-guide bg-paper" : "h-11 bg-forest"}`}
               />
               <span style={{ left: `${at(event.at)}%` }} className={`absolute top-0 grid leading-tight ${LABEL_ALIGN[labelSide(events, i)]}`}>
-                <b className="text-[12.5px] font-semibold">{short(event)}</b>
-                <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{until(event.at, now)}</small>
-                <i aria-hidden="true" className="mt-1 h-3 w-px bg-forest" />
+                <b className={`text-[12.5px] font-semibold ${off ? "text-muted" : ""}`}>{short(event)}</b>
+                <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{off ? "not covered" : until(event.at, now)}</small>
+                <i aria-hidden="true" className={`mt-1 h-3 w-px ${off ? "bg-chart-guide" : "bg-forest"}`} />
               </span>
             </div>
-          ))}
+            );
+          })}
           <span
             aria-hidden="true"
             style={{ left: `${at(now)}%` }}
@@ -98,7 +105,7 @@ export function ProtectTimeline({ now }: { now: number }) {
       <p className="sr-only">
         {events.length === 0
           ? "No big moments in the next 14 days."
-          : events.map((event) => `${event.title} ${until(event.at, now)}.`).join(" ")}
+          : events.map((event) => `${event.title} ${until(event.at, now)}${covered && !covered.has(event.at) ? ", not covered" : ""}.`).join(" ")}
       </p>
     </section>
   );

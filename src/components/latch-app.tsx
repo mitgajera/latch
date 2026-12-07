@@ -9,7 +9,7 @@ import { useNow } from "./event-shield";
 import { Figure, usdFormat } from "./figure";
 import { GLYPHS, Glyph, PanelHead, Tag, TokenLogo, panel } from "./kit";
 import { LatchCard } from "./latch-card";
-import { useAutopilotActive, useDropChance, useLatchedSince } from "./home-signals";
+import { useAutopilotActive, useDropChance, useLatchedSince, useShieldedMoments } from "./home-signals";
 import { LatchedCard, LatchedChartCard, ShareActions } from "./latched-view";
 import { Simulator } from "./simulator";
 import { ChartState } from "./state-panel";
@@ -189,7 +189,7 @@ function StatusRow({ latched, autopilot, next, now }: { latched: boolean; autopi
   );
 }
 
-function ComingUp({ events, now, drop, latched }: { events: MarketEvent[]; now: number | null; drop: { percent: number; url: string } | null; latched: boolean }) {
+function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEvent[]; now: number | null; drop: { percent: number; url: string } | null; latched: boolean; shielded: Set<number> | null }) {
   return (
     <section className={`${panel} lift`}>
       <PanelHead title="Coming up">
@@ -204,7 +204,7 @@ function ComingUp({ events, now, drop, latched }: { events: MarketEvent[]; now: 
         <ul className="stagger">
           {events.map((event) => (
             <li key={event.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px] first:border-t-0 first:pt-0.5">
-              <span className={`grid size-9 place-items-center rounded-xl ${latched ? "bg-forest text-mint" : "bg-card text-ink-2"}`}>
+              <span className={`grid size-9 place-items-center rounded-xl ${latched || shielded?.has(event.at) ? "bg-forest text-mint" : "bg-card text-ink-2"}`}>
                 <Glyph>{GLYPHS.calendar}</Glyph>
               </span>
               <span className="min-w-0">
@@ -213,8 +213,8 @@ function ComingUp({ events, now, drop, latched }: { events: MarketEvent[]; now: 
                   {rowDay.format(event.at)} · {rowTime.format(event.at)} ET
                 </small>
               </span>
-              <Tag on={latched} className="tabular">
-                {latched ? "Shielded" : `in ${shortCountdown(event.at, now)}`}
+              <Tag on={latched || shielded?.has(event.at)} className="tabular">
+                {latched || shielded?.has(event.at) ? "Shielded" : `in ${shortCountdown(event.at, now)}`}
               </Tag>
             </li>
           ))}
@@ -277,6 +277,7 @@ export function HomeScreen() {
   const { market, price, prices, marketDown, account, accountError, accountLoading, staking, refresh, afterSend, holding, setHolding } = useAppData();
   const now = useNow();
   const autopilot = useAutopilotActive() === true;
+  const shielded = useShieldedMoments();
   const events = now === null ? [] : upcomingEvents(now, 2);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
@@ -352,7 +353,7 @@ export function HomeScreen() {
               <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} since={since} autopilot={autopilot} />
             </div>
             <div className="order-4 animate-rise [animation-delay:180ms]">
-              <ComingUp events={events} now={now} drop={drop} latched />
+              <ComingUp events={events} now={now} drop={drop} latched shielded={shielded} />
             </div>
           </div>
         </div>
@@ -424,7 +425,7 @@ export function HomeScreen() {
             </div>
           </div>
           <div className="order-4 animate-rise [animation-delay:180ms]">
-            <ComingUp events={events} now={now} drop={drop} latched={false} />
+            <ComingUp events={events} now={now} drop={drop} latched={false} shielded={shielded} />
           </div>
         </div>
       </div>

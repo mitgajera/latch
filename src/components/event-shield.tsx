@@ -11,6 +11,7 @@ import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
 import { Title } from "./kit";
+import { useShieldedMoments } from "./home-signals";
 import { ProtectTimeline } from "./protect-timeline";
 import { Replay } from "./replay";
 import { RulesPreview } from "./rules-preview";
@@ -478,6 +479,7 @@ function ShieldBand() {
 
 // latched: the viewer has a latch on, so the intro speaks to deciding when to unlatch.
 export function EventShield({ latched = false }: { latched?: boolean }) {
+  const shielded = useShieldedMoments();
   const wallet = useWallet();
   const now = useNow();
   const odds = useOdds();
@@ -512,7 +514,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
       </div>
 
-      {now !== null && <ProtectTimeline now={now} />}
+      {now !== null && <ProtectTimeline now={now} covered={shielded} />}
 
       <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
         <div className="stagger grid content-start gap-3.5">

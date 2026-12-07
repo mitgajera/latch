@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { TokenLogo } from "./kit";
 import { ChartState } from "./state-panel";
 import { fetchGauge, type GaugeJson } from "@/lib/client/gauge";
 import { mixSeries, sameValues, useTween, useTweenedNumber } from "@/lib/client/motion";
@@ -311,18 +312,21 @@ export function FearGauge({ now }: { now: number | null }) {
       </div>
       <p className="mt-2 max-w-[440px] text-[15px] leading-snug text-ink">{headline}</p>
       <Chart gauge={gauge} />
-      <p className="mt-3 text-xs leading-relaxed text-muted">
-        Each point is the chance SOL closes below that price. Source:{" "}
-        <a
-          href={gauge.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
-        >
-          Kalshi
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-        . Market odds, not advice.
+      <p className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+        <TokenLogo name="kalshi" size={20} />
+        <span>
+          From{" "}
+          <a
+            href={gauge.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+          >
+            Kalshi
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>{" "}
+          odds for the close. Market odds, not advice.
+        </span>
       </p>
     </article>
   );

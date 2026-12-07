@@ -86,3 +86,38 @@ export function useDropChance(priceMicroUsd: string | null, dropShare = 0.1): { 
   const percent = b.x === a.x ? b.y : a.y + ((target - a.x) / (b.x - a.x)) * (b.y - a.y);
   return { percent, url: gauge.url };
 }
+
+const SHIELD_ACTIVE = new Set(["scheduled", "locking", "locked", "unlocking"]);
+
+// The times of the moments an Event Shield is set for, for the signed-in wallet. Read only; null
+// until known or when signed out.
+export function useShieldedMoments(): Set<number> | null {
+  const wallet = useWallet();
+  const [state, setState] = useState<{ address: string; at: Set<number> } | null>(null);
+  const address = wallet.address;
+  const accessToken = wallet.accessToken;
+  useEffect(() => {
+    if (!address) return;
+    let alive = true;
+    const load = async () => {
+      const token = await accessToken();
+      if (!token || !alive) return;
+      const response = await fetch("/api/shield", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ authority: address }),
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { shields?: { eventAt: number; status: string }[] };
+      const at = new Set((data.shields ?? []).filter((s) => SHIELD_ACTIVE.has(s.status)).map((s) => s.eventAt));
+      if (alive) setState({ address, at });
+    };
+    load().catch(() => {});
+    const timer = setInterval(() => load().catch(() => {}), REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [address, accessToken]);
+  return address && state?.address === address ? state.at : null;
+}
