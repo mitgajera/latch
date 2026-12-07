@@ -93,7 +93,7 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
       // One unreadable transaction should not hide the rest of the page.
       console.error(error);
     }
-    if (raw) return classifyTransaction(raw as unknown as RawTransaction, phoenixProgramAddress, trader);
+    if (raw) return classifyTransaction(raw as unknown as RawTransaction, phoenixProgramAddress, trader, authority);
     // Listed but not readable right now: show it plainly rather than drop it.
     return {
       signature: info.signature,
@@ -101,6 +101,7 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
       time: info.blockTime === null ? null : Number(info.blockTime),
       lamports: 0n,
       ok: info.err === null,
+      byAutopilot: false,
     };
   });
 

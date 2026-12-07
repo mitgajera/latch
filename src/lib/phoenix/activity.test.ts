@@ -96,7 +96,7 @@ describe("classifyTransaction", () => {
       PROGRAM,
       TRADER,
     );
-    expect(entry).toEqual({ signature: "5igSig", kind: "latch", time: 1_763_600_000, lamports: 1_000_000_000n, ok: true });
+    expect(entry).toEqual({ signature: "5igSig", kind: "latch", time: 1_763_600_000, lamports: 1_000_000_000n, ok: true, byAutopilot: false });
   });
 
   it("calls a reduce-only buy plus a withdrawal an unlatch, with the SOL that came back", () => {
@@ -135,11 +135,35 @@ describe("classifyTransaction", () => {
     expect(classifyTransaction(wrapped, PROGRAM, TRADER).kind).toBe("latch");
   });
 
-  it("calls a buy that is not reduce-only, a sell without a deposit, or another program's data other", () => {
+  it("calls a buy that is not reduce-only, or another program's lookalike data, other", () => {
     expect(classifyTransaction(tx([phoenix(order(Side.Bid, false))]), PROGRAM, TRADER).kind).toBe("other");
-    expect(classifyTransaction(tx([phoenix(order(Side.Ask, false))]), PROGRAM, TRADER).kind).toBe("other");
-    const lookalike: RawInstruction = { programIdIndex: 3, accounts: [], data: base58.decode(id("sync_native")) };
-    expect(classifyTransaction(tx([lookalike, phoenix(order(Side.Ask, false))]), PROGRAM, TRADER).kind).toBe("other");
+    const lookalike: RawInstruction = { programIdIndex: 3, accounts: [], data: base58.decode(id("delegate_trader")) };
+    expect(classifyTransaction(tx([lookalike]), PROGRAM, TRADER).kind).toBe("other");
+  });
+
+  it("calls a sell of SOL already in the account a latch, as autopilot makes it", () => {
+    expect(classifyTransaction(tx([phoenix(order(Side.Ask, false))]), PROGRAM, TRADER).kind).toBe("latch");
+  });
+
+  it("reads a delegation to another key as autopilot on and one back to the wallet as autopilot off", () => {
+    const keeper = "SysvarRent111111111111111111111111111111111";
+    // Accounts: program, two Phoenix accounts, the authority, the trader, the new delegate.
+    const delegate = (to: number): RawInstruction => ({ programIdIndex: 2, accounts: [2, 3, 3, 0, 1, to], data: base58.decode(id("delegate_trader")) });
+    const on = tx([transfer, phoenix(id("sync_native")), delegate(4)], { traderBefore: 0n, traderAfter: 100_000_000n });
+    on.transaction.message.accountKeys = [WALLET, TRADER, PROGRAM, SYSTEM, keeper];
+    const onEntry = classifyTransaction(on, PROGRAM, TRADER, WALLET);
+    expect(onEntry.kind).toBe("autopilot-on");
+    expect(onEntry.lamports).toBe(100_000_000n);
+    expect(classifyTransaction(tx([delegate(0)]), PROGRAM, TRADER, WALLET).kind).toBe("autopilot-off");
+  });
+
+  it("marks a step signed by another key than the wallet as autopilot's, and none without a wallet", () => {
+    const keeper = "SysvarRent111111111111111111111111111111111";
+    const raw = tx([phoenix(order(Side.Ask, false))]);
+    raw.transaction.message.accountKeys = [keeper, TRADER, PROGRAM, SYSTEM];
+    expect(classifyTransaction(raw, PROGRAM, TRADER, WALLET).byAutopilot).toBe(true);
+    expect(classifyTransaction(raw, PROGRAM, TRADER).byAutopilot).toBe(false);
+    expect(classifyTransaction(tx([phoenix(order(Side.Ask, false))]), PROGRAM, TRADER, WALLET).byAutopilot).toBe(false);
   });
 
   it("does not call a withdrawal next to an order SOL returned", () => {

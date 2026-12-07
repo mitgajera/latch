@@ -81,7 +81,7 @@ export function toProofEntry(
   if (!entry.ok) return null;
   let kind: ProofKind;
   if (isSettlement(raw, phoenixProgram)) kind = "settle";
-  else if (entry.kind === "other") return null;
+  else if (entry.kind === "other" || entry.kind === "autopilot-on" || entry.kind === "autopilot-off") return null;
   else kind = entry.kind;
   const lamports = entry.lamports < 0n ? -entry.lamports : entry.lamports;
   return { wallet, signature: entry.signature, kind, time: entry.time, lamports };
