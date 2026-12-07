@@ -28,6 +28,20 @@ export const icons = {
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2.5" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="6.5" y="3" width="11" height="18" rx="2.5" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
+  bolt: <path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z" />,
+  shield: <path d="M12 3 19.5 5.8v5.7c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V5.8z" />,
   external: <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />,
   arrow: <path d="M9 6l6 6-6 6" />,
   mail: (

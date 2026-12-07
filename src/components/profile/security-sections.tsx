@@ -8,7 +8,7 @@ import { api, ApiError } from "@/lib/client/api";
 import { lamportsToSolInput, sol, solToLamports } from "@/lib/client/format";
 import { maxWithdrawLamports, verifyWithdrawTransaction, WITHDRAW_FEE_LAMPORTS } from "@/lib/solana/withdraw";
 import { btnInk, btnLine } from "../buttons";
-import { Group, Pill, Row, Section } from "./ui";
+import { Group, icons, Pill, Row, Section } from "./ui";
 import type { Account, Loadable } from "./use-profile-data";
 
 const inputClass =
@@ -18,8 +18,6 @@ const inputClass =
 export function SecuritySection() {
   const wallet = useWallet();
   const [state, setState] = useState<"idle" | "working" | "confirm-remove" | "error">("idle");
-  if (!wallet.embedded) return null;
-
   const act = (work: () => Promise<void>) => {
     setState("working");
     work().then(
@@ -29,12 +27,11 @@ export function SecuritySection() {
   };
 
   return (
-    <Section
-      title="Security"
-      description="Protect this wallet with an authenticator app, such as Google Authenticator or 1Password. Once it is on, Privy asks for its 6 digit code before you send, latch or unlatch."
-    >
+    <Section title="Security">
       <Group>
+        {wallet.embedded && (
         <Row
+          icon={icons.phone}
           label={
             <span className="flex items-center gap-2">
               Authenticator app <Pill tone={wallet.authenticatorOn ? "mint" : "amber"}>{wallet.authenticatorOn ? "On" : "Off"}</Pill>
@@ -83,6 +80,10 @@ export function SecuritySection() {
               Set up
             </button>
           )}
+        </Row>
+        )}
+        <Row icon={icons.wallet} label="Only your wallet can withdraw" detail="Phoenix enforces it on chain, for every key but yours.">
+          <Pill tone="mint">On chain</Pill>
         </Row>
       </Group>
     </Section>
