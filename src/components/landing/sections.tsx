@@ -163,7 +163,7 @@ const SAFETY = [
 
 export function WhySafe() {
   return (
-    <section aria-labelledby="safe-title" className="bg-card">
+    <section id="safe" aria-labelledby="safe-title" className="scroll-mt-8 bg-card">
       <div className={`${container} grid gap-12 py-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:py-28`}>
         <div className="lg:sticky lg:top-12 lg:self-start">
           <h2 id="safe-title" className={sectionTitle}>

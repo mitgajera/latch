@@ -27,7 +27,7 @@ export function ShieldSection() {
   const events = now === null ? null : upcomingEvents(now, 3);
 
   return (
-    <section aria-labelledby="shield-title" className="bg-sky text-sky-ink">
+    <section id="shields" aria-labelledby="shield-title" className="scroll-mt-8 bg-sky text-sky-ink">
       <div className={`${container} grid gap-14 py-24 lg:grid-cols-12 lg:gap-10 lg:py-32`}>
         <div className="flex flex-col items-start gap-6 lg:col-span-5">
           <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-sky-ink text-sky">

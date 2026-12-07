@@ -1,25 +1,44 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/logo";
 import { motion } from "./motion";
-import { container, primaryButton } from "./styles";
+import { NextMoment } from "./next-moment";
+import { container } from "./styles";
 
-const linkClass = "rounded-md text-[15px] text-forest-soft transition-colors hover:text-paper focus-visible:outline-mint";
+const linkClass = "self-start rounded-md text-[15px] text-forest-soft transition-colors hover:text-paper focus-visible:outline-mint";
+
+const COLUMNS = [
+  {
+    title: "Product",
+    links: [
+      { label: "Home", href: "/app" },
+      { label: "Protect", href: "/app/protect" },
+      { label: "Earn", href: "/app/earn" },
+      { label: "Activity", href: "/app/activity" },
+    ],
+  },
+  {
+    title: "Learn",
+    links: [
+      { label: "How it works", href: "/#how" },
+      { label: "Event Shield", href: "/#shields" },
+      { label: "Guide", href: "/learn" },
+    ],
+  },
+  {
+    title: "Proof",
+    links: [
+      { label: "Mainnet proof", href: "/proof" },
+      { label: "Safety model", href: "/#safe" },
+      { label: "Source code", href: "https://github.com/mitgajera/latch" },
+    ],
+  },
+];
 
 // The page closes back on the hero's forest field, with the latched line drawn flat across it once more.
 export function LandingFooter() {
   return (
     <footer className={`${motion.night} text-paper`}>
-      <div className={`${container} flex flex-col gap-10 pt-24 lg:pt-36`}>
-        <p className="max-w-[900px] font-display text-[44px] leading-[0.98] font-medium tracking-[-0.04em] text-balance sm:text-[64px] lg:text-[88px]">
-          Keep your SOL. <span className="text-mint">Keep its value.</span>
-        </p>
-        <Link
-          href="/app"
-          className={`${primaryButton} h-14 self-start px-7 text-[17px]`}
-        >
-          Open app
-        </Link>
-      </div>
+      <NextMoment />
 
       <div aria-hidden="true" className={`relative mt-20 h-6 lg:mt-28 ${motion.closeLine}`}>
         <span className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 bg-mint" />
@@ -40,16 +59,23 @@ export function LandingFooter() {
               , on Solana.
             </p>
           </div>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-8 gap-y-3">
-            <Link href="/learn" className={linkClass}>
-              Learn
-            </Link>
-            <Link href="/app" className={linkClass}>
-              Open app
-            </Link>
-            <a href="https://github.com/mitgajera/latch" target="_blank" rel="noreferrer" className={linkClass}>
-              GitHub
-            </a>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-8 sm:grid-cols-3">
+            {COLUMNS.map((column) => (
+              <div key={column.title} className="flex flex-col gap-3">
+                <h3 className="text-[13px] font-semibold text-paper">{column.title}</h3>
+                {column.links.map((link) =>
+                  link.href.startsWith("http") ? (
+                    <a key={link.label} href={link.href} target="_blank" rel="noreferrer" className={linkClass}>
+                      {link.label}
+                    </a>
+                  ) : (
+                    <Link key={link.label} href={link.href} className={linkClass}>
+                      {link.label}
+                    </Link>
+                  ),
+                )}
+              </div>
+            ))}
           </nav>
         </div>
 
