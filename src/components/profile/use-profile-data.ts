@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { fetchActivity, type ActivityEntry } from "@/app/app/activity/activity-api";
 import { api, type AccountSummary } from "@/lib/client/api";
 
-const MARKET_REFRESH_MS = 30_000;
 // The summary reads at most this many pages of 25 transactions. Kept small because the activity
 // route allows 20 calls a minute and each page reads up to 25 transactions.
 export const HISTORY_PAGE_LIMIT = 3;
@@ -12,25 +11,6 @@ export const HISTORY_PAGE_LIMIT = 3;
 export type Account = AccountSummary & { walletLamports: string };
 
 export type Loadable<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
-
-export function usePrice(): string | null {
-  const [price, setPrice] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
-      api
-        .market()
-        .then((m) => alive && setPrice(m.markPriceMicroUsd))
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, MARKET_REFRESH_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
-  return price;
-}
 
 // Mount with `key={address}` so a new wallet starts from loading and never shows the last one's data.
 export function useAccount(address: string): [Loadable<Account>, () => void] {

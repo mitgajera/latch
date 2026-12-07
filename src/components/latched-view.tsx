@@ -1,11 +1,12 @@
 "use client";
 
-import { EarningsGuard } from "./earnings-guard";
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
+import { GLYPHS, Glyph } from "./kit";
+import { Sheet } from "./sheet";
 import { ChartState } from "./state-panel";
 import { reserveSol } from "./flow-copy";
-import { FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
+import { DoneMark, FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import type { AccountSummary } from "@/lib/client/api";
@@ -38,16 +39,16 @@ const DOT_STAGGER_MS = 28;
 function SafetyDots({ level, label }: { level: keyof typeof SAFETY; label: string }) {
   const total = DOT_ROWS * DOT_COLUMNS;
   const filled = Math.round(total * (1 - SAFETY[level].marker));
-  const tone = level === "safe" ? "bg-forest" : "bg-amber-ink";
+  const tone = level === "safe" ? "bg-mint" : "bg-amber";
   return (
-    <div role="img" aria-label={label} className="mt-4 grid w-fit grid-flow-col grid-cols-[repeat(10,0.625rem)] grid-rows-5 gap-[7px]">
+    <div role="img" aria-label={label} className="grid w-fit flex-none grid-flow-col grid-cols-[repeat(10,0.375rem)] grid-rows-5 gap-1">
       {Array.from({ length: total }, (_, i) => {
         const column = Math.floor(i / DOT_ROWS);
         return (
           <span
             key={i}
             style={{ transitionDelay: `${column * DOT_STAGGER_MS}ms` }}
-            className={`size-2.5 rounded-full transition-[background-color,scale] duration-300 ease-out-expo starting:scale-50 starting:bg-line motion-reduce:transition-none ${i < filled ? tone : "bg-line"}`}
+            className={`size-1.5 rounded-full transition-[background-color,scale] duration-300 ease-out-expo starting:scale-50 starting:bg-white/15 motion-reduce:transition-none ${i < filled ? tone : "bg-white/15"}`}
           />
         );
       })}
@@ -55,16 +56,88 @@ function SafetyDots({ level, label }: { level: keyof typeof SAFETY; label: strin
   );
 }
 
-export function LatchedView({
+type LatchedProps = { summary: Latched; priceMicroUsd: string };
+
+function marketValue(summary: Latched, priceMicroUsd: string): bigint {
+  return (BigInt(summary.shortLamports) * BigInt(priceMicroUsd)) / 1_000_000_000n;
+}
+
+// The two-tone heading over the latched Home: what is happening, then the plain statement.
+export function LatchedTitle({ summary, priceMicroUsd }: LatchedProps) {
+  const marketNow = marketValue(summary, priceMicroUsd);
+  const diff = marketNow - BigInt(summary.heldValueMicroUsd);
+  return (
+    <div>
+      <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
+        <span className="block text-muted">Your {sol(summary.shortLamports)} SOL is latched.</span>
+        <span className="block">
+          Holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />.
+        </span>
+      </h1>
+      <p className="tabular mt-2.5 max-w-[560px] text-sm text-muted">
+        {diff === 0n ? (
+          "SOL is exactly where you latched it."
+        ) : (
+          <>
+            Unlatched, it would be worth <Figure value={Number(marketNow)} format={microUsd} animate="roll" /> right now,{" "}
+            <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" /> {diff < 0n ? "less" : "more"}. Your value has not moved.
+          </>
+        )}
+      </p>
+      <ShareActions summary={summary} />
+    </div>
+  );
+}
+
+// Market value against the held value since the latch, with drag-to-read.
+export function LatchedChart({ summary, pricesUsd, priceMicroUsd }: LatchedProps & { pricesUsd: number[] }) {
+  const wide = useWide();
+  const shortSol = Number(summary.shortLamports) / 1e9;
+  const held = Number(summary.heldValueMicroUsd) / 1e6;
+  // Stable between renders, so the chart only compares and morphs when the prices really change.
+  const market = useMemo(() => pricesUsd.map((p) => p * shortSol), [pricesUsd, shortSol]);
+  const marketNow = marketValue(summary, priceMicroUsd);
+  if (market.length <= 1) {
+    // The page does not say whether prices are still coming or failed to load, so this stays
+    // calm and static rather than pulsing as if a load were always in progress.
+    return (
+      <ChartState kind="empty" className="h-[260px] lg:h-[330px]">
+        The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way.
+      </ChartState>
+    );
+  }
+  return (
+    <div className="h-[240px] lg:h-[330px]">
+      <FlatlineChart
+        market={market}
+        heldValue={held}
+        latchIndex={0}
+        heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
+        marketLabel={`If not latched ${usd(marketNow)}`}
+        heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
+        marketPill={
+          <>
+            Market <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
+          </>
+        }
+        height={wide ? 330 : 240}
+        formatAxis={(v) => usd(BigInt(Math.round(v * 1e6)))}
+        formatValue={(v) => usd(BigInt(Math.round(v * 1e6)))}
+        heldName="Latched"
+        marketName="Market"
+      />
+    </div>
+  );
+}
+
+// The forest card: the held value, what it earns, how safe it is, and Unlatch. Review and done
+// open in a sheet over the page.
+export function LatchedCard({
   summary,
-  pricesUsd,
   priceMicroUsd,
   onUnlatched,
   onHoldChange,
-}: {
-  summary: Latched;
-  pricesUsd: number[];
-  priceMicroUsd: string;
+}: LatchedProps & {
   onUnlatched: () => void;
   onHoldChange?: (holding: boolean) => void;
 }) {
@@ -86,13 +159,6 @@ export function LatchedView({
     setSentPlan(summary.unlatch.plan);
     void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing to unlatch.", setLabel));
   };
-  const wide = useWide();
-  const shortSol = Number(summary.shortLamports) / 1e9;
-  const held = Number(summary.heldValueMicroUsd) / 1e6;
-  // Stable between renders, so the chart only compares and morphs when the prices really change.
-  const market = useMemo(() => pricesUsd.map((p) => p * shortSol), [pricesUsd, shortSol]);
-  const marketNow = BigInt(summary.shortLamports) * BigInt(priceMicroUsd) / 1_000_000_000n;
-  const diff = marketNow - BigInt(summary.heldValueMicroUsd);
   const plan = summary.unlatch.plan;
   const safety = SAFETY[summary.safety];
   const pending = BigInt(summary.unsettledFundingMicroUsd);
@@ -118,60 +184,82 @@ export function LatchedView({
   const doneReserve = reserveSol((sentPlan ?? plan).reserveLamports);
   const backValue =
     ((BigInt(plan.withdrawNowLamports) + BigInt(plan.reserveLamports)) * BigInt(priceMicroUsd)) / 1_000_000_000n;
+  const atRisk = hasPrice(summary.liquidationPriceMicroUsd)
+    ? `Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}, ${multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.`
+    : null;
 
   return (
-    <div className="grid flex-1 grid-cols-1 gap-7 px-5 pt-8 pb-10 lg:grid-cols-[1fr_400px] lg:gap-x-10 lg:px-14 lg:pt-11">
-      <div className="lg:col-start-1 lg:row-start-1">
-        <h1 className="font-display text-[38px] leading-[1.02] font-medium tracking-[-0.04em] sm:text-[52px] lg:text-[64px] lg:leading-none">
-          Your {sol(summary.shortLamports)} SOL is holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" className="text-forest" />.
-        </h1>
-        <p className="tabular mt-3.5 text-base text-muted lg:text-[17px]">
-          {diff === 0n
-            ? "SOL is exactly where you latched it."
-            : (
-              <>
-                Unlatched, it would be worth <Figure value={Number(marketNow)} format={microUsd} animate="roll" /> right now,{" "}
-                <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" /> {diff < 0n ? "less" : "more"}. Your value has not
-                moved.
-              </>
-            )}
-        </p>
-        <ShareActions summary={summary} />
-      </div>
-
-      {market.length <= 1 ? (
-        // The page does not say whether prices are still coming or failed to load, so this stays
-        // calm and static rather than pulsing as if a load were always in progress.
-        <ChartState kind="empty" className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
-          The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way.
-        </ChartState>
-      ) : (
-        <div className="h-[280px] lg:col-start-1 lg:row-start-2 lg:h-[500px]">
-          <FlatlineChart
-            market={market}
-            heldValue={held}
-            latchIndex={0}
-            heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
-            marketLabel={`If not latched ${usd(marketNow)}`}
-            heldPill={
-              <>
-                Your latched value <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" />
-              </>
-            }
-            marketPill={
-              <>
-                If not latched <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
-              </>
-            }
-            height={wide ? 500 : 280}
-          />
+    <>
+      <section
+        aria-label="Your latch"
+        className="forest-card relative isolate grid gap-3.5 overflow-hidden rounded-[24px] p-[18px] text-mint shadow-[0_0_0_1px_rgba(15,61,48,.2),0_30px_60px_-30px_rgba(15,61,48,.55)] md:p-[22px]"
+      >
+        <div className="flex items-center justify-between text-[13px]">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Glyph className="size-4">{GLYPHS.lock}</Glyph>
+            Latched
+          </span>
+          <span className="tabular text-mint/70">at {usd(summary.entryPriceMicroUsd)} a SOL</span>
         </div>
-      )}
+        <div>
+          <div className="font-display text-[46px] leading-none font-medium tracking-[-0.035em] text-white">
+            <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
+          </div>
+          <p className="mt-1.5 text-[13px] text-mint/75">Locked in dollars, in your own Phoenix account</p>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 border-t border-white/12 pt-3.5 text-[13px]">
+          <div>
+            <dt className="text-mint/70">{costing ? "Costing" : "Earning"}</dt>
+            <dd className={`tabular mt-0.5 font-display text-xl font-medium tracking-[-0.02em] ${costing ? "text-amber" : "text-white"}`}>
+              <Figure value={Number(abs(summary.fundingPerDayMicroUsd))} format={microUsd} animate="roll" />
+              <span className="text-sm text-mint/70"> a day</span>
+            </dd>
+            <p className="tabular mt-0.5 text-xs text-mint/70">
+              {usd(pending) === "$0.00" ? (
+                costing ? (
+                  "Holding the price costs a little each hour."
+                ) : (
+                  "Paid hourly while you stay latched."
+                )
+              ) : pending < 0n ? (
+                `${usd(-pending)} owed so far, settled from your account.`
+              ) : (
+                <>
+                  <Figure value={Number(pending)} format={microUsd} animate="enter" className="font-semibold text-mint" /> earned so far.
+                </>
+              )}
+            </p>
+          </div>
+          <div>
+            <dt className="text-mint/70">Safety</dt>
+            <dd className="mt-1 flex items-center gap-2.5">
+              <SafetyDots level={summary.safety} label={atRisk ? `${safety.label}. ${atRisk}` : `${safety.label}.`} />
+              <span className="font-display text-lg leading-tight font-medium text-white">{safety.label}</span>
+            </dd>
+            {atRisk && <p className="tabular mt-1 text-xs text-mint/70">{atRisk}</p>}
+          </div>
+        </dl>
+        <button
+          ref={unlatchButton}
+          type="button"
+          onClick={wallet.canSign ? openReview : wallet.reconnect}
+          disabled={!wallet.ready || send.locked}
+          className="press flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-mint text-[15.5px] font-semibold text-mint-ink hover:bg-[#dbf4e7] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Glyph className="size-[18px]">{GLYPHS.open}</Glyph>
+          {wallet.canSign ? "Unlatch" : "Reconnect your wallet"}
+        </button>
+        <p className="tabular text-[12.5px] text-mint/70">
+          {sol(plan.withdrawNowLamports, 3)} SOL back now
+          {BigInt(plan.reserveLamports) > 0n ? `, about ${sol(plan.reserveLamports, 3)} SOL shortly after` : ""}. Same dollar value, minus fees.
+        </p>
+      </section>
 
-      <aside className="row-start-2 self-start overflow-hidden rounded-[24px] shadow-hairline lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <Sheet open={step !== "position"} onClose={step === "review" && !send.busy ? closeReview : undefined} label={step === "done" ? "Unlatched" : "Review your unlatch"}>
         {step === "done" && send.state.status === "done" ? (
-          <FlowStep key="done" label="Unlatched" className="px-6 py-[22px]">
-            <StepHeading className="tabular">
+          <FlowStep key="done" label="Unlatched" className="grid justify-items-center pt-2 text-center">
+            <DoneMark />
+            <StepHeading className="tabular mt-4 text-[26px]!">
               Unlatched. {sol((sentPlan ?? plan).withdrawNowLamports)} SOL is back in your wallet.
             </StepHeading>
             {doneReserve && (
@@ -179,108 +267,62 @@ export function LatchedView({
                 {doneReserve.replace(/^a/, "A")} more comes back shortly after, once the last fee settles.
               </p>
             )}
-            <p className="mt-3.5 text-sm text-forest">
+            <p className="mt-3 text-sm text-forest">
               <SolscanLink signature={send.state.signature} />
             </p>
-            <button type="button" onClick={moveOn} aria-busy={movingOn} className={`${primaryButton} mt-4 h-12 text-[15px]`}>
+            <button type="button" onClick={moveOn} aria-busy={movingOn} className={`${primaryButton} mt-5 h-[50px] text-[15.5px]`}>
               {movingOn ? "Updating your account" : "Done"}
             </button>
             <FlowStatus text={movingOn ? "Updating your account" : null} />
           </FlowStep>
-        ) : step === "review" ? (
-          <FlowStep key="review" label="Review your unlatch" onEscape={closeReview} className="px-6 py-[22px]">
-            <StepHeading focusKey={send.busy ? "signing" : "review"}>Review your unlatch</StepHeading>
+        ) : (
+          <FlowStep key="review" label="Review your unlatch" onEscape={closeReview}>
+            <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
+              Review your unlatch
+            </StepHeading>
             <p className="mt-1 text-sm leading-relaxed text-muted">
               Unlatch sends your SOL back to your wallet. From then on its dollar value moves with SOL again.
             </p>
-            <ReviewList className="mt-3">
-              <ReviewRow label="SOL back now" value={`${sol(plan.withdrawNowLamports, 3)} SOL`} />
+            <div className="mt-4 flex items-baseline gap-2">
+              <span className="tabular font-display text-[44px] leading-none font-medium tracking-[-0.035em]">{sol(plan.withdrawNowLamports, 3)}</span>
+              <span className="text-[15px] text-muted">SOL back now</span>
+            </div>
+            <ReviewList className="mt-3.5">
               {reserve && <ReviewRow label="Shortly after" value={reserve} />}
               <ReviewRow label="Worth now" value={usdCompact(backValue)} />
               <ReviewRow label="Your latched value" value={usdCompact(summary.heldValueMicroUsd)} />
               <ReviewRow label="Fees" value={usd(summary.unlatch.quote.feeMicroUsd)} />
             </ReviewList>
-            {reserve && <p className="tabular mt-1 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
+            {reserve && <p className="tabular mt-1.5 text-xs leading-relaxed text-muted">The last part comes back once the last fee settles.</p>}
             <FlowStatus text={send.state.status === "working" ? send.state.label : null} />
             <SendNote state={send.state} done="Unlatched." />
-            <div className="mt-3 grid gap-2.5">
+            <div className="mt-4 grid gap-2">
               <button
                 type="button"
                 onClick={wallet.canSign ? unlatch : wallet.reconnect}
                 disabled={!wallet.ready || send.locked}
                 aria-busy={send.busy}
-                className={`${primaryButton} h-12 text-[15px]`}
+                className={`${primaryButton} h-[50px] text-[15.5px]`}
               >
-                {send.state.status === "working" ? send.state.label : wallet.canSign ? "Confirm unlatch" : "Reconnect your wallet"}
+                {send.state.status === "working" ? (
+                  <>
+                    <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[2.5px] border-mint/30 border-t-mint motion-reduce:animate-none" />
+                    {send.state.label}
+                  </>
+                ) : wallet.canSign ? (
+                  "Confirm unlatch"
+                ) : (
+                  "Reconnect your wallet"
+                )}
               </button>
-              <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-12 text-[15px]`}>
+              <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-11 bg-transparent text-[15px] font-semibold text-muted`}>
                 Back
               </button>
             </div>
           </FlowStep>
-        ) : (
-          <>
-          <section className="px-6 py-[22px]">
-            <h3 className="text-[15px] font-medium text-muted">{costing ? "Costing" : "Earning"}</h3>
-            <div
-              className={`tabular mt-1 font-display text-4xl font-medium tracking-[-0.04em] ${costing ? "text-amber-ink" : "text-sky-ink"}`}
-            >
-              about <Figure value={Number(abs(summary.fundingPerDayMicroUsd))} format={microUsd} animate="roll" />
-              <span className="text-xl"> a day</span>
-            </div>
-            <p className="tabular mt-1 text-sm text-muted">
-              {usd(pending) === "$0.00"
-                ? costing
-                  ? "Right now holding the price costs a little each hour."
-                  : "Paid hourly while you stay latched."
-                : pending < 0n
-                  ? `${usd(-pending)} owed so far, taken from your account when it settles.`
-                  : (
-                    <>
-                      <Figure value={Number(pending)} format={microUsd} animate="enter" className="font-medium text-ink" /> earned so far, waiting to settle into your account.
-                    </>
-                  )}
-            </p>
-          </section>
-          <section className="border-t border-line px-6 py-[22px]">
-            <h3 className="text-[15px] font-medium text-muted">Safety</h3>
-            <div className="mt-1 font-display text-4xl font-medium tracking-[-0.04em]">{safety.label}</div>
-            {hasPrice(summary.liquidationPriceMicroUsd) && (
-              <p className="tabular mt-1 text-sm text-muted">
-                Only at risk if SOL passes {usd(summary.liquidationPriceMicroUsd, { cents: false })}, {multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.
-              </p>
-            )}
-            <SafetyDots
-              level={summary.safety}
-              label={
-                hasPrice(summary.liquidationPriceMicroUsd)
-                  ? `${safety.label}. Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}.`
-                  : `${safety.label}.`
-              }
-            />
-          </section>
-          <EarningsGuard />
-          <section className="border-t border-line px-6 py-[22px]">
-            <h3 className="text-[15px] font-medium text-muted">Unlatch</h3>
-            <p className="tabular mt-1 text-sm leading-relaxed text-muted">
-              {sol(plan.withdrawNowLamports, 3)} SOL back now
-              {BigInt(plan.reserveLamports) > 0n ? ` and about ${sol(plan.reserveLamports, 3)} SOL shortly after, once the last fee settles` : ""}. Same dollar
-              value, minus fees.
-            </p>
-            <button
-              ref={unlatchButton}
-              type="button"
-              onClick={wallet.canSign ? openReview : wallet.reconnect}
-              disabled={!wallet.ready || send.locked}
-              className={`${primaryButton} mt-3.5 h-12 text-[15px]`}
-            >
-              {wallet.canSign ? "Unlatch all" : "Reconnect your wallet"}
-            </button>
-          </section>
-          </>
         )}
-      </aside>
-    </div>
+      </Sheet>
+    </>
   );
 }
 
@@ -322,13 +364,13 @@ function ShareActions({ summary }: { summary: Latched }) {
   };
 
   const pill =
-    "h-10 rounded-full px-4 text-sm font-medium transition-[transform,background] duration-300 ease-out-expo active:scale-[.97]";
+    "press h-9 rounded-full px-3.5 text-[13px] font-semibold";
   return (
-    <div className="mt-5 flex flex-wrap items-center gap-2.5">
-      <button type="button" onClick={postToX} className={`${pill} bg-forest text-paper hover:bg-forest-hover`}>
+    <div className="mt-3.5 flex flex-wrap items-center gap-2">
+      <button type="button" onClick={postToX} className={`${pill} bg-ink text-paper hover:bg-ink-hover`}>
         Share on X
       </button>
-      <button type="button" onClick={copyLink} className={`${pill} bg-card text-ink hover:bg-line`}>
+      <button type="button" onClick={copyLink} className={`${pill} bg-paper text-ink shadow-pill hover:bg-card`}>
         {copied === "copied" ? "Link copied" : copied === "failed" ? "Could not copy" : "Copy link"}
       </button>
       <span className="sr-only" aria-live="polite">

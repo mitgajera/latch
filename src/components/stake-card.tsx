@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { TokenLogo } from "./kit";
 import { FlowStatus, primaryButton } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -97,15 +98,21 @@ export function StakeCard({
   const enabled = wallet.configured && wallet.ready && (!wallet.address || !wallet.canSign || canSend);
 
   return (
-    <section aria-labelledby="stake-heading" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <h2 id="stake-heading" className="font-display text-[22px] font-medium tracking-[-0.03em]">
-        Your SOL always earns
-      </h2>
+    <section aria-labelledby="stake-heading" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="stake-heading" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+          While your SOL is free
+        </h2>
+        <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-card pr-2.5 pl-1 text-[12.5px] font-semibold text-ink-2">
+          <TokenLogo name="jitosol" size={20} />
+          JitoSOL
+        </span>
+      </div>
       <p className="mt-1 text-sm leading-relaxed text-muted">
         SOL you are not latching can sit staked as JitoSOL, earning {rate}. Latch swaps it back to SOL when you latch or ask.
       </p>
 
-      <div className="mt-3.5 rounded-[18px] bg-forest px-[18px] pt-[18px] pb-4 text-paper">
+      <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
         <div className="text-[13px] text-forest-soft">Staked</div>
         <div className="tabular font-display text-[34px] font-medium tracking-[-0.04em] sm:text-[40px]">
           {summary ? `${sol(staked, staked > 0n && staked < 10_000_000n ? 4 : 2)} SOL` : "‒"}
@@ -124,14 +131,14 @@ export function StakeCard({
             onClick={() => choose(option)}
             aria-pressed={direction === option}
             disabled={send.busy}
-            className="h-9 flex-1 rounded-full text-[14px] font-medium text-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed"
+            className="h-9 flex-1 rounded-full text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment disabled:cursor-not-allowed"
           >
             {option === "stake" ? "Stake" : "Unstake"}
           </button>
         ))}
       </div>
 
-      <div className="mt-3 rounded-[18px] bg-card px-[18px] py-3.5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
+      <div className="mt-3 rounded-[18px] bg-card px-[18px] py-3.5 transition-shadow duration-200 has-[input:focus]:bg-paper has-[input:focus]:shadow-[0_0_0_1px_var(--color-forest),0_0_0_4px_rgba(15,61,48,.08)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-forest">
         <label htmlFor="stake-amount" className="text-[13px] text-muted">
           {direction === "stake" ? "SOL to stake" : "SOL to unstake"}
         </label>
@@ -151,7 +158,7 @@ export function StakeCard({
             type="button"
             onClick={fillMax}
             disabled={!summary || available === 0n || send.busy}
-            className="h-8 shrink-0 rounded-full bg-paper px-3 text-[13px] font-medium text-muted shadow-hairline transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            className="press h-8 shrink-0 rounded-full bg-paper px-3 text-[13px] font-semibold text-muted shadow-hairline hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             Max
           </button>

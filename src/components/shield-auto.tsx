@@ -145,10 +145,12 @@ export function AutoShield() {
   const cancel = (id: string) => act("Cancelling", (token) => call("/api/shield/cancel", token, { authority: wallet.address, id }).then(() => undefined));
 
   return (
-    <section aria-labelledby="auto-shield-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <div className="flex items-center gap-2.5">
-        <ShieldIcon className="size-5 text-forest" />
-        <h3 id="auto-shield-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+    <section aria-labelledby="auto-shield-title" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <div className="flex items-center gap-3">
+        <span className="grid size-9 flex-none place-items-center rounded-xl bg-forest text-mint">
+          <ShieldIcon className="size-[18px]" />
+        </span>
+        <h3 id="auto-shield-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           Shield me automatically
         </h3>
       </div>
@@ -187,7 +189,7 @@ export function AutoShield() {
             type="button"
             onClick={turnOn}
             disabled={busy !== null}
-            className="mt-3 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50"
+            className="mt-3 press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
           >
             {busy ?? "Turn on Event Shield"}
           </button>
@@ -204,7 +206,7 @@ export function AutoShield() {
         >
           <label className="grid gap-1 text-sm">
             <span className="text-muted">Moment</span>
-            <select value={selected} onChange={(e) => setEventId(e.target.value)} className="rounded-[12px] bg-card px-3 py-2.5 text-ink">
+            <select value={selected} onChange={(e) => setEventId(e.target.value)} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
               {overview.events.map((event) => (
                 <option key={event.id} value={event.id}>
                   {event.title}, {timeFormat.format(event.at)}
@@ -219,12 +221,12 @@ export function AutoShield() {
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="tabular rounded-[12px] bg-card px-3 py-2.5 text-ink"
+                className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
               />
             </label>
             <label className="grid gap-1 text-sm">
               <span className="text-muted">Unlatch after</span>
-              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="rounded-[12px] bg-card px-3 py-2.5 text-ink">
+              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
                 {overview.unlockAfterHours.map((h) => (
                   <option key={h} value={h}>
                     {h} hours
@@ -233,7 +235,7 @@ export function AutoShield() {
               </select>
             </label>
           </div>
-          <button type="submit" disabled={busy !== null || !lamports} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50">
+          <button type="submit" disabled={busy !== null || !lamports} className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
             {busy ?? "Shield my SOL"}
           </button>
         </form>

@@ -8,10 +8,7 @@ export const motion = {
   beatTick: "lnd-beat-tick",
   before: "lnd-before",
   closeLine: "lnd-close-line",
-  drift: "lnd-drift",
   latchDot: "lnd-latch-dot",
   latchRing: "lnd-latch-ring",
   night: "lnd-night",
-  rise: "lnd-rise",
-  riseLate: "lnd-rise-late",
 } as const;

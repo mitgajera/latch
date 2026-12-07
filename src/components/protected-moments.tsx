@@ -35,13 +35,17 @@ function moveLine(m: MomentJson): string {
     : `SOL has moved ${move} so far. Your ${amount} is holding its dollar value.`;
 }
 
-// SOL's move during the moment as a small tinted pill: amber when it fell, mint when it rose.
-function MovePill({ percent }: { percent: number | null }) {
+// SOL's move during the moment, in words and colour: rust when it fell, forest when it rose.
+function MoveText({ percent, forest }: { percent: number | null; forest: boolean }) {
   if (percent === null) return null;
   const rounded = Math.round(percent * 10) / 10;
-  const text = `SOL ${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toFixed(1)}%`;
-  const tone = rounded < 0 ? "bg-amber text-amber-ink" : rounded > 0 ? "bg-mint text-mint-ink" : "bg-card text-ink-2";
-  return <span className={`tabular inline-flex h-6 flex-none items-center rounded-full px-2.5 text-[12px] font-medium ${tone}`}>{text}</span>;
+  const text = `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toFixed(1)}%`;
+  const tone = rounded < 0 ? (forest ? "text-risk" : "text-[#9a3412]") : forest ? "text-mint" : "text-forest";
+  return (
+    <span>
+      SOL <span className={`tabular ${tone}`}>{text}</span>
+    </span>
+  );
 }
 
 function Link({ signature, label }: { signature: string | null; label: string }) {
@@ -51,9 +55,12 @@ function Link({ signature, label }: { signature: string | null; label: string })
       href={`https://solscan.io/tx/${signature}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+      className="group/link inline-flex items-center gap-0.5 font-semibold"
     >
       {label}
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5 transition-transform duration-200 ease-out-expo group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5">
+        <path d="M8 16 16 8M9.5 8H16v6.5" />
+      </svg>
       <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
@@ -86,30 +93,36 @@ export function ProtectedMoments() {
 
   if (!moments || moments.length === 0) return null;
   return (
-    <section aria-labelledby="moments-title" className="mt-8">
-      <h2 id="moments-title" className="flex items-center gap-2 text-[13px] font-medium text-muted">
-        <ShieldIcon className="size-4 text-forest" />
-        Protected moments
-      </h2>
-      <ol className="mt-3 grid gap-3">
-        {moments.map((m) => (
-          <li key={`${m.kind}-${m.startedAt}`} className="rounded-[20px] bg-paper px-5 py-4 shadow-card">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px] font-medium">
-                {headline(m)}
-                <MovePill percent={m.movePercent} />
+    <section aria-label="Protected moments" className="mt-6">
+      <ol className="grid gap-3.5 md:grid-cols-2">
+        {moments.map((m, i) => {
+          const forest = i === 0;
+          return (
+            <li
+              key={`${m.kind}-${m.startedAt}`}
+              className={`lift grid gap-2.5 overflow-hidden rounded-[24px] p-4 ${forest ? "forest-card text-mint shadow-held" : "bg-paper shadow-panel"}`}
+            >
+              <div className="flex items-center justify-between gap-3 text-[12.5px] font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <ShieldIcon className="size-4" />
+                  {headline(m)}
+                </span>
+                <time dateTime={new Date(m.startedAt).toISOString()} className="tabular font-medium opacity-70">
+                  {when.format(m.startedAt)}
+                </time>
+              </div>
+              <p className={`flex flex-wrap items-baseline gap-x-2.5 font-display text-[22px] leading-tight font-medium tracking-[-0.02em] ${forest ? "text-white" : ""}`}>
+                <MoveText percent={m.movePercent} forest={forest} />
+                <span className="tabular">{m.endedAt ? "kept" : "holding"} {sol(m.lamports, 3)} SOL</span>
               </p>
-              <time dateTime={new Date(m.startedAt).toISOString()} className="tabular text-[13px] text-muted">
-                {when.format(m.startedAt)}
-              </time>
-            </div>
-            <p className="tabular mt-1 text-sm text-muted">{moveLine(m)}</p>
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <Link signature={m.lockSignature} label="Latched" />
-              <Link signature={m.unlockSignature} label="Unlatched" />
-            </p>
-          </li>
-        ))}
+              <p className={`tabular text-[13px] ${forest ? "text-mint/80" : "text-muted"}`}>{moveLine(m)}</p>
+              <p className={`flex flex-wrap gap-x-4 gap-y-1 text-[13px] ${forest ? "text-mint" : "text-forest"}`}>
+                <Link signature={m.lockSignature} label="Latched" />
+                <Link signature={m.unlockSignature} label="Unlatched" />
+              </p>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

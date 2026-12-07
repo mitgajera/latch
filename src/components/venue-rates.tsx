@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PanelHead, TokenLogo, panel, type LogoName } from "./kit";
 
 interface Row {
   id: string;
@@ -13,6 +14,24 @@ interface Row {
 interface Venues {
   latched: Row[];
   free: Row[];
+}
+
+const VENUE_LOGOS: Partial<Record<string, LogoName>> = {
+  phoenix: "phoenix",
+  pacifica: "pacifica",
+  backpack: "backpack",
+  jupiter: "jupiter",
+  juplend: "jupiter",
+};
+
+function VenueMark({ id, name }: { id: string; name: string }) {
+  const logo = VENUE_LOGOS[id];
+  if (logo) return <TokenLogo name={logo} size={28} />;
+  return (
+    <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-card text-xs font-semibold text-ink-2">
+      {name[0]}
+    </span>
+  );
 }
 
 function Rate({ value }: { value: number | null }) {
@@ -43,18 +62,17 @@ export function VenueRates() {
 
   if (!venues) return null;
   return (
-    <section aria-labelledby="venues-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <h3 id="venues-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
-        Where SOL earns
-      </h3>
-      <p className="mt-2 text-sm leading-relaxed text-muted">What latched SOL earns or costs a year on each place, right now. Latch uses Phoenix today; more places are next.</p>
-      <ul className="mt-4 divide-y divide-line">
+    <section aria-labelledby="venues-title" className={`${panel} lift`}>
+      <PanelHead title={<span id="venues-title">Where SOL earns</span>} />
+      <p className="-mt-1.5 text-sm leading-relaxed text-muted">What latched SOL earns or costs a year on each place, right now. Latch uses Phoenix today; more places are next.</p>
+      <ul className="mt-3 divide-y divide-line">
         {venues.latched.map((row) => (
-          <li key={row.id} className="flex items-baseline justify-between gap-4 py-2.5">
-            <div>
-              <p className="text-[15px] font-medium">
+          <li key={row.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 py-2.5">
+            <VenueMark id={row.id} name={row.name} />
+            <div className="min-w-0">
+              <p className="text-[14.5px] font-semibold">
                 {row.name}
-                {row.used && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-[11px] font-medium text-mint-ink">Latch</span>}
+                {row.used && <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-mint-ink">Latch</span>}
               </p>
               <p className="text-xs text-muted">{row.note}</p>
             </div>
@@ -62,16 +80,17 @@ export function VenueRates() {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-[13px] font-medium text-muted">Free SOL, when you are not latched</p>
+      <p className="mt-3 border-t border-line pt-3 text-[13px] font-semibold text-muted">Free SOL, when you are not latched</p>
       <ul className="mt-1 divide-y divide-line">
         {venues.free.map((row) => (
-          <li key={row.id} className="flex items-baseline justify-between gap-4 py-2">
+          <li key={row.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 py-2">
+            <VenueMark id={row.id} name={row.name} />
             <p className="text-sm">{row.name}</p>
             <Rate value={row.yearlyPercent} />
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-muted">Rates change every hour and can turn negative. Information, not advice.</p>
+      <p className="mt-3 text-[12.5px] text-muted">Rates change every hour and can turn negative. Information, not advice.</p>
     </section>
   );
 }

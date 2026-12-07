@@ -142,7 +142,7 @@ export function Replay() {
         </p>
       </div>
 
-      <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+      <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
         <div role="group" aria-label="When to latch" className="grid grid-cols-2 gap-1 rounded-[14px] bg-card p-1 sm:grid-cols-4">
           {CHOICES.map(({ id, label }) => (
             <button
@@ -261,7 +261,7 @@ export function Replay() {
         ) : shown.length > 1 && then && now && result ? (
           <div
             aria-busy={pending}
-            className={`h-[260px] transition-opacity duration-200 motion-reduce:transition-none lg:h-[352px] ${pending ? "opacity-60" : ""}`}
+            className={`h-[260px] overflow-hidden rounded-[24px] bg-paper shadow-card transition-opacity duration-200 motion-reduce:transition-none lg:h-[352px] ${pending ? "opacity-60" : ""}`}
           >
             <FlatlineChart
               market={market}

@@ -2,36 +2,60 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { GLYPHS, Glyph } from "./kit";
 import { Wordmark } from "./logo";
-import { shortAddress, useWallet } from "./wallet";
+import { APP_TABS, tabIndex } from "./nav-tabs";
 import { PriceChip } from "./price-chip";
+import { WalletAvatar } from "./wallet-avatar";
+import { shortAddress, useWallet } from "./wallet";
 
-function NavLink({ href, current, children }: { href: string; current: boolean; children: string }) {
+// The desktop tab row, with a white indicator that slides to the current tab.
+function TopNav({ pathname }: { pathname: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const current = tabIndex(pathname);
+  useLayoutEffect(() => {
+    const root = nav.current;
+    if (!root) return;
+    const place = () => {
+      const link = root.querySelector<HTMLElement>('[aria-current="page"]');
+      root.style.setProperty("--nav-x", `${link?.offsetLeft ?? 0}px`);
+      root.style.setProperty("--nav-w", `${link?.offsetWidth ?? 0}px`);
+      root.style.setProperty("--nav-o", link ? "1" : "0");
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [current]);
   return (
-    <Link
-      href={href}
-      aria-current={current ? "page" : undefined}
-      className={`rounded-full px-3.5 py-2 ${current ? "bg-card font-medium text-ink" : "text-muted hover:text-ink"}`}
+    <nav
+      ref={nav}
+      aria-label="Main"
+      className="relative isolate ml-6 hidden gap-0.5 rounded-full bg-card p-1 shadow-hairline lg:flex"
     >
-      {children}
-    </Link>
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-1 left-0 -z-10 w-(--nav-w) translate-x-(--nav-x) rounded-full bg-paper opacity-(--nav-o) shadow-segment transition-[translate,width] duration-[420ms] ease-spring motion-reduce:transition-none"
+      />
+      {APP_TABS.map((tab, i) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={i === current ? "page" : undefined}
+          className="rounded-full px-4 py-[7px] text-sm font-semibold text-muted transition-colors duration-250 hover:text-ink aria-[current=page]:text-ink"
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
-export function TopBar({
-  priceMicroUsd,
-  change24hBps = null,
-  stale,
-}: {
-  priceMicroUsd: string | null;
-  change24hBps?: number | null;
-  // Left out, the price chip shows the price without claiming it is live.
-  stale?: boolean;
-}) {
+function WalletMenu({ address }: { address: string }) {
   const wallet = useWallet();
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const area = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,71 +72,130 @@ export function TopBar({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const item =
+    "flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-semibold text-ink hover:bg-card focus-visible:bg-card";
   return (
-    <header className="flex h-16 flex-none items-center justify-between gap-3 border-b border-line px-5 lg:h-[76px] lg:px-14">
-      <Link href="/" aria-label="Latch home" className="rounded-lg">
-        <Wordmark />
-      </Link>
-      <nav className="hidden gap-1.5 text-sm md:flex" aria-label="Main">
-        <NavLink href="/app" current={pathname === "/app"}>Overview</NavLink>
-        <NavLink href="/app/activity" current={pathname === "/app/activity"}>Activity</NavLink>
-        <NavLink href="/learn" current={pathname === "/learn"}>Learn</NavLink>
-      </nav>
-      <div ref={area} className="relative flex items-center gap-1 text-[13px] sm:gap-2.5">
-        <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} stale={stale} />
-        {wallet.address ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className="tabular flex h-10 items-center gap-2 rounded-full bg-card pr-3.5 pl-2 font-medium hover:bg-line"
-            aria-expanded={open}
-          >
-            <span className="size-[22px] rounded-full bg-[conic-gradient(from_120deg,#0f3d30,#cdeedd,#15306f,#0f3d30)]" aria-hidden="true" />
-            {shortAddress(wallet.address)}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={wallet.login}
-            disabled={!wallet.configured || !wallet.ready}
-            title={wallet.configured ? undefined : "Wallet sign-in is not configured"}
-            className="h-10 rounded-full bg-ink px-4 font-medium text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
-          >
-            Sign in
-          </button>
-        )}
-        {open && wallet.address && (
-          <div className="absolute top-12 right-0 z-10 w-[min(300px,calc(100vw-40px))] rounded-2xl bg-paper p-4 shadow-float">
-            <p className="text-sm font-medium">Your wallet</p>
-            <p className="tabular mt-1 text-[13px] break-all text-muted">{wallet.address}</p>
-            <Link
-              href="/app/profile"
-              onClick={() => setOpen(false)}
-              className="mt-3 flex h-10 items-center justify-center rounded-xl bg-card px-3 text-sm font-medium hover:bg-line"
+    <div ref={area} className="relative hidden lg:block">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="press tabular flex h-9 items-center gap-2 rounded-full bg-paper pr-2.5 pl-1.5 text-[13.5px] font-semibold shadow-pill"
+      >
+        <WalletAvatar address={address} />
+        {shortAddress(address)}
+        <Glyph className={`size-3.5 text-muted transition-transform duration-300 ease-spring ${open ? "-rotate-90" : "rotate-90"}`}>
+          {GLYPHS.chev}
+        </Glyph>
+      </button>
+      <div
+        role="menu"
+        aria-label="Wallet"
+        className={`absolute top-[calc(100%+10px)] right-0 z-50 w-[260px] origin-top-right rounded-[18px] bg-paper p-1.5 shadow-[0_0_0_1px_var(--color-line),0_24px_48px_-18px_rgba(11,11,10,.28)] transition-[opacity,transform,visibility] duration-[180ms,300ms,0ms] ease-out-expo ${
+          open ? "visible opacity-100" : "invisible -translate-y-1.5 scale-[.97] opacity-0"
+        }`}
+      >
+        <div className="flex items-center gap-2.5 px-2.5 pt-2.5 pb-3">
+          <WalletAvatar address={address} className="size-9" />
+          <span className="min-w-0">
+            <b className="tabular block text-[14.5px] font-semibold">{shortAddress(address)}</b>
+            <small className="flex items-center gap-1.5 text-xs text-muted">
+              <span className="size-1.5 rounded-full bg-live" />
+              {wallet.embedded ? "Latch wallet" : "Wallet app"} · Solana mainnet
+            </small>
+          </span>
+        </div>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            void navigator.clipboard?.writeText(address).then(() => setCopied(true));
+          }}
+          className={item}
+        >
+          <Glyph className={`size-[17px] ${copied ? "text-live" : "text-muted"}`}>{copied ? GLYPHS.check : GLYPHS.copy}</Glyph>
+          {copied ? "Copied" : "Copy address"}
+        </button>
+        <a role="menuitem" href={`https://solscan.io/account/${address}`} target="_blank" rel="noreferrer" className={item}>
+          <Glyph className="size-[17px] text-muted">{GLYPHS.out}</Glyph>
+          View on Solscan
+        </a>
+        <Link role="menuitem" href="/app/profile" onClick={() => setOpen(false)} className={item}>
+          <Glyph className="size-[17px] text-muted">{GLYPHS.user}</Glyph>
+          Profile and settings
+        </Link>
+        <hr className="mx-1.5 my-1 border-line" />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setOpen(false);
+            void wallet.logout();
+          }}
+          className={`${item} text-[#b4321f] hover:bg-[#fbe9e6]`}
+        >
+          <Glyph className="size-[17px]">{GLYPHS.exit}</Glyph>
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function TopBar({
+  priceMicroUsd,
+  change24hBps = null,
+  stale,
+}: {
+  priceMicroUsd: string | null;
+  change24hBps?: number | null;
+  // Left out, the price chip shows the price without claiming it is live.
+  stale?: boolean;
+}) {
+  const wallet = useWallet();
+  const pathname = usePathname();
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <header
+      className={`sticky top-0 z-30 flex-none bg-canvas/85 backdrop-blur-[16px] backdrop-saturate-150 transition-shadow duration-300 ${
+        scrolled ? "shadow-[0_1px_0_var(--color-line)]" : ""
+      }`}
+    >
+      <div className="mx-auto flex h-[60px] max-w-[1180px] items-center gap-3 px-4 md:h-[68px] md:px-7">
+        <Link href="/" aria-label="Latch home" className="rounded-lg">
+          <Wordmark />
+        </Link>
+        <TopNav pathname={pathname} />
+        <div className="ml-auto flex items-center gap-2">
+          <PriceChip priceMicroUsd={priceMicroUsd} change24hBps={change24hBps} stale={stale} />
+          {wallet.address ? (
+            <WalletMenu address={wallet.address} />
+          ) : (
+            <button
+              type="button"
+              onClick={wallet.login}
+              disabled={!wallet.configured || !wallet.ready}
+              title={wallet.configured ? undefined : "Wallet sign-in is not configured"}
+              className="press h-[38px] rounded-full bg-ink px-4 text-[13.5px] font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
             >
-              Profile and settings
-            </Link>
-            <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => void navigator.clipboard?.writeText(wallet.address ?? "")}
-                className="h-10 flex-1 rounded-xl bg-card px-3 text-sm font-medium hover:bg-line"
-              >
-                Copy address
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  void wallet.logout();
-                }}
-                className="h-10 flex-1 rounded-xl bg-ink px-3 text-sm font-medium text-paper"
-              >
-                Sign out
-              </button>
-            </div>
-          </div>
-        )}
+              Sign in
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );

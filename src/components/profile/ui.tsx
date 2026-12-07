@@ -76,22 +76,22 @@ export function Section({
 }) {
   const id = `profile-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
   return (
-    <section aria-labelledby={id} className="mt-12 first:mt-0">
+    <section aria-labelledby={id} className="mt-8 animate-rise first:mt-0">
       <div className="flex items-end justify-between gap-4">
-        <h2 id={id} className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+        <h2 id={id} className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           {title}
         </h2>
         {action}
       </div>
-      {description && <p className="mt-1.5 max-w-[60ch] text-[15px] text-muted">{description}</p>}
-      <div className="mt-4">{children}</div>
+      {description && <p className="mt-1 max-w-[60ch] text-sm text-muted">{description}</p>}
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
 
 // A grouped list: rows divided by hairlines inside one outline, never a card per row.
 export function Group({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-line rounded-[20px] border border-line">{children}</div>;
+  return <div className="divide-y divide-line rounded-[20px] bg-paper shadow-panel">{children}</div>;
 }
 
 export function Row({
@@ -108,12 +108,12 @@ export function Row({
   return (
     <div className="flex min-h-16 items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
       {icon && (
-        <span className="flex size-9 flex-none items-center justify-center rounded-full bg-card text-ink-2">
+        <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-forest text-mint">
           <Glyph>{icon}</Glyph>
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <div className="text-[15px] font-medium">{label}</div>
+        <div className="text-[15px] font-semibold">{label}</div>
         {detail && <div className="mt-0.5 text-[13px] text-muted">{detail}</div>}
       </div>
       {children && <div className="flex flex-none items-center gap-1.5">{children}</div>}
@@ -129,11 +129,11 @@ export function LinkRow({ href, icon, label, detail }: { href: string; icon: Rea
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       className="group flex min-h-16 items-center gap-3 px-4 py-3 first:rounded-t-[19px] last:rounded-b-[19px] hover:bg-card sm:gap-4 sm:px-5"
     >
-      <span className="flex size-9 flex-none items-center justify-center rounded-full bg-card text-ink-2 group-hover:bg-paper">
+      <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-card text-ink-2 group-hover:bg-paper">
         <Glyph>{icon}</Glyph>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">{label}</span>
+        <span className="block text-[15px] font-semibold">{label}</span>
         <span className="mt-0.5 block text-[13px] text-muted">{detail}</span>
       </span>
       <span className="text-muted group-hover:text-ink">
@@ -145,7 +145,7 @@ export function LinkRow({ href, icon, label, detail }: { href: string; icon: Rea
 }
 
 const iconButton =
-  "flex size-10 flex-none items-center justify-center rounded-full text-muted hover:bg-card hover:text-ink";
+  "press flex size-9 flex-none items-center justify-center rounded-xl bg-card text-ink-2 hover:bg-line hover:text-ink";
 
 export function SolscanLink({ path, label }: { path: string; label: string }) {
   return (
@@ -202,7 +202,7 @@ export function CopyButton({ text, children }: { text: string; children: string 
       <button
         type="button"
         onClick={copy}
-        className="flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
+        className="press flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover"
       >
         <Glyph className="size-4">{state === "copied" ? icons.check : icons.copy}</Glyph>
         {state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : children}
@@ -222,7 +222,7 @@ export function Pill({ tone, children }: { tone: "mint" | "sky" | "amber" | "pla
     amber: "bg-amber text-amber-ink",
     plain: "bg-card text-ink-2",
   };
-  return <span className={`inline-flex h-7 items-center rounded-full px-3 text-[13px] font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 export function Shimmer({ className }: { className: string }) {

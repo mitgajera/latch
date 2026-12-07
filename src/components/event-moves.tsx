@@ -108,8 +108,8 @@ export function EventMoves({ now, briefing }: { now: number | null; briefing: Br
   const average = averageSwingBps(moves);
 
   return (
-    <div className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">How SOL moved last time</h3>
+    <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">How SOL moved last time</h3>
       {failed ? (
         <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className="mt-4 h-[220px]">
           SOL prices did not load, so past moves cannot be shown right now.

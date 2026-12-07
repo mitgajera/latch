@@ -58,14 +58,14 @@ export function StepHeading({
 }
 
 export function ReviewList({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <dl className={`tabular text-sm ${className}`}>{children}</dl>;
+  return <dl className={`tabular rounded-2xl bg-card px-3.5 py-1 text-sm ${className}`}>{children}</dl>;
 }
 
 export function ReviewRow({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
     <div className="flex justify-between gap-4 border-t border-line py-[11px] text-muted first:border-t-0">
       <dt>{label}</dt>
-      <dd className="text-right font-medium text-ink">{value}</dd>
+      <dd className="text-right font-semibold text-ink">{value}</dd>
     </div>
   );
 }
@@ -108,17 +108,17 @@ export function useReturnFocus<T extends HTMLElement>(open: boolean) {
 // look that neither hovers nor presses, and the global focus ring. A busy button keeps the progress
 // cursor so it reads as working, not broken.
 const buttonBase =
-  "flex w-full items-center justify-center gap-2.5 rounded-full font-medium transition-[transform,background-color,color] duration-200 ease-out active:scale-[.98] motion-reduce:transition-none disabled:cursor-not-allowed disabled:active:scale-100 aria-busy:cursor-progress";
+  "flex w-full items-center justify-center gap-2.5 rounded-full font-medium transition-[transform,background-color,color] duration-[260ms] ease-spring active:scale-[.97] active:duration-[90ms] motion-reduce:transition-none disabled:cursor-not-allowed disabled:active:scale-100 aria-busy:cursor-progress";
 
-export const primaryButton = `${buttonBase} bg-ink text-paper hover:bg-ink-hover disabled:bg-disabled disabled:text-muted disabled:hover:bg-disabled`;
+export const primaryButton = `${buttonBase} bg-forest font-semibold text-mint shadow-held hover:bg-forest-hover disabled:bg-disabled disabled:text-muted disabled:shadow-none disabled:hover:bg-disabled`;
 
 export const secondaryButton = `${buttonBase} bg-card text-ink hover:bg-line disabled:text-muted disabled:hover:bg-card`;
 
 // The done step's single check: a mint disc whose tick draws in once. Reduced motion shows it drawn.
 export function DoneMark() {
   return (
-    <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-mint text-mint-ink">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="size-6">
+    <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-live text-white shadow-[0_0_0_0_rgba(35,163,109,.45)] motion-safe:animate-[ok-ring_900ms_var(--ease-out-expo)_both]">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="size-6">
         <path
           d="M5 12.5l4.5 4.5L19 7.5"
           pathLength={1}

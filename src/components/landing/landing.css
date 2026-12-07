@@ -30,12 +30,6 @@
   .lnd-arrive-late {
     animation: arrive 700ms cubic-bezier(0.16, 1, 0.3, 1) 2450ms both;
   }
-  .lnd-rise {
-    animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  .lnd-rise-late {
-    animation: rise 900ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
-  }
 }
 
 @keyframes reveal-before {
@@ -89,37 +83,6 @@
   }
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 18px;
-    filter: blur(6px);
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    filter: blur(0);
-  }
-}
-
-/* As the hero scrolls away, its copy drifts up and dims, so the page below takes over. */
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .lnd-drift {
-      animation: drift linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 80vh;
-    }
-  }
-}
-
-@keyframes drift {
-  to {
-    translate: 0 -48px;
-    opacity: 0.25;
-  }
-}
-
 /* The three beats redraw their part of the line as each comes into view. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
@@ -161,5 +124,186 @@
   to {
     opacity: 1;
     translate: 0 0;
+  }
+}
+
+/* The light hero: a soft mint and sky wash with a dot grid behind the phone. */
+.lnd-hero::before,
+.lnd-hero::after {
+  content: "";
+  position: absolute;
+  inset: -80px -40vw 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.lnd-hero::before {
+  background:
+    radial-gradient(40% 50% at 78% 38%, rgba(205, 238, 221, 0.85), transparent 70%),
+    radial-gradient(30% 40% at 95% 80%, rgba(223, 231, 251, 0.8), transparent 70%);
+}
+.lnd-hero::after {
+  background-image: radial-gradient(rgba(11, 11, 10, 0.08) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(60% 60% at 70% 40%, #000, transparent 75%);
+}
+.lnd-under {
+  position: relative;
+  z-index: 0;
+  white-space: nowrap;
+}
+.lnd-under::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.04em 0.04em 0.02em;
+  height: 0.12em;
+  z-index: -1;
+  border-radius: 99px;
+  background: var(--color-mint);
+  transform-origin: left;
+  animation: lnd-under 900ms var(--ease-out-expo) 700ms both;
+}
+@keyframes lnd-under {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.lnd-phone {
+  position: relative;
+  z-index: 1;
+  width: 290px;
+  height: 596px;
+  border-radius: 52px;
+  padding: 11px;
+  background: linear-gradient(145deg, #4a4a46 0%, #1c1c1a 18%, #0e0e0d 50%, #1c1c1a 82%, #3e3e3a 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 3.5px #0a0a09,
+    inset 0 0 0 4.5px rgba(255, 255, 255, 0.06),
+    0 60px 100px -45px rgba(11, 11, 10, 0.6),
+    0 24px 44px -26px rgba(15, 61, 48, 0.4);
+  animation: lnd-phone-in 1000ms var(--ease-out-expo) 150ms both;
+}
+@media (min-width: 1024px) {
+  .lnd-phone {
+    width: 310px;
+    height: 638px;
+  }
+}
+@keyframes lnd-phone-in {
+  from {
+    opacity: 0;
+    transform: translateY(30px) rotate(-1.5deg);
+  }
+}
+/* The dynamic island and its camera. */
+.lnd-phone::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: 50%;
+  z-index: 3;
+  width: 84px;
+  height: 25px;
+  margin-left: -42px;
+  border-radius: 99px;
+  background: #000;
+}
+.lnd-phone::after {
+  content: "";
+  position: absolute;
+  top: 29px;
+  left: 50%;
+  z-index: 4;
+  width: 9px;
+  height: 9px;
+  margin-left: 22px;
+  border-radius: 99px;
+  background: radial-gradient(circle at 35% 35%, #3b4a6b 0 18%, #12151d 45%, #050505 70%);
+}
+.lnd-hw {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #2a2a27, #55554f 60%, #2a2a27);
+}
+.lnd-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 28%);
+}
+
+/* State-driven parts of the phone: the card fills forest when latched, the held line draws in. */
+.lnd-fill {
+  clip-path: circle(0% at 50% 85%);
+  transition: clip-path 800ms var(--ease-out-expo);
+}
+.lnd-phone[data-held] .lnd-fill {
+  clip-path: circle(150% at 50% 85%);
+}
+.lnd-reveal {
+  clip-path: inset(-20% 100% -20% 0);
+  transition: clip-path 1500ms var(--ease-out-expo);
+}
+.lnd-phone[data-s="latch"] .lnd-reveal {
+  clip-path: inset(-20% 70% -20% 0);
+}
+.lnd-phone[data-s="hold"] .lnd-reveal,
+.lnd-phone[data-s="free"] .lnd-reveal {
+  clip-path: inset(-20% -2% -20% 0);
+}
+.lnd-click::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid var(--color-forest);
+  opacity: 0;
+}
+.lnd-phone[data-s="latch"] .lnd-click::after {
+  animation: lnd-ripple 1s var(--ease-out-expo) 200ms 2 both;
+}
+@keyframes lnd-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+.lnd-float {
+  animation:
+    lnd-float-in 900ms var(--ease-out-expo) both,
+    lnd-bob 6s ease-in-out infinite;
+}
+@keyframes lnd-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+}
+@keyframes lnd-bob {
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lnd-phone,
+  .lnd-float,
+  .lnd-under::after,
+  .lnd-phone[data-s="latch"] .lnd-click::after {
+    animation: none;
+  }
+  .lnd-fill,
+  .lnd-reveal {
+    transition: none;
   }
 }
