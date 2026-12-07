@@ -21,7 +21,6 @@ import { sol, usd } from "@/lib/client/format";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
-const CENT_MICRO_USD = 10_000n;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -35,11 +34,9 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
     text = account.autopilot
       ? `${sol(account.reserveLamports, 3)} SOL is ready in your Phoenix account for autopilot. Turn autopilot off first if you want it back in your wallet.`
       : `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
-  } else if (account.status === "cash") {
-    // Dust under a cent left after settling is not worth a banner that would read "$0.00".
-    if (BigInt(account.usdcMicroUsd) < CENT_MICRO_USD) return null;
-    text = `${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
   } else {
+    // Dollars left after an unlatch need no banner: they stay in the Phoenix account and back the next
+    // latch, and Your funds in Profile lists them.
     return null;
   }
 

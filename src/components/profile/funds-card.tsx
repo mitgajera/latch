@@ -113,7 +113,7 @@ export function FundsCard({
       key: "cash",
       logo: "phoenix",
       label: "Dollars left",
-      detail: "In your Phoenix account as dollars",
+      detail: "In your Phoenix account, used toward your next latch",
       lamports: 0n,
       microUsd: BigInt(account.usdcMicroUsd),
       shown: usd(account.usdcMicroUsd),

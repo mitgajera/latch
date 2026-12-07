@@ -31,7 +31,7 @@ function statusOf(account: Account): { pill: ReactNode; detail: string } {
     case "cash":
       return {
         pill: <Pill tone="amber">Leftover</Pill>,
-        detail: `${usd(account.usdcMicroUsd)} left from your last unlatch.`,
+        detail: `${usd(account.usdcMicroUsd)} left from your last unlatch, used toward your next latch.`,
       };
     case "settling":
       return {
