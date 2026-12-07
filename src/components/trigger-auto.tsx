@@ -86,7 +86,7 @@ function describe(t: TriggerJson): string {
   const level = usd(t.levelMicroUsd);
   const when =
     t.kind === "earn"
-      ? `holding the price pays more than ${t.thresholdPercent}% a year`
+      ? `holding the price pays at least ${t.thresholdPercent}% a year`
       : t.kind === "odds"
         ? `traders' odds of SOL closing below ${level} reach ${t.thresholdPercent}%`
         : `SOL falls to ${level}`;
@@ -169,11 +169,11 @@ export function AutoTrigger() {
       <div className="flex items-center gap-2.5">
         <ShieldIcon className="size-5 text-forest" />
         <h3 id="auto-trigger-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
-          Protect when the market turns
+          Latch on its own
         </h3>
       </div>
       <p className="mt-2 max-w-[460px] text-sm leading-relaxed text-muted">
-        Latch watches every five minutes and locks your SOL&apos;s dollar value the moment the market turns, then lets go on its own.
+        Latch checks every five minutes. It locks your SOL&apos;s dollar value when the market turns, or while holding it pays well, and lets go on its own.
       </p>
 
       {active ? (
@@ -238,7 +238,7 @@ export function AutoTrigger() {
                   </>
                 )}
               </p>
-              <p className="mt-3 text-sm text-muted">Latch when it pays more than</p>
+              <p className="mt-3 text-sm text-muted">Latch when it pays at least</p>
               <div className="mt-2 flex gap-2">
                 {overview.earnChoices.map((c) => (
                   <Pill key={c} on={earnAt === c} onClick={() => setEarnAt(c)}>
@@ -246,7 +246,9 @@ export function AutoTrigger() {
                   </Pill>
                 ))}
               </div>
-              <p className="mt-2 text-sm text-muted">It lets go on its own when it pays {overview.earnFloorPercent}% a year or less.</p>
+              <p className="mt-2 text-sm text-muted">
+                It lets go on its own when it pays {overview.earnFloorPercent}% a year or less, or after a week, and then ends. While it is on, Event Shield waits.
+              </p>
             </div>
           ) : (
           <div>
