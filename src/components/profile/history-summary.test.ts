@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActivityEntry } from "@/app/app/activity/activity-api";
-import { hasCounts, summarizeHistory } from "./history-summary";
+import { countAutopilot, hasCounts, summarizeHistory } from "./history-summary";
 
 let n = 0;
 function entry(kind: ActivityEntry["kind"], lamports: string, time: number | null, ok = true): ActivityEntry {
@@ -48,5 +48,31 @@ describe("hasCounts", () => {
     expect(hasCounts({ ...base, latches: 0, unlatches: 0 })).toBe(false);
     expect(hasCounts({ ...base, latches: 1, unlatches: 0 })).toBe(true);
     expect(hasCounts({ ...base, latches: 0, unlatches: 2 })).toBe(true);
+  });
+});
+
+describe("countAutopilot", () => {
+  const row = (kind: ActivityEntry["kind"], byAutopilot: boolean, time: number | null, ok = true): ActivityEntry => ({
+    signature: "s",
+    kind,
+    time,
+    lamports: "0",
+    ok,
+    byAutopilot,
+  });
+
+  it("counts only the latches and unlatches autopilot signed that went through, and its newest time", () => {
+    const counts = countAutopilot([
+      row("latch", true, 100),
+      row("unlatch", true, 300),
+      row("latch", false, 400),
+      row("latch", true, 500, false),
+      row("autopilot-on", false, 600),
+    ]);
+    expect(counts).toEqual({ latches: 1, unlatches: 1, lastAt: 300 });
+  });
+
+  it("gives zero and no time for a history without autopilot", () => {
+    expect(countAutopilot([row("latch", false, 1)])).toEqual({ latches: 0, unlatches: 0, lastAt: null });
   });
 });
