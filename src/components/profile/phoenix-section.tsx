@@ -19,10 +19,15 @@ function statusOf(account: Account): { pill: ReactNode; detail: string } {
         detail: `${sol(account.shortLamports, 4)} SOL holding ${usd(account.heldValueMicroUsd)}.`,
       };
     case "reserve":
-      return {
-        pill: <Pill tone="amber">Leftover</Pill>,
-        detail: `${sol(account.reserveLamports, 4)} SOL held back after your last unlatch.`,
-      };
+      return account.autopilot
+        ? {
+            pill: <Pill tone="mint">Autopilot</Pill>,
+            detail: `${sol(account.reserveLamports, 4)} SOL ready for autopilot to latch.`,
+          }
+        : {
+            pill: <Pill tone="amber">Leftover</Pill>,
+            detail: `${sol(account.reserveLamports, 4)} SOL held back after your last unlatch.`,
+          };
     case "cash":
       return {
         pill: <Pill tone="amber">Leftover</Pill>,
