@@ -6,7 +6,7 @@ import { RateLimiter, enforce } from "@/server/rate-limit";
 import { accountSummary, phoenixContext, unlatchTransaction } from "@/server/latch-service";
 import { requireOwner } from "./privy-auth";
 import { signAndSend, signerConfig } from "./privy-signer";
-import { qstashConfig, upsertSchedule } from "./qstash";
+import { callbackOrigin, qstashConfig, upsertSchedule } from "./qstash";
 import { createSolanaRpc, type Signature } from "@solana/kit";
 import { activeShields, activeTriggers, enabledGuards, getGuard, guardActed, setGuard, shieldStoreConfigured, touchGuard } from "./store";
 import { isPermanent, signerOn, traderAccountOf } from "./shield-service";
@@ -33,8 +33,7 @@ async function confirmed(signature: string): Promise<boolean> {
 const toggleByWallet = new RateLimiter(20, 3_600_000);
 
 export function guardCallbackUrl() {
-  const origin = process.env.LATCH_PUBLIC_URL ?? "https://latch-two-tau.vercel.app";
-  return `${origin.replace(/\/$/, "")}/api/guard/run`;
+  return `${callbackOrigin()}/api/guard/run`;
 }
 
 export async function recentRates(limit = GUARD_HOURS * 2): Promise<HourlyRate[]> {
