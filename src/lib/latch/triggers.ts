@@ -14,7 +14,7 @@ export const EARN_FLOOR_PERCENT = 4;
 export const EARN_WINDOW_HOURS = 3;
 // An earning latch is held at least this long before a low rate may release it.
 export const EARN_MIN_HOLD_MS = 2 * 3_600_000;
-// Earn Autopilot stays latched up to a week before it lets go and checks again.
+// Earn Autopilot stays latched up to a week, then lets go and ends; the owner turns it on again to go on.
 export const EARN_MAX_HOURS = 168;
 // The odds must fall this many points under the threshold before an odds latch lets go, so a market
 // hovering at the line does not latch and unlatch every few minutes.
@@ -50,6 +50,8 @@ export function recentYearly(rates: readonly { timestamp: number; yearlyPercent:
   const recent = [...rates].sort((a, b) => a.timestamp - b.timestamp).slice(-hours);
   if (recent.length < hours) return null;
   if (nowSeconds - recent[recent.length - 1].timestamp > 2 * 3600) return null;
+  // An unbroken window: a missing hour would stretch "the last three hours" further back.
+  if (recent.some((r, i) => i > 0 && r.timestamp - recent[i - 1].timestamp > 5400)) return null;
   return recent.reduce((sum, r) => sum + r.yearlyPercent, 0) / hours;
 }
 

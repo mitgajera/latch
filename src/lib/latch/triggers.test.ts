@@ -56,9 +56,11 @@ describe("Earn Autopilot rules", () => {
   it("averages the last three settled hours", () => {
     expect(recentYearly(hours([2, 9, 12, 15]), now)).toBe(12);
   });
-  it("needs a full, fresh window", () => {
+  it("needs a full, fresh, unbroken window", () => {
     expect(recentYearly(hours([12, 15]), now)).toBeNull();
     expect(recentYearly(hours([12, 12, 12]), now + 3 * H)).toBeNull();
+    const gappy = hours([12, 12, 12]).map((r, i) => (i === 0 ? { ...r, timestamp: r.timestamp - 2 * H } : r));
+    expect(recentYearly(gappy, now)).toBeNull();
   });
   it("latches at the chosen rate and lets go at 4% or less", () => {
     expect(earnTriggered(10, 10)).toBe(true);
