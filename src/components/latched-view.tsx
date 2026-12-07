@@ -1,8 +1,8 @@
 "use client";
 
 import { Figure, usdFormat } from "./figure";
-import { FlatlineChart } from "./flatline-chart";
 import { GLYPHS, Glyph, Segmented } from "./kit";
+import { LatchChart } from "./latch-chart";
 import { Sheet } from "./sheet";
 import { ChartState } from "./state-panel";
 import { reserveSol } from "./flow-copy";
@@ -30,10 +30,6 @@ const SAFETY = {
 } as const;
 
 type LatchedProps = { summary: Latched; priceMicroUsd: string };
-
-function marketValue(summary: Latched, priceMicroUsd: string): bigint {
-  return (BigInt(summary.shortLamports) * BigInt(priceMicroUsd)) / 1_000_000_000n;
-}
 
 type Range = "live" | "1w" | "1m";
 const RANGES = [
@@ -82,16 +78,12 @@ export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps
   const history = useRangeHistory(range);
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
-  const marketNow = marketValue(summary, priceMicroUsd);
   const points = useMemo(() => {
     if (!history) return null;
     const last = history[history.length - 1]?.[0] ?? 0;
     const kept = range === "live" ? history.filter(([t]) => t >= last - DAY_MS) : history;
     return [...kept, [last + 1, Number(priceMicroUsd) / 1e6] as [number, number]];
   }, [history, range, priceMicroUsd]);
-  const market = useMemo(() => (points ?? []).map(([, p]) => p * shortSol), [points, shortSol]);
-  const found = since !== null && points ? points.findIndex(([t]) => t >= since) : -1;
-  const latchIndex = Math.max(0, found);
   return (
     <section aria-label="Your value against the market" className="lift min-w-0 rounded-[24px] bg-paper pt-3.5 pb-2.5 shadow-card">
       <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1.5 text-xs text-muted">
@@ -107,30 +99,24 @@ export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps
         </span>
         <Segmented options={RANGES} value={range} onChange={setRange} label="Chart range" className="w-[150px]" />
       </div>
-      {market.length <= 1 ? (
+      {(points?.length ?? 0) <= 1 ? (
         <ChartState kind={history === null ? "loading" : "empty"} className="mx-3.5 h-[240px] lg:h-[330px]">
           {history === null ? "Loading SOL prices" : "The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way."}
         </ChartState>
       ) : (
-        <div className="h-[240px] lg:h-[330px]">
-          <FlatlineChart
-            market={market}
-            heldValue={held}
-            latchIndex={latchIndex}
-            latchCaption={since !== null && found > 0 ? `Latched ${sinceText(since)}` : undefined}
-            heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
-            marketLabel={`If not latched ${usd(marketNow)}`}
-            heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
-            marketPill={
-              <>
-                Market <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
-              </>
-            }
+        <div className="px-3.5">
+          <LatchChart
+            points={points ?? []}
+            sol={shortSol}
+            held={held}
+            entryPrice={Number(summary.entryPriceMicroUsd) / 1e6}
+            since={since}
             height={wide ? 330 : 240}
-            formatAxis={(v) => usd(BigInt(Math.round(v * 1e6)))}
-            formatValue={(v) => usd(BigInt(Math.round(v * 1e6)))}
-            heldName="Protected"
-            marketName="Market"
+            rangeKey={range}
+            heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
+            format={(v) => usd(BigInt(Math.round(v * 1e6)))}
+            formatTime={(ms) => (range === "live" ? clock.format(ms) : dayClock.format(ms))}
+            latchCaption={since === null ? null : `Latched ${sinceText(since)}`}
           />
         </div>
       )}
