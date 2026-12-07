@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAppData, type Account } from "./app-data";
 import { AppMain } from "./app-shell";
 import { AssetPicker, AssetPreview, useAssets } from "./asset-picker";
+import { BringBack } from "./bring-back";
 import { useNow } from "./event-shield";
 import { Figure, usdFormat } from "./figure";
 import { GLYPHS, Glyph, PanelHead, Tag, TokenLogo, panel } from "./kit";
@@ -13,12 +14,10 @@ import { useAutopilotActive, useDropChance, useLatchedSince, useShieldedMoments 
 import { LatchedCard, LatchedChartCard, ShareActions } from "./latched-view";
 import { Simulator } from "./simulator";
 import { ChartState } from "./state-panel";
-import { useSend } from "./use-send";
 import { Welcome } from "./welcome";
 import { useWallet } from "./wallet";
 import type { LatchPreview } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
-import { buildUnlatch } from "@/lib/client/unlatch";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
@@ -29,8 +28,6 @@ const DAY = 24 * HOUR;
 const microUsd = usdFormat();
 
 function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: () => void }) {
-  const wallet = useWallet();
-  const send = useSend(onChanged);
   let text: string;
   if (account.status === "settling") {
     text = `Your last unlatch has one step left: ${usd(account.debtMicroUsd)} in fees to settle from your SOL, then the rest comes back to your wallet.`;
@@ -46,43 +43,12 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
     return null;
   }
 
-  const bringBack = () => {
-    const authority = wallet.address;
-    if (!authority) return;
-    void send.run((setLabel) => buildUnlatch(authority, wallet.signMessage, "There is nothing left to bring back.", setLabel));
-  };
-
   return (
     <div role="status" className="tabular mb-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-sky px-3.5 py-3 text-[13.5px] text-sky-ink">
       <span className="min-w-0 flex-1">{text}</span>
-      {((account.status === "reserve" && !account.autopilot) || account.status === "settling") && wallet.canSign && send.state.status !== "done" && (
-        <button
-          type="button"
-          onClick={bringBack}
-          disabled={send.locked}
-          className="press shrink-0 rounded-full bg-sky-ink px-3.5 py-1.5 font-semibold text-paper disabled:opacity-60"
-        >
-          {send.state.status === "working"
-            ? send.state.label
-            : account.status === "settling"
-              ? "Finish and bring it back"
-              : "Bring it back"}
-        </button>
+      {((account.status === "reserve" && !account.autopilot) || account.status === "settling") && (
+        <BringBack settling={account.status === "settling"} onChanged={onChanged} />
       )}
-      {send.state.status === "done" && (
-        <span>
-          On its way back to your wallet.{" "}
-          <a
-            href={`https://solscan.io/tx/${send.state.signature}`}
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold underline underline-offset-2"
-          >
-            View on Solscan
-          </a>
-        </span>
-      )}
-      {send.state.status === "stopped" && <span className="text-amber-ink">{send.state.message}</span>}
     </div>
   );
 }
@@ -245,13 +211,25 @@ function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEven
   );
 }
 
-function Stat({ label, children, sub }: { label: string; children: ReactNode; sub: ReactNode }) {
-  return (
-    <div className="grid min-w-0 content-start gap-0.5 border-l border-chart-guide px-3 first:border-l-0 first:pl-0.5 lg:px-[22px] lg:first:pl-3.5">
-      <span className="text-xs text-muted">{label}</span>
+const statBox = "grid min-w-0 content-start gap-0.5 border-l border-chart-guide px-3 first:border-l-0 first:pl-0.5 lg:px-[22px] lg:first:pl-3.5";
+
+function Stat({ label, children, sub, href }: { label: string; children: ReactNode; sub: ReactNode; href?: string }) {
+  const body = (
+    <>
+      <span className="flex items-center gap-0.5 text-xs text-muted">
+        {label}
+        {href && <Glyph className="size-3.5 transition-transform duration-250 group-hover:translate-x-0.5">{GLYPHS.chev}</Glyph>}
+      </span>
       <span className="tabular truncate font-display text-[23px] leading-tight font-medium tracking-[-0.02em] lg:text-[30px]">{children}</span>
       <span className="truncate text-[11.5px] text-muted">{sub}</span>
-    </div>
+    </>
+  );
+  if (!href) return <div className={statBox}>{body}</div>;
+  return (
+    <Link href={href} className={`group ${statBox} rounded-lg`}>
+      {body}
+      <span className="sr-only">See where all your SOL sits</span>
+    </Link>
   );
 }
 
@@ -337,7 +315,7 @@ export function HomeScreen() {
             </div>
             <div className="order-3 grid gap-3.5 animate-rise [animation-delay:135ms]">
               <Stats>
-                <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`}>
+                <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`} href="/app/profile#funds">
                   <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
                 </Stat>
                 <Stat label={BigInt(latched.fundingPerDayMicroUsd) < 0n ? "Costing" : "Earning"} sub="a year, now">
@@ -390,7 +368,7 @@ export function HomeScreen() {
           </div>
           <div className="order-3 animate-rise [animation-delay:135ms]">
             <Stats>
-              <Stat label="In wallet" sub={walletLamports === null ? "sign in to see" : `${sol(walletLamports, 3)} SOL`}>
+              <Stat label="In wallet" sub={walletLamports === null ? "sign in to see" : `${sol(walletLamports, 3)} SOL`} href={walletLamports === null ? undefined : "/app/profile#funds"}>
                 {walletLamports !== null && price ? (
                   <Figure value={Number((walletLamports * BigInt(price)) / 1_000_000_000n)} format={microUsd} animate="roll" cents="small" />
                 ) : (

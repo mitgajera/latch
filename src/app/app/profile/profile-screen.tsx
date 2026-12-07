@@ -5,6 +5,7 @@ import { useAppData } from "@/components/app-data";
 import { AppMain } from "@/components/app-shell";
 import { Title } from "@/components/kit";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
+import { FundsCard } from "@/components/profile/funds-card";
 import { HistorySection } from "@/components/profile/history-section";
 import { PhoenixSection } from "@/components/profile/phoenix-section";
 import { SecuritySection, SendSection } from "@/components/profile/security-sections";
@@ -40,6 +41,7 @@ function Loading() {
 
 function Profile({ address, signedIn, price }: { address: string; signedIn: boolean; price: string | null }) {
   const wallet = useWallet();
+  const { staking, refresh } = useAppData();
   const [account, retryAccount] = useAccount(address);
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
@@ -47,6 +49,18 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   // Two columns on wide screens, like the cards in the design; one on phones.
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-9">
+      {account.status === "ready" && (
+        <FundsCard
+          account={account.value}
+          staking={signedIn && wallet.address === address ? staking.summary : null}
+          priceMicroUsd={price}
+          canAct={signedIn}
+          onChanged={() => {
+            retryAccount();
+            refresh();
+          }}
+        />
+      )}
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       {signedIn && <SendSection account={account} onSent={retryAccount} />}
       {signedIn && <SecuritySection />}
