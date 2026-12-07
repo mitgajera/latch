@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { APP_TABS, tabIndex } from "./nav-tabs";
 
 // Outline and filled versions of each tab icon; the filled one pops in when the tab is current.
-const ICONS: { outline: ReactNode; filled: ReactNode }[] = [
+export const TAB_ICONS: { outline: ReactNode; filled: ReactNode }[] = [
   {
     outline: <path d="M4.5 10.6 12 4.5l7.5 6.1V18a2 2 0 0 1-2 2h-3v-5.5h-5V20h-3a2 2 0 0 1-2-2z" />,
     filled: <path d="M4.5 10.6 12 4.5l7.5 6.1V18a2 2 0 0 1-2 2h-3v-5.5h-5V20h-3a2 2 0 0 1-2-2z" fill="currentColor" />,
@@ -120,8 +120,8 @@ export function BottomNav() {
               }`}
             >
               <span className="relative size-6 transition-transform duration-[260ms] ease-spring group-active:scale-90 group-active:duration-[90ms]">
-                <TabIcon className={on ? "scale-[.85] opacity-0" : ""}>{ICONS[i].outline}</TabIcon>
-                <TabIcon className={on ? "animate-tab-pop" : "scale-[.7] opacity-0"}>{ICONS[i].filled}</TabIcon>
+                <TabIcon className={on ? "scale-[.85] opacity-0" : ""}>{TAB_ICONS[i].outline}</TabIcon>
+                <TabIcon className={on ? "animate-tab-pop" : "scale-[.7] opacity-0"}>{TAB_ICONS[i].filled}</TabIcon>
               </span>
               {tab.label}
             </Link>

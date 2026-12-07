@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Faq } from "@/components/landing/faq";
+import { Hero } from "@/components/landing/hero";
 import { HeroStage } from "@/components/landing/hero-stage";
 import "@/components/landing/landing.css";
 import { motion } from "@/components/landing/motion";
@@ -12,7 +12,7 @@ import { LiveNumbers } from "@/components/landing/live-numbers";
 import { ProofStrip } from "@/components/landing/proof-strip";
 import { HowItWorks, WhySafe } from "@/components/landing/sections";
 import { ShieldSection } from "@/components/landing/shield-section";
-import { container, primaryButton, sectionTitle, textLink } from "@/components/landing/styles";
+import { container, sectionTitle } from "@/components/landing/styles";
 import { pageMetadata } from "@/lib/page-metadata";
 import { pageOrigin } from "@/server/page-origin";
 
@@ -36,43 +36,22 @@ async function RequestTime() {
 export default function Landing() {
   return (
     <>
-      <div className={`${motion.night} relative flex min-h-[100svh] flex-col overflow-hidden text-paper`}>
+      <div className="overflow-x-clip bg-canvas">
         <LandingHeader />
-        <section aria-labelledby="hero-title" className="flex flex-1 flex-col">
-          <div className={`${container} ${motion.drift} grid gap-6 pt-8 pb-10 sm:pt-14 lg:grid-cols-12 lg:items-end lg:gap-10 lg:pt-[clamp(2rem,7vh,5rem)] lg:pb-[clamp(2rem,6vh,4rem)]`}>
-            <h1
-              id="hero-title"
-              className={`font-display text-[46px] leading-[0.96] font-medium tracking-[-0.04em] text-balance sm:text-[68px] lg:col-span-8 lg:text-[clamp(72px,6.4vw,96px)] ${motion.rise}`}
-            >
-              Lock the dollar value of your SOL. <span className="text-mint">One tap.</span>
-            </h1>
-            <div className={`flex flex-col items-start gap-6 lg:col-span-4 lg:pb-2 ${motion.riseLate}`}>
-              <p className="max-w-[400px] text-[17px] leading-relaxed text-forest-soft sm:text-[18px]">
-                Keep the SOL. Its dollar value holds still while the market moves, in your own account, and you can
-                unlatch any time.
-              </p>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-                <Link
-                  href="/app"
-                  className={`${primaryButton} h-14 px-7 text-[17px]`}
-                >
-                  Open app
-                </Link>
-                <a
-                  href="#how"
-                  className={`${textLink} text-[16px]`}
-                >
-                  How it works
-                </a>
-              </div>
-            </div>
-          </div>
-          <HeroStage />
-        </section>
+        <Hero />
+      </div>
+
+      <section aria-labelledby="example-title" className={`${motion.night} relative overflow-hidden text-paper`}>
+        <div className={`${container} pt-20 pb-10 lg:pt-28`}>
+          <h2 id="example-title" className={`${sectionTitle} max-w-[720px]`}>
+            Real prices, <span className="text-mint">one latch.</span>
+          </h2>
+        </div>
+        <HeroStage />
         <div className="mt-8">
           <ProofStrip />
         </div>
-      </div>
+      </section>
 
       <main id="main" className="flex-1">
         <HowItWorks />
