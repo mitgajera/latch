@@ -97,7 +97,7 @@ export function StakeCard({
   const enabled = wallet.configured && wallet.ready && (!wallet.address || !wallet.canSign || canSend);
 
   return (
-    <section aria-labelledby="stake-heading" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+    <section aria-labelledby="stake-heading" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <h2 id="stake-heading" className="font-display text-[22px] font-medium tracking-[-0.03em]">
         Your SOL always earns
       </h2>

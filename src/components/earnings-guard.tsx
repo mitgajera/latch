@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { GLYPHS, Glyph, Switch } from "./kit";
 import { useWallet } from "./wallet";
 
 interface GuardJson {
@@ -24,7 +25,7 @@ async function call<T>(token: string, body: Record<string, unknown>): Promise<T>
   return data;
 }
 
-// A section of the latched view: unlatch for me if holding the price keeps costing instead of earning.
+// A Protect rule: unlatch for me if holding the price keeps costing instead of earning.
 export function EarningsGuard() {
   const wallet = useWallet();
   const [guard, setGuard] = useState<GuardJson | null>(null);
@@ -66,36 +67,32 @@ export function EarningsGuard() {
 
   const rate = guard.yearlyPercentNow;
   return (
-    <section className="border-t border-line px-6 py-[22px]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-[15px] font-medium text-muted">Earnings guard</h3>
-          <p className="mt-1 max-w-[420px] text-sm leading-relaxed text-muted">
-            If holding the price costs you instead of earning for six hours in a row, Latch unlatches for you.
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={guard.enabled}
-          aria-label="Earnings guard"
-          onClick={toggle}
-          disabled={busy || (!guard.signerReady && !guard.enabled)}
-          className={`relative h-7 w-12 flex-none rounded-full transition-colors disabled:opacity-50 ${guard.enabled ? "bg-forest" : "bg-line"}`}
+    <section className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <div className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3">
+        <span
+          className={`grid size-9 place-items-center rounded-xl transition-colors duration-300 ${guard.enabled ? "bg-forest text-mint" : "bg-card text-decor"}`}
         >
-          <span className={`absolute top-1 size-5 rounded-full bg-paper shadow transition-transform ${guard.enabled ? "translate-x-6" : "translate-x-1"}`} />
-        </button>
+          <Glyph>{GLYPHS.guard}</Glyph>
+        </span>
+        <div className={`min-w-0 transition-opacity duration-300 ease-out-expo ${guard.enabled ? "" : "opacity-60"}`}>
+          <h3 className="font-display text-[16.5px] leading-tight font-medium tracking-[-0.01em]">Earnings guard</h3>
+          <p className="text-[12.5px] text-muted">Let go when being latched starts to cost you</p>
+        </div>
+        <Switch checked={guard.enabled} onChange={() => void toggle()} label="Earnings guard" disabled={busy || (!guard.signerReady && !guard.enabled)} />
       </div>
+      <p className="mt-2.5 pl-12 text-[13.5px] leading-relaxed text-ink-2">
+        If holding the price costs you instead of earning for six hours in a row, Latch unlatches for you.
+      </p>
       {rate !== null && (
-        <p className="tabular mt-2 text-sm">
+        <p className="tabular mt-2 pl-12 text-sm">
           {rate >= 0 ? `Earning about ${rate.toFixed(1)}% a year right now.` : `Costing about ${(-rate).toFixed(1)}% a year right now.`}
         </p>
       )}
       {!guard.signerReady && !guard.enabled && (
-        <p className="mt-2 text-sm text-muted">Turn on Event Shield on the Big moments page first, then the guard can unlatch for you.</p>
+        <p className="mt-2 pl-12 text-sm text-muted">Turn on Event Shield above first, then the guard can unlatch for you.</p>
       )}
       {guard.note && (
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-2 pl-12 text-sm text-muted">
           {guard.note}{" "}
           {guard.lastSignature && (
             <a
@@ -110,7 +107,7 @@ export function EarningsGuard() {
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-amber-ink">
+        <p role="alert" className="mt-2 pl-12 text-sm text-amber-ink">
           {error}
         </p>
       )}

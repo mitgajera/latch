@@ -57,7 +57,7 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className="rounded-full border border-line px-3 py-1.5 text-[13px] text-muted transition-colors aria-pressed:border-transparent aria-pressed:bg-ink aria-pressed:text-paper"
+      className="press rounded-full bg-card px-3 py-1.5 text-[13px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:bg-forest aria-pressed:text-mint"
     >
       {children}
     </button>
@@ -153,10 +153,12 @@ export function AutoTrigger() {
   const lamports = solToLamports(amount);
 
   return (
-    <section aria-labelledby="auto-trigger-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
-      <div className="flex items-center gap-2.5">
-        <ShieldIcon className="size-5 text-forest" />
-        <h3 id="auto-trigger-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+    <section aria-labelledby="auto-trigger-title" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+      <div className="flex items-center gap-3">
+        <span className="grid size-9 flex-none place-items-center rounded-xl bg-forest text-mint">
+          <ShieldIcon className="size-[18px]" />
+        </span>
+        <h3 id="auto-trigger-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           Protect when the market turns
         </h3>
       </div>
@@ -208,7 +210,7 @@ export function AutoTrigger() {
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className="h-9 flex-1 rounded-full text-[14px] font-medium text-muted aria-pressed:bg-ink aria-pressed:text-paper"
+                className="h-9 flex-1 rounded-full text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment"
               >
                 {k === "odds" ? "When the odds turn" : "If SOL falls"}
               </button>
@@ -258,12 +260,12 @@ export function AutoTrigger() {
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="tabular rounded-[12px] bg-card px-3 py-2.5 text-ink"
+                className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
               />
             </label>
             <label className="grid gap-1 text-sm">
               <span className="text-muted">Stay latched at most</span>
-              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="rounded-[12px] bg-card px-3 py-2.5 text-ink">
+              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
                 {overview.maxHoursChoices.map((h) => (
                   <option key={h} value={h}>
                     {h} hours
@@ -273,7 +275,7 @@ export function AutoTrigger() {
             </label>
           </div>
 
-          <button type="submit" disabled={busy || !lamports} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50">
+          <button type="submit" disabled={busy || !lamports} className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
             {busy ? "Setting up" : kind === "odds" ? "Turn on Odds Shield" : "Turn on Price Shield"}
           </button>
         </form>

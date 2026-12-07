@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { EarningsGuard } from "./earnings-guard";
 import { EventMoves } from "./event-moves";
 import { EventNews } from "./event-news";
 import { FearGauge } from "./fear-gauge";
@@ -9,6 +10,11 @@ import { AutoShield } from "./shield-auto";
 import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
+import { Title } from "./kit";
+import { ProtectTimeline } from "./protect-timeline";
+import { Replay } from "./replay";
+import { RulesPreview } from "./rules-preview";
+import { useWallet } from "./wallet";
 import { ChartState } from "./state-panel";
 import { usd } from "@/lib/client/format";
 import { chance, fetchOdds, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
@@ -157,7 +163,7 @@ function SourceNote({ url }: { url: string }) {
 
 function SolOddsLine({ odds, now }: { odds: SolOddsJson; now: number }) {
   return (
-    <div className="mt-5 max-w-[520px] rounded-[18px] bg-sky px-[18px] py-3.5 text-sky-ink">
+    <div className="rounded-2xl bg-sky px-3.5 py-3 text-sky-ink">
       <p className="text-[15px] leading-snug">
         Kalshi traders put <span className="tabular font-semibold">{chance(odds.probabilityPercent)}</span> on SOL being at{" "}
         <span className="tabular font-semibold">{strike(odds.strikeMicroUsd)}</span> or higher {whenCloses(Date.parse(odds.closesAt), now)}.
@@ -311,9 +317,9 @@ function whenText(event: MarketEvent): string {
 function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: number; odds: SourcedOdds[]; reminder: Reminder }) {
   const when = whenText(event);
   return (
-    <article aria-labelledby={`event-${event.id}`} className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+    <article aria-labelledby={`event-${event.id}`} className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-sky px-2.5 py-1 text-xs font-medium text-sky-ink">
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-forest px-2.5 text-xs font-semibold text-mint">
           <KindIcon event={event} className="size-3.5" />
           Next up
         </span>
@@ -321,7 +327,7 @@ function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: numbe
           {when}
         </time>
       </div>
-      <h3 id={`event-${event.id}`} className="mt-4 font-display text-[26px] leading-tight font-medium tracking-[-0.025em] lg:text-[30px]">
+      <h3 id={`event-${event.id}`} className="mt-3.5 font-display text-[24px] leading-tight font-medium tracking-[-0.025em] lg:text-[28px]">
         {event.title}
       </h3>
       <p className="mt-1.5 max-w-[460px] text-sm leading-relaxed text-muted">
@@ -331,7 +337,7 @@ function NextUp({ event, now, odds, reminder }: { event: MarketEvent; now: numbe
       <p className="tabular mt-5 flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-label={countdown(event.at, now)}>
         {countdownParts(event.at, now).map((part) => (
           <span key={part.unit} className="flex items-baseline gap-1.5">
-            <span className="font-display text-[48px] leading-none font-medium tracking-[-0.04em] lg:text-[56px]">{part.value}</span>
+            <span className="font-display text-[44px] leading-none font-medium tracking-[-0.04em] lg:text-[52px]">{part.value}</span>
             <span className="text-sm text-muted">{part.unit}</span>
           </span>
         ))}
@@ -355,7 +361,7 @@ function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: num
   const titleId = `event-${event.id}`;
   return (
     <li aria-labelledby={titleId} className="flex items-center gap-3.5 border-t border-line py-3.5 first:border-t-0 first:pt-1 last:pb-1">
-      <span className="flex size-10 flex-none items-center justify-center rounded-full bg-card text-ink-2">
+      <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-card text-ink-2">
         <KindIcon event={event} className="size-[18px]" />
       </span>
       <div className="min-w-0 flex-1">
@@ -412,9 +418,9 @@ function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: num
 function DueReminders({ events, onDone }: { events: MarketEvent[]; onDone: (id: string) => void }) {
   if (!events.length) return null;
   return (
-    <div role="status" className="grid gap-2 lg:col-span-2">
+    <div role="status" className="grid gap-2">
       {events.map((event) => (
-        <div key={event.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[18px] bg-amber px-[18px] py-3.5 text-amber-ink">
+        <div key={event.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-amber px-3.5 py-3 text-amber-ink">
           <p className="flex items-center gap-2.5 text-sm leading-snug">
             <BellIcon className="size-[18px]" />
             <span>
@@ -439,12 +445,12 @@ const STEPS = [
 
 function ShieldBand() {
   return (
-    <div className="rounded-[24px] bg-forest p-5 text-paper sm:rounded-[28px] sm:p-[26px] lg:col-span-2 lg:px-9 lg:py-8">
+    <div className="forest-card rounded-[24px] p-5 text-paper shadow-held md:p-[26px] lg:px-9 lg:py-8">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,240px)_1fr] lg:gap-12">
         <div>
           <div className="flex items-center gap-2.5">
             <ShieldIcon className="size-5 text-forest-soft" />
-            <h3 className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">Event shield</h3>
+            <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">Event Shield</h3>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-forest-soft">A simple way to sit out a big announcement without selling.</p>
         </div>
@@ -472,6 +478,7 @@ function ShieldBand() {
 
 // latched: the viewer has a latch on, so the intro speaks to deciding when to unlatch.
 export function EventShield({ latched = false }: { latched?: boolean }) {
+  const wallet = useWallet();
   const now = useNow();
   const odds = useOdds();
   const reminders = useReminders();
@@ -494,63 +501,85 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
   });
 
   return (
-    <section aria-labelledby="events-title" className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_500px] lg:gap-x-14 lg:gap-y-8">
+    <section aria-labelledby="events-title" className="grid gap-3.5 lg:gap-5">
       <DueReminders events={due} onDone={reminders.remove} />
 
-      <div className="lg:col-start-1">
-        <h2 id="events-title" className="font-display text-[32px] leading-none font-medium tracking-[-0.035em] lg:text-[44px]">
-          Big moments ahead
-        </h2>
-        <p className="mt-3 max-w-[520px] text-base leading-relaxed text-muted">
-          {latched
-            ? "Your latch is on. Here is what is ahead, so you can plan when to unlatch."
-            : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land, what markets expect, how SOL moved after the last ones, and the latest news."}
-        </p>
-      </div>
-      <div className="lg:col-start-2 lg:self-end">
+      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-end lg:gap-x-5">
+        <Title id="events-title" lead="Latch watches the calendar.">
+          You set the rules once.
+        </Title>
         {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
       </div>
 
-      <div className="grid content-start gap-5 lg:col-start-1">
-        {now === null ? (
-          <ChartState kind="loading" className="h-[320px]">
-            Loading the calendar
-          </ChartState>
-        ) : !next ? (
-          <p className="rounded-[24px] bg-card px-6 py-10 text-center text-sm text-muted">
-            No announcements on the calendar yet. Check back soon.
-          </p>
-        ) : (
-          <>
-            <NextUp event={next} now={now} odds={oddsFor(next)} reminder={reminderFor(next)} />
-            <AutoShield />
-            <AutoTrigger />
-            {later.length > 0 && (
-              <div className="rounded-[24px] bg-paper px-5 pt-4 pb-3 shadow-card sm:rounded-[28px] sm:px-[26px]">
-                <h3 className="text-[13px] font-medium text-muted">After that</h3>
-                <ul className="mt-2">
-                  {later.map((event) => (
-                    <LaterRow key={event.id} event={event} now={now} odds={oddsFor(event)} reminder={reminderFor(event)} />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {reminders.failed && (
-              <p role="alert" className="text-sm text-amber-ink">
-                This browser would not save the reminder. Private windows sometimes block it.
-              </p>
-            )}
-            <p className="text-xs leading-relaxed text-muted">
-              Times are in your time zone. Reminders stay in this browser and show on this page.
-            </p>
-          </>
-        )}
+      {now !== null && <ProtectTimeline now={now} />}
+
+      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
+        <div className="stagger grid content-start gap-3.5">
+          {wallet.address ? (
+            <>
+              <AutoShield />
+              <AutoTrigger />
+              <EarningsGuard />
+            </>
+          ) : (
+            <RulesPreview />
+          )}
+        </div>
+        <div className="stagger grid content-start gap-3.5">
+          <FearGauge now={now} />
+          <ShieldBacktest />
+        </div>
       </div>
 
-      <div className="grid content-start gap-5 lg:col-start-2 lg:row-span-1 lg:self-start">
-        <FearGauge now={now} />
-        <EventMoves now={now} briefing={briefing} />
-        <ShieldBacktest />
+      <div className="mt-4 grid gap-3.5 lg:mt-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
+        <div className="grid content-start gap-3.5">
+          <div>
+            <h2 className="font-display text-[24px] leading-tight font-medium tracking-[-0.025em] lg:text-[30px]">Big moments ahead</h2>
+            <p className="mt-1.5 max-w-[520px] text-sm leading-relaxed text-muted">
+              {latched
+                ? "Your latch is on. Here is what is ahead, so you can plan when to unlatch."
+                : "A few scheduled US announcements tend to move SOL fast, in either direction. Here is when the next ones land and what markets expect."}
+            </p>
+          </div>
+          {now === null ? (
+            <ChartState kind="loading" className="h-[320px]">
+              Loading the calendar
+            </ChartState>
+          ) : !next ? (
+            <p className="rounded-[20px] bg-paper px-6 py-10 text-center text-sm text-muted shadow-panel">
+              No announcements on the calendar yet. Check back soon.
+            </p>
+          ) : (
+            <>
+              <NextUp event={next} now={now} odds={oddsFor(next)} reminder={reminderFor(next)} />
+              {later.length > 0 && (
+                <div className="rounded-[20px] bg-paper px-[18px] pt-4 pb-3 shadow-panel md:px-[22px]">
+                  <h3 className="text-[13px] font-semibold text-muted">After that</h3>
+                  <ul className="mt-2">
+                    {later.map((event) => (
+                      <LaterRow key={event.id} event={event} now={now} odds={oddsFor(event)} reminder={reminderFor(event)} />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {reminders.failed && (
+                <p role="alert" className="text-sm text-amber-ink">
+                  This browser would not save the reminder. Private windows sometimes block it.
+                </p>
+              )}
+              <p className="text-xs leading-relaxed text-muted">
+                Times are in your time zone. Reminders stay in this browser and show on this page.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="grid content-start gap-3.5 lg:pt-[72px]">
+          <EventMoves now={now} briefing={briefing} />
+        </div>
+      </div>
+
+      <div className="mt-4 lg:mt-6">
+        <Replay />
       </div>
 
       <EventNews headlines={briefing.headlines} now={now} />

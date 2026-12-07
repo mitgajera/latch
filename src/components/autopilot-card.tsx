@@ -69,7 +69,7 @@ export function AutopilotCard({ onChange }: { onChange: () => void }) {
 
   if (status.active) {
     return (
-      <div className="mt-4 rounded-[18px] bg-card px-4 py-3.5">
+      <div className="mt-4 rounded-[18px] bg-mint px-4 py-3.5 text-mint-ink">
         <p className="text-[15px] font-medium">Autopilot is on</p>
         <p className="tabular mt-1 text-sm text-muted">
           {sol(status.readyLamports, 3)} SOL ready in your Phoenix account. Latch can latch and unlatch it for you, and can never withdraw it.
@@ -112,14 +112,14 @@ export function AutopilotCard({ onChange }: { onChange: () => void }) {
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="tabular rounded-[12px] bg-card px-3 py-2.5 text-ink"
+              className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
             />
           </label>
           <button
             type="button"
             disabled={send.locked || !lamports}
             onClick={() => send.run(build({ action: "setup", lamports: lamports?.toString() }))}
-            className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper disabled:opacity-50"
+            className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
           >
             {send.busy ? "Confirm in your wallet" : "Turn on autopilot"}
           </button>

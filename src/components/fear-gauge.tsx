@@ -300,9 +300,9 @@ export function FearGauge({ now }: { now: number | null }) {
   const headline = gaugeHeadline(points, gauge.price ? BigInt(gauge.price) : null, day) ?? gauge.headline;
 
   return (
-    <article aria-labelledby="fear-gauge-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+    <article aria-labelledby="fear-gauge-title" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id="fear-gauge-title" className="font-display text-[22px] leading-tight font-medium tracking-[-0.02em]">
+        <h3 id="fear-gauge-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           SOL Fear Gauge
         </h3>
         <time dateTime={gauge.closesAt} className="tabular text-[13px] text-muted">

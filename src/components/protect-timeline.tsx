@@ -1,0 +1,94 @@
+"use client";
+
+import { PanelHead, panel } from "./kit";
+import { EVENTS, type MarketEvent } from "@/lib/events/calendar";
+
+const DAYS = 14;
+const DAY = 86_400_000;
+const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" });
+
+function startOfDay(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function short(event: MarketEvent): string {
+  return event.kind === "rates" ? "Fed" : "CPI";
+}
+
+function until(at: number, now: number): string {
+  const left = at - now;
+  const days = Math.floor(left / DAY);
+  const hours = Math.floor((left % DAY) / 3_600_000);
+  return days > 0 ? `in ${days}d ${hours}h` : `in ${Math.max(hours, 0)}h`;
+}
+
+// The next two weeks as a strip: one column per day, a marker for now, and each big moment as a
+// forest bar on its day. Scrolls sideways on phones, fills the width on desktop.
+export function ProtectTimeline({ now }: { now: number }) {
+  const start = startOfDay(now);
+  const end = start + DAYS * DAY;
+  const events = EVENTS.filter((event) => event.at >= now && event.at < end);
+  const at = (ms: number) => ((ms - start) / DAY / DAYS) * 100;
+  return (
+    <section className={`${panel} lift`} aria-labelledby="timeline-title">
+      <PanelHead title={<span id="timeline-title">Next 14 days</span>}>
+        <span className="text-[12.5px] text-muted">
+          {events.length === 0 ? "No big moments" : `${events.length} big moment${events.length === 1 ? "" : "s"}`}
+        </span>
+      </PanelHead>
+      <div className="no-scrollbar -mx-[18px] overflow-x-auto px-[18px] md:-mx-[22px] md:px-[22px]">
+        <div className="relative h-[122px] w-[700px] lg:w-full">
+          <ol className="absolute inset-x-0 bottom-0 grid h-[40px] grid-cols-14" aria-label="Days">
+            {Array.from({ length: DAYS }, (_, i) => {
+              const day = start + i * DAY;
+              const date = new Date(day);
+              const weekend = date.getDay() === 0 || date.getDay() === 6;
+              return (
+                <li
+                  key={day}
+                  className={`border-l pt-2 pl-1.5 text-[11px] leading-tight text-muted ${i === 0 ? "border-ink bg-linear-to-b from-ink/5 to-transparent" : "border-line"}`}
+                >
+                  <b className={`block text-xs font-semibold ${i === 0 ? "text-ink" : weekend ? "text-decor" : "text-ink-2"}`}>{date.getDate()}</b>
+                  {i === 0 ? "Today" : weekday.format(day)}
+                </li>
+              );
+            })}
+          </ol>
+          {events.map((event, i) => (
+            <div key={event.id}>
+              <span
+                aria-hidden="true"
+                style={{ left: `${at(event.at)}%`, animationDelay: `${200 + i * 80}ms` }}
+                className="absolute bottom-[40px] h-11 w-4 -translate-x-1/2 origin-bottom animate-grow-y rounded-t-lg rounded-b-sm bg-forest"
+              />
+              <span
+                style={{ left: `${at(event.at)}%` }}
+                className="absolute top-0 grid -translate-x-1/2 justify-items-center leading-tight"
+              >
+                <b className="text-[12.5px] font-semibold">{short(event)}</b>
+                <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{until(event.at, now)}</small>
+                <i aria-hidden="true" className="mt-1 h-3 w-px bg-forest" />
+              </span>
+            </div>
+          ))}
+          <span
+            aria-hidden="true"
+            style={{ left: `${at(now)}%` }}
+            className="absolute top-[40px] bottom-[40px] w-0.5 -translate-x-1/2 rounded-full bg-ink after:absolute after:-bottom-1 after:left-1/2 after:size-2 after:-translate-x-1/2 after:rounded-full after:bg-ink after:shadow-[0_0_0_3px_var(--color-paper)]"
+          >
+            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-[7px] py-0.5 text-[10.5px] leading-tight font-semibold text-white">
+              Now
+            </span>
+          </span>
+        </div>
+      </div>
+      <p className="sr-only">
+        {events.length === 0
+          ? "No big moments in the next 14 days."
+          : events.map((event) => `${event.title} ${until(event.at, now)}.`).join(" ")}
+      </p>
+    </section>
+  );
+}
