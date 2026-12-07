@@ -267,6 +267,8 @@ export function LatchCard({
     if (!authority || !lamports || !quote || !key) return;
     const shown = quote;
     const unstakeFrom = unstakeFirst ? fromStake : null;
+    // The SOL the wallet is short of for this latch, which the unstake must bring in even at its worst.
+    const shortfall = walletLamports !== null ? lamports + FEE_BUFFER_LAMPORTS - walletLamports : null;
     void send.run(async (setLabel) => {
       // Unstake and latch: two approvals in sequence. The unstake must land before the latch is built.
       let unstaked = false;
@@ -274,6 +276,17 @@ export function LatchCard({
         if (!wallet.canSign) return { reason: "Sign in to continue. Nothing was sent." };
         setLabel("Preparing the unstake");
         const swap = await api.stakeTransaction(authority, "unstake", unstakeFrom.token, unstakeFrom.atoms);
+        // A consistency check of what the server says it built, so the latch cannot fail after the unstake
+        // has already landed.
+        if (
+          swap.token !== unstakeFrom.token ||
+          swap.direction !== "unstake" ||
+          swap.amountIn !== unstakeFrom.atoms.toString() ||
+          shortfall === null ||
+          BigInt(swap.minOutLamports) < shortfall
+        ) {
+          return { reason: "The unstake would not bring in enough SOL for this latch right now. Nothing was sent. Try a smaller amount." };
+        }
         setLabel("Confirm the unstake in your wallet");
         try {
           await wallet.signAndSend(swap.transaction);
