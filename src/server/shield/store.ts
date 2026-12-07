@@ -296,7 +296,7 @@ export type TriggerStatus = "armed" | "locking" | "locked" | "unlocking" | "done
 export interface TriggerRow {
   id: string;
   authority: string;
-  kind: "odds" | "price";
+  kind: "odds" | "price" | "earn";
   levelMicroUsd: bigint;
   thresholdPercent: number | null;
   lamports: bigint;
@@ -322,7 +322,7 @@ function toTrigger(row: Row): TriggerRow {
   return {
     id: String(row.id),
     authority: String(row.authority),
-    kind: row.kind as "odds" | "price",
+    kind: row.kind as "odds" | "price" | "earn",
     levelMicroUsd: BigInt(String(row.level_micro_usd)),
     thresholdPercent: row.threshold_percent === null ? null : Number(row.threshold_percent),
     lamports: BigInt(String(row.lamports)),
@@ -343,7 +343,7 @@ function toTrigger(row: Row): TriggerRow {
 
 export interface NewTrigger {
   authority: string;
-  kind: "odds" | "price";
+  kind: "odds" | "price" | "earn";
   levelMicroUsd: bigint;
   thresholdPercent: number | null;
   lamports: bigint;

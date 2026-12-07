@@ -8,7 +8,7 @@ import { listShields, listTriggers, shieldStoreConfigured } from "./store";
 // through, and how far SOL moved while the dollar value was held.
 
 export interface Moment {
-  kind: "event" | "odds" | "price";
+  kind: "event" | "odds" | "price" | "earn";
   title: string;
   startedAt: number;
   endedAt: number | null;
@@ -60,7 +60,7 @@ export async function protectedMoments(request: Request, authority: Authority): 
       const end = ended ? Math.min(now, start + t.maxHours * 3_600_000) : null;
       return {
         kind: t.kind,
-        title: t.kind === "odds" ? "Odds Shield" : "Price Shield",
+        title: t.kind === "odds" ? "Odds Shield" : t.kind === "earn" ? "Earn Autopilot" : "Price Shield",
         startedAt: start,
         endedAt: end,
         lamports: t.hedgedLamports ?? t.lamports,
