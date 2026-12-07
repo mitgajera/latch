@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchAssets, type AssetJson } from "@/lib/client/assets";
 import { changeDirection, formatChange } from "@/lib/client/change";
 import { usd } from "@/lib/client/format";
+import { btnInk } from "./buttons";
 
 const ASSETS_REFRESH_MS = 60_000;
 
@@ -131,7 +132,7 @@ export function AssetPreview({ asset, onBack }: { asset: AssetJson; onBack: () =
       <button
         type="button"
         onClick={onBack}
-        className="mt-5 h-12 w-full rounded-full bg-ink text-[15px] font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.98] motion-reduce:transition-none"
+        className={`${btnInk} mt-5 w-full`}
       >
         Latch SOL instead
       </button>

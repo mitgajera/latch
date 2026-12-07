@@ -1,6 +1,7 @@
 "use client";
 
 import type { AmountUnit } from "@/lib/client/preferences";
+import { btnLine } from "../buttons";
 import { showWelcomeAgain, useWelcomeDismissed } from "../welcome";
 import { Group, icons, LinkRow, Row, Section } from "./ui";
 
@@ -68,7 +69,7 @@ function WelcomeRow() {
         type="button"
         onClick={() => showWelcomeAgain()}
         disabled={!dismissed}
-        className="h-9 rounded-full bg-card px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-line disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-card"
+        className={btnLine}
       >
         {dismissed ? "Show again" : "Showing"}
       </button>

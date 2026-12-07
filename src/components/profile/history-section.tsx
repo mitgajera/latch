@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { abs, sol, usd } from "@/lib/client/format";
+import { btnLine } from "../buttons";
 import { hasCounts, summarizeHistory } from "./history-summary";
 import { Section, Shimmer } from "./ui";
 import { type Account, type History, type Loadable } from "./use-profile-data";
@@ -73,7 +74,7 @@ export function HistorySection({
         <p role="alert" className="text-[15px] text-muted">
           We could not load your history. {history.message}
         </p>
-        <button type="button" onClick={onRetry} className="h-9 rounded-full bg-card px-3.5 text-sm font-medium hover:bg-line">
+        <button type="button" onClick={onRetry} className={btnLine}>
           Try again
         </button>
       </div>

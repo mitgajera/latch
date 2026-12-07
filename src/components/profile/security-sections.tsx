@@ -7,14 +7,12 @@ import { useWallet } from "@/components/wallet";
 import { api, ApiError } from "@/lib/client/api";
 import { lamportsToSolInput, sol, solToLamports } from "@/lib/client/format";
 import { maxWithdrawLamports, verifyWithdrawTransaction, WITHDRAW_FEE_LAMPORTS } from "@/lib/solana/withdraw";
+import { btnInk, btnLine } from "../buttons";
 import { Group, Pill, Row, Section } from "./ui";
 import type { Account, Loadable } from "./use-profile-data";
 
-const smallButton = "h-9 rounded-full bg-card px-3.5 text-sm font-medium text-ink hover:bg-line disabled:opacity-60";
-const primaryButton =
-  "h-[50px] rounded-full bg-ink px-[22px] text-[15.5px] font-semibold text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted motion-reduce:transition-none";
 const inputClass =
-  "h-12 w-full rounded-[14px] bg-card px-4 text-[15px] text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-forest";
+  "h-[46px] w-full rounded-[14px] bg-card px-3.5 text-[15px] text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-forest";
 
 // Only for a Latch (Privy) wallet. Wallet apps such as Phantom have their own security and send screens.
 export function SecuritySection() {
@@ -59,15 +57,15 @@ export function SecuritySection() {
           {wallet.authenticatorOn ? (
             state === "confirm-remove" ? (
               <>
-                <button type="button" onClick={() => setState("idle")} className={smallButton}>
+                <button type="button" onClick={() => setState("idle")} className={btnLine}>
                   Keep it
                 </button>
-                <button type="button" onClick={() => act(wallet.removeAuthenticator)} className={smallButton}>
+                <button type="button" onClick={() => act(wallet.removeAuthenticator)} className={btnLine}>
                   Remove
                 </button>
               </>
             ) : (
-              <button type="button" disabled={state === "working"} onClick={() => setState("confirm-remove")} className={smallButton}>
+              <button type="button" disabled={state === "working"} onClick={() => setState("confirm-remove")} className={btnLine}>
                 Remove
               </button>
             )
@@ -80,7 +78,7 @@ export function SecuritySection() {
                 setState("idle");
                 wallet.setUpAuthenticator().catch(() => setState("error"));
               }}
-              className={smallButton}
+              className={btnLine}
             >
               Set up
             </button>
@@ -185,7 +183,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
             {send.state.status === "done" ? (
               <>
                 <SendNote state={send.state} done="Sent." />
-                <button type="button" onClick={startOver} className={`mt-4 w-full ${primaryButton}`}>
+                <button type="button" onClick={startOver} className={`mt-4 w-full ${btnInk}`}>
                   Send more
                 </button>
               </>
@@ -199,7 +197,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                   </a>{" "}
                   before sending again.
                 </p>
-                <button type="button" onClick={startOver} className={`mt-4 w-full ${primaryButton}`}>
+                <button type="button" onClick={startOver} className={`mt-4 w-full ${btnInk}`}>
                   Start over
                 </button>
               </>
@@ -207,7 +205,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
               <>
                 <p className="mt-4 text-[13px] text-muted">Privy will ask for your authenticator code to approve this.</p>
                 <div className="mt-4 flex flex-col gap-2 sm:flex-row-reverse">
-                  <button type="button" onClick={() => confirm(review)} disabled={send.locked} className={`sm:flex-1 ${primaryButton}`}>
+                  <button type="button" onClick={() => confirm(review)} disabled={send.locked} className={`sm:flex-1 ${btnInk}`}>
                     {send.state.status === "working" ? send.state.label : "Send"}
                   </button>
                   <button
@@ -217,7 +215,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                       setReview(null);
                     }}
                     disabled={send.busy}
-                    className="h-[50px] rounded-full bg-card px-[22px] text-[15.5px] font-medium text-ink hover:bg-line disabled:opacity-60 sm:flex-1"
+                    className={`${btnLine} h-[50px] sm:flex-1`}
                   >
                     Back
                   </button>
@@ -272,7 +270,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                 type="button"
                 onClick={() => max !== null && setAmount(lamportsToSolInput(max))}
                 disabled={max === null || max === 0n}
-                className="h-12 flex-none rounded-[14px] bg-card px-4 text-sm font-medium text-ink hover:bg-line disabled:opacity-60"
+                className={`${btnLine} h-[46px] flex-none`}
               >
                 Max
               </button>
@@ -283,7 +281,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                 {problem}
               </p>
             )}
-            <button type="submit" disabled={!canReview} className={`mt-5 w-full ${primaryButton}`}>
+            <button type="submit" disabled={!canReview} className={`mt-5 w-full ${btnInk}`}>
               {checking ? "Checking…" : "Review"}
             </button>
           </form>
