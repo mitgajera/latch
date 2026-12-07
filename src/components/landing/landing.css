@@ -362,7 +362,8 @@ html:has(.lnd) { scroll-behavior: smooth; overflow-x: clip; }
 .lnd .f-bot nav { display: flex; gap: 20px; }
 .lnd .f-bot a { transition: color .2s; }
 .lnd .f-bot a:hover { color: #fff; }
-.lnd .f-big { position: relative; margin-top: 8px; pointer-events: none; user-select: none; }
+/* Cropped at the page bottom, so the wordmark reads as running off the edge. */
+.lnd .f-big { position: relative; margin-top: 28px; aspect-ratio: 1000 / 180; overflow: hidden; pointer-events: none; user-select: none; }
 .lnd .f-big svg { display: block; width: 100%; height: auto; }
 
 @media (min-width: 720px) {
