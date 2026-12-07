@@ -1,4 +1,5 @@
 import type { HistoryRange } from "@/lib/latch/history";
+import type { StakeTokenId } from "@/lib/staking/tokens";
 import type { PhoenixSignInChallenge } from "@/lib/phoenix/sign-in";
 
 type Amount = string;
@@ -58,8 +59,19 @@ export type AccountSummary =
       fundingPerDayMicroUsd: Amount;
       liquidationPriceMicroUsd: Amount | null;
       safety: Safety;
-      unlatch: { quote: UnlatchQuote; plan: { withdrawNowLamports: Amount; reserveLamports: Amount } };
+      unlatch: { quote: UnlatchQuote; plan: { withdrawNowLamports: Amount; reserveLamports: Amount }; partials?: PartialUnlatch[] };
     };
+
+// Part of a latch, as the server would unlatch it now: the share (out of 10 000), the SOL that comes back,
+// the fee, and what stays latched.
+export interface PartialUnlatch {
+  shareBps: Amount;
+  closeLamports: Amount;
+  withdrawLamports: Amount;
+  feeMicroUsd: Amount;
+  remainingShortLamports: Amount;
+  remainingHeldValueMicroUsd: Amount;
+}
 
 export interface Region {
   country: string | null;
@@ -129,29 +141,39 @@ export type UnlatchTransaction =
   | { step: "nothing" }
   | { step: "settle"; debtMicroUsd: Amount }
   | { step: "login-needed"; challenge: PhoenixSignInChallenge | null }
-  | ({ step: "sign" } & UnsignedTransaction);
+  | ({ step: "sign"; partial?: Pick<PartialUnlatch, "shareBps" | "closeLamports" | "withdrawLamports" | "feeMicroUsd"> } & UnsignedTransaction);
 
 export interface PhoenixSignIn {
   nonceId: string;
   signature: string;
 }
 
-// SOL staked as JitoSOL in the user's wallet. `yearlyRate` is Jito's own figure as a fraction, or null.
+// One staked SOL token in the user's wallet. `pool` is its own on-chain rate and `valueLamports` what the
+// holding is worth at it, both null when the rate could not be read. `yearlyRate` is a fraction, or null.
+export interface StakedToken {
+  id: StakeTokenId;
+  symbol: string;
+  atoms: Amount;
+  valueLamports: Amount | null;
+  pool: { totalLamports: Amount; poolTokenSupply: Amount } | null;
+  yearlyRate: number | null;
+}
+
 export interface StakingSummary {
   walletLamports: Amount;
   stakeableLamports: Amount;
   reserveLamports: Amount;
   minStakeLamports: Amount;
-  jitoAtoms: Amount;
-  jitoValueLamports: Amount;
-  pool: { totalLamports: Amount; poolTokenSupply: Amount };
-  yearlyRate: number | null;
+  unstakeAllowanceBps: Amount;
+  stakedLamports: Amount;
+  tokens: StakedToken[];
 }
 
 export type StakeDirection = "stake" | "unstake";
 
 export interface StakeTransaction extends UnsignedTransaction {
   direction: StakeDirection;
+  token: StakeTokenId;
   amountIn: Amount;
   minOut: Amount;
   minOutLamports: Amount;
@@ -173,13 +195,16 @@ export const api = {
     call<LatchTransaction>("/api/latch/transaction", { authority, lamports: lamports.toString() }),
   unlatchTransaction: (authority: string, phoenixSignIn?: PhoenixSignIn) =>
     call<UnlatchTransaction>("/api/unlatch/transaction", phoenixSignIn ? { authority, phoenixSignIn } : { authority }),
+  partialUnlatchTransaction: (authority: string, shareBps: bigint) =>
+    call<UnlatchTransaction>("/api/unlatch/transaction", { authority, shareBps: shareBps.toString() }),
   withdrawTransaction: (authority: string, destination: string, lamports: bigint) =>
     call<WithdrawTransaction>("/api/withdraw/transaction", { authority, destination, lamports: lamports.toString() }),
   onboardTransaction: (authority: string) => call<OnboardTransaction>("/api/onboard/transaction", { authority }),
   submitOnboarding: (authority: string, transaction: string) =>
     call<{ signature: string }>("/api/onboard/submit", { authority, transaction }),
   staking: (authority: string) => call<StakingSummary>("/api/stake", { authority }),
-  // `amount`: lamports to stake, or JitoSOL atoms to unstake.
-  stakeTransaction: (authority: string, direction: StakeDirection, amount: bigint) =>
-    call<StakeTransaction>("/api/stake/transaction", { authority, direction, amount: amount.toString() }),
+  stakeYields: () => call<{ tokens: { id: StakeTokenId; yearlyRate: number | null }[] }>("/api/stake/rates"),
+  // `amount`: lamports to stake, or token atoms to unstake.
+  stakeTransaction: (authority: string, direction: StakeDirection, token: StakeTokenId, amount: bigint) =>
+    call<StakeTransaction>("/api/stake/transaction", { authority, direction, token, amount: amount.toString() }),
 };

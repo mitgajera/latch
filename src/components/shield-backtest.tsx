@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Figure, usdFormat } from "./figure";
 import { ChartState } from "./state-panel";
+import { panel } from "./kit";
+import styles from "./shield-backtest.module.css";
 import { fetchBacktest, feePercent, momentsPhrase, type BacktestJson, type BacktestRowJson } from "@/lib/client/backtest";
-import { changeDirection, formatChange } from "@/lib/client/change";
 import { usd } from "@/lib/client/format";
 
 const SOL = 1_000_000_000n;
-const AMOUNTS = [1n, 10n, 100n] as const;
-const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const AMOUNT = 1n;
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short" });
+const dayMonth = (at: number) => `${new Date(at).getDate()} ${monthFormat.format(at)}`;
 const money = usdFormat();
 
 function useBacktest(sol: bigint) {
@@ -32,137 +34,97 @@ function useBacktest(sol: bigint) {
     setFailed(false);
     setAttempt((n) => n + 1);
   }, []);
-  // The last answer stays on screen while another amount loads, so the card does not jump.
   return { data, failed, retry };
 }
 
-function Row({ row }: { row: BacktestRowJson }) {
-  const bps = Number(row.changeBps);
-  const direction = changeDirection(bps);
-  const tone = direction === "up" ? "bg-mint text-mint-ink" : direction === "down" ? "bg-amber text-amber-ink" : "bg-card text-ink";
-  const spoken = direction === "flat" ? "barely moved" : `went ${direction} ${formatChange(bps).slice(1)}`;
+const abs = (value: bigint) => (value < 0n ? -value : value);
+
+// One moment: the swing the shield sat out. Forest when it kept more than SOL alone, amber when SOL
+// alone would have done better.
+function Row({ row, widest, index }: { row: BacktestRowJson; widest: bigint; index: number }) {
+  const swing = BigInt(row.swingMicroUsd);
+  const share = widest > 0n ? Number((abs(swing) * 1000n) / widest) / 10 : 0;
+  const missed = swing < 0n;
   return (
-    <li className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2.5 border-t sm:gap-x-3 border-line py-3 first:border-t-0">
-      <div className="min-w-0">
-        <div className="tabular text-[13px] text-muted">{dateFormat.format(row.at)}</div>
-        <div className="text-[15px] leading-snug font-medium">{row.kind === "rates" ? "Rate decision" : "Inflation report"}</div>
-      </div>
-      <span className={`tabular w-[60px] rounded-full py-1 sm:w-[68px] text-center text-[13px] font-medium ${tone}`}>
-        <span aria-hidden="true">{formatChange(bps)}</span>
-        <span className="sr-only">While shielded, SOL {spoken}.</span>
+    <li className="grid grid-cols-[74px_52px_minmax(0,1fr)] items-center gap-3 border-t border-line py-[9px] first:border-t-0 lg:grid-cols-[1fr_auto] lg:gap-x-3 lg:gap-y-3 lg:border-t-0 lg:border-l lg:px-5 lg:pt-1 lg:pb-1.5 lg:[grid-template-areas:'ev_amt'_'bar_bar'] lg:first:border-l-0 lg:first:pl-0 lg:last:pr-0">
+      <span className="grid leading-[1.15] lg:[grid-area:ev]">
+        <b className="text-sm leading-[1.15] font-semibold">{row.kind === "rates" ? "Fed" : "CPI"}</b>
+        <small className="text-[11.5px] leading-[1.15] text-muted">{dayMonth(row.at)}</small>
       </span>
-      <div className="min-w-[88px] text-right sm:min-w-[104px]">
-        <div className="tabular text-[15px] font-medium">
-          <span className="sr-only">Kept </span>
-          {usd(row.keptMicroUsd)}
-        </div>
-        <div className="tabular text-[12px] text-muted">SOL alone {usd(row.plainMicroUsd)}</div>
-      </div>
+      <span
+        className={`tabular text-right text-sm font-semibold lg:self-end lg:font-display lg:text-xl lg:leading-none lg:font-medium lg:[grid-area:amt] ${missed ? "text-amber-ink" : ""}`}
+      >
+        {usd(abs(swing))}
+        <span className="sr-only">{missed ? ", which SOL alone would have gained" : ", kept by the shield"}</span>
+      </span>
+      <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-[9px] bg-card lg:[grid-area:bar]">
+        <i
+          style={{ "--w": `${share}%`, animationDelay: `${index * 70 + 200}ms` } as CSSProperties}
+          className={`block h-full w-(--w) origin-left rounded-[9px] ${styles.bar} ${
+            missed ? "bg-linear-to-r from-amber to-amber-ink/70" : "bg-linear-to-r from-forest-soft to-forest"
+          }`}
+        />
+      </span>
     </li>
   );
 }
 
-function NetLine({ data }: { data: BacktestJson }) {
-  const net = BigInt(data.totals.netMicroUsd);
-  const earnings = BigInt(data.totals.earningsMicroUsd);
-  const covered = data.totals.events - data.totals.earningsMissing;
-  const cents = net < 0n ? -net : net;
-  return (
-    <p className="mt-3 text-sm leading-relaxed text-muted">
-      {cents < 10_000n ? (
-        <>Up and down moves cancelled out: the shield ended level with SOL alone.</>
-      ) : net > 0n ? (
-        <>
-          Taken together the moves went down, so the shield kept{" "}
-          <span className="tabular font-medium text-ink">{usd(net)}</span> more than SOL alone.
-        </>
-      ) : (
-        <>
-          Taken together the moves went up, so SOL alone ended{" "}
-          <span className="tabular font-medium text-ink">{usd(-net)}</span> ahead. A shield holds still both ways.
-        </>
-      )}{" "}
-      {covered > 0 && (
-        <>
-          Hourly earnings while shielded: <span className="tabular font-medium text-ink">{usd(earnings, { sign: true })}</span>
-          {data.totals.earningsMissing > 0 && ` (${covered} of ${data.totals.events} moments)`}.
-        </>
-      )}
-    </p>
-  );
-}
-
-// "If you had shielded every rate decision and inflation report in the last 90 days", from real
-// Phoenix hourly prices and the same window Event Shield uses.
+// "Would it have helped?": 1 SOL shielded through every rate decision and inflation report in the
+// last 90 days, from real Phoenix hourly prices and the same window Event Shield uses.
 export function ShieldBacktest() {
-  const [amount, setAmount] = useState<bigint>(AMOUNTS[0]);
-  const { data, failed, retry } = useBacktest(amount);
-  const shown = data;
-  const loadingAmount = data !== null && BigInt(data.lamports) !== amount * SOL;
+  const { data, failed, retry } = useBacktest(AMOUNT);
+  const rows = data ? [...data.rows].sort((a, b) => a.at - b.at) : [];
+  const widest = rows.reduce((most, row) => (abs(BigInt(row.swingMicroUsd)) > most ? abs(BigInt(row.swingMicroUsd)) : most), 0n);
 
   return (
-    <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">If you had shielded them</h3>
-        <div role="group" aria-label="Amount of SOL" className="flex gap-1 rounded-full bg-card p-1">
-          {AMOUNTS.map((option) => (
-            <button
-              key={option.toString()}
-              type="button"
-              aria-pressed={amount === option}
-              onClick={() => setAmount(option)}
-              className={`h-7 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
-                amount === option ? "bg-paper text-ink shadow-segment" : "text-muted hover:text-ink"
-              }`}
-            >
-              {option.toString()} SOL
-            </button>
-          ))}
+    <section aria-labelledby="backtest-title" className={`${panel} lift`}>
+      <div className="mb-3 flex items-start justify-between gap-2.5">
+        <div>
+          <h2 id="backtest-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
+            Would it have helped?
+          </h2>
+          <p className="mt-[3px] text-[13px] text-muted">
+            {data && rows.length
+              ? `${AMOUNT.toString()} SOL shielded through ${momentsPhrase(rows)}`
+              : `${AMOUNT.toString()} SOL shielded through the last 90 days`}
+          </p>
         </div>
+        {data && rows.length > 0 && (
+          <div className="grid justify-items-end text-right">
+            <Figure
+              value={Number(data.totals.swingsAvoidedMicroUsd)}
+              format={money}
+              animate="enter"
+              cents="small"
+              className="font-display text-[28px] leading-none font-medium tracking-[-0.02em] text-forest"
+            />
+            <small className="mt-[3px] text-[11.5px] text-muted">
+              of swings sat out, for <span className="tabular">{usd(data.totals.feesMicroUsd)}</span> in fees
+            </small>
+          </div>
+        )}
       </div>
 
-      {failed && !shown ? (
-        <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className="mt-4 h-[220px]">
+      {failed && !data ? (
+        <ChartState kind="error" action={{ label: "Try again", onClick: retry }} className="h-[160px]">
           Past prices did not load, so the shield test cannot run right now.
         </ChartState>
-      ) : !shown ? (
-        <ChartState kind="loading" className="mt-4 h-[220px]">
+      ) : !data ? (
+        <ChartState kind="loading" className="h-[160px]">
           Running the shield through past moments
         </ChartState>
-      ) : shown.rows.length === 0 ? (
-        <p className="mt-3 text-sm leading-relaxed text-muted">
-          No announcement in the last 90 days has full price history yet, so there is nothing to test.
-        </p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm leading-relaxed text-muted">No announcement in the last 90 days has full price history yet, so there is nothing to test.</p>
       ) : (
-        <div aria-busy={loadingAmount || undefined} className={`transition-opacity duration-200 ${loadingAmount ? "opacity-60" : ""}`}>
-          <p aria-live="polite" className="mt-3 text-[17px] leading-snug text-ink-2 text-pretty">
-            Shielding <span className="font-medium text-ink">{(BigInt(shown.lamports) / SOL).toString()} SOL</span> through{" "}
-            {momentsPhrase(shown.rows)} would have sat out{" "}
-            <Figure value={Number(shown.totals.swingsAvoidedMicroUsd)} format={money} className="font-medium text-ink" /> of swings,
-            for <Figure value={Number(shown.totals.feesMicroUsd)} format={money} className="font-medium text-ink" /> in fees.
-          </p>
-          <NetLine data={shown} />
-          <ul className="mt-4">
-            {[...shown.rows].reverse().map((row) => (
-              <Row key={row.eventId} row={row} />
-            ))}
-          </ul>
-          {failed && (
-            <p role="alert" className="mt-2 text-[13px] text-amber-ink">
-              That amount did not load.{" "}
-              <button type="button" onClick={retry} className="underline underline-offset-2">
-                Try again
-              </button>
-            </p>
-          )}
-          <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-            Past results, not a promise. Latched {shown.leadMinutes} minutes before each announcement and unlatched{" "}
-            {shown.holdAfterMinutes / 60} hours after, as Event Shield does. Prices are Phoenix hourly SOL closes, so each time
-            reads the last full hour before it. Fees are today&apos;s {feePercent(shown.feeBps)} on latching and again on
-            unlatching.
-          </p>
-        </div>
+        <ol
+          aria-label={`Past results, not a promise. Latched ${data.leadMinutes} minutes before each announcement and unlatched ${data.holdAfterMinutes / 60} hours after, with ${feePercent(data.feeBps)} fees each way.`}
+          className="mt-1 grid lg:auto-cols-fr lg:grid-flow-col"
+        >
+          {rows.map((row, i) => (
+            <Row key={row.eventId} row={row} widest={widest} index={i} />
+          ))}
+        </ol>
       )}
-    </div>
+    </section>
   );
 }

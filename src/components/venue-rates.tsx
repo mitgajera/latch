@@ -13,7 +13,6 @@ interface Row {
 
 interface Venues {
   latched: Row[];
-  free: Row[];
 }
 
 const VENUE_LOGOS: Partial<Record<string, LogoName>> = {
@@ -35,17 +34,17 @@ function VenueMark({ id, name }: { id: string; name: string }) {
 }
 
 function Rate({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-muted">not available</span>;
+  if (value === null) return <span className="text-sm text-muted">not available</span>;
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
   return (
-    <span className={`tabular font-medium ${value > 0 ? "text-forest" : value < 0 ? "text-amber-ink" : "text-ink"}`}>
+    <span className={`tabular text-sm font-semibold whitespace-nowrap ${value > 0 ? "text-forest" : value < 0 ? "text-[#9a3412]" : "text-ink"}`}>
       {sign}
-      {Math.abs(value).toFixed(1)}% a year
+      {Math.abs(value).toFixed(1)}%
     </span>
   );
 }
 
-// "Where SOL earns": what a latched SOL earns or costs on each venue, and what free SOL earns when lent.
+// "Where SOL earns": what a latched SOL earns or costs on each venue, a year at the current rate.
 export function VenueRates() {
   const [venues, setVenues] = useState<Venues | null>(null);
 
@@ -64,7 +63,7 @@ export function VenueRates() {
   return (
     <section aria-labelledby="venues-title" className={`${panel} lift`}>
       <PanelHead title={<span id="venues-title">Where SOL earns</span>}>
-        <span className="text-xs text-muted">a year, now</span>
+        <span className="text-[12.5px] text-muted">a year, now</span>
       </PanelHead>
       <ul className="-mx-3">
         {venues.latched.map((row) => (
@@ -83,17 +82,6 @@ export function VenueRates() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 border-t border-line pt-3 text-[13px] font-semibold text-muted">Free SOL, when you are not latched</p>
-      <ul className="mt-1 divide-y divide-line">
-        {venues.free.map((row) => (
-          <li key={row.id} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 py-2">
-            <VenueMark id={row.id} name={row.name} />
-            <p className="text-sm">{row.name}</p>
-            <Rate value={row.yearlyPercent} />
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-[12.5px] text-muted">Rates change every hour and can turn negative. Information, not advice.</p>
     </section>
   );
 }

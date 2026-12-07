@@ -67,15 +67,15 @@ export function EarningsGuard() {
 
   const rate = guard.yearlyPercentNow;
   return (
-    <section className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
+    <section className="py-3.5">
       <div className="grid grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3">
         <span
           className={`grid size-9 place-items-center rounded-xl transition-colors duration-300 ${guard.enabled ? "bg-forest text-mint" : "bg-card text-decor"}`}
         >
           <Glyph>{GLYPHS.guard}</Glyph>
         </span>
-        <div className={`min-w-0 transition-opacity duration-300 ease-out-expo ${guard.enabled ? "" : "opacity-60"}`}>
-          <h3 className="font-display text-[16.5px] leading-tight font-medium tracking-[-0.01em]">Earnings guard</h3>
+        <div className={`grid min-w-0 gap-px transition-opacity duration-300 ease-out-expo ${guard.enabled ? "" : "opacity-45"}`}>
+          <h3 className="font-display text-[16.5px] leading-[1.2] font-medium tracking-[-0.01em]">Earnings guard</h3>
           <p className="text-[12.5px] text-muted">Let go when being latched starts to cost you</p>
         </div>
         <Switch checked={guard.enabled} onChange={() => void toggle()} label="Earnings guard" disabled={busy || (!guard.signerReady && !guard.enabled)} />

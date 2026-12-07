@@ -9,7 +9,7 @@ export function Glyph({ children, className = "size-[18px]" }: { children: React
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -23,11 +23,27 @@ export function Glyph({ children, className = "size-[18px]" }: { children: React
 export const icons = {
   copy: (
     <>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15V6a1 1 0 0 1 1-1h9" />
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
     </>
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="6.5" y="3" width="11" height="18" rx="2.8" />
+      <path d="m9.4 12 1.8 1.8 3.4-3.5" />
+      <path d="M10.8 18h2.4" />
+    </>
+  ),
+  send: <path d="M20 4 10.5 13.5M20 4l-6 16-3.5-6.5L4 10z" />,
+  bolt: <path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z" />,
+  shield: <path d="M12 3 19.5 5.8v5.7c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V5.8z" />,
   external: <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />,
   arrow: <path d="M9 6l6 6-6 6" />,
   mail: (
@@ -38,9 +54,9 @@ export const icons = {
   ),
   wallet: (
     <>
-      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v4" />
-      <rect x="4" y="7.5" width="16" height="11.5" rx="2" />
-      <path d="M16 13.25h.01" />
+      <path d="M4.5 8V7a2.5 2.5 0 0 1 2.5-2.5h9.5V8" />
+      <rect x="4" y="8" width="16" height="11.5" rx="2.8" />
+      <path d="M15 13.8h2" />
     </>
   ),
   key: (
@@ -64,29 +80,44 @@ export const icons = {
   ),
 } satisfies Record<string, ReactNode>;
 
+export const profilePanel = "min-w-0 animate-rise rounded-[20px] bg-paper p-[18px] shadow-panel";
+
 export function Section({
   title,
+  icon,
   description,
   action,
+  fill = false,
   children,
 }: {
   title: string;
+  icon?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  fill?: boolean;
   children: ReactNode;
 }) {
   const id = `profile-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
   return (
-    <section aria-labelledby={id} className="min-w-0 animate-rise rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id={id} className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
+    <section aria-labelledby={id} className={`${profilePanel} ${fill ? "flex flex-col" : ""}`}>
+      <div className="flex items-center justify-between gap-2.5">
+        <h2 id={id} className="flex items-center gap-3 font-display text-[17px] leading-[1.2] font-medium tracking-[-0.015em]">
+          {icon && <Tile>{icon}</Tile>}
           {title}
         </h2>
         {action}
       </div>
       {description && <p className="mt-1 max-w-[60ch] text-[13px] text-muted">{description}</p>}
-      <div className="mt-3">{children}</div>
+      <div className={`mt-3 ${fill ? "flex flex-1 flex-col" : ""}`}>{children}</div>
     </section>
+  );
+}
+
+export function Tile({ children, on = true }: { children: ReactNode; on?: boolean }) {
+  return (
+    <span className={`flex size-9 flex-none items-center justify-center rounded-xl ${on ? "bg-forest text-mint" : "bg-card text-ink-2"}`}>
+      <Glyph>{children}</Glyph>
+    </span>
   );
 }
 
@@ -107,15 +138,11 @@ export function Row({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 py-[11px]">
-      {icon && (
-        <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-forest text-mint">
-          <Glyph>{icon}</Glyph>
-        </span>
-      )}
+    <div className="flex items-center gap-3 py-[11px]">
+      {icon && <Tile>{icon}</Tile>}
       <div className="min-w-0 flex-1">
         <div className="text-[14.5px] font-semibold">{label}</div>
-        {detail && <div className="mt-0.5 text-[12.5px] text-muted">{detail}</div>}
+        {detail && <div className="text-[12.5px] text-muted">{detail}</div>}
       </div>
       {children && <div className="flex flex-none items-center gap-1.5">{children}</div>}
     </div>

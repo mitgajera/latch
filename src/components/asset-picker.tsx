@@ -90,7 +90,7 @@ export function AssetPreview({ asset, onBack }: { asset: AssetJson; onBack: () =
   const direction = asset.change24hBps === null ? "flat" : changeDirection(asset.change24hBps);
   const rate = asset.annualRatePercent;
   return (
-    <aside aria-labelledby="asset-preview-title" className="rounded-[24px] bg-paper p-5 shadow-card sm:rounded-[28px] sm:p-[26px]">
+    <aside aria-labelledby="asset-preview-title" className="rounded-[24px] bg-paper p-[18px] shadow-card">
       <div className="flex items-center gap-3">
         <Logo asset={asset} size="size-10" />
         <div className="min-w-0 flex-1">

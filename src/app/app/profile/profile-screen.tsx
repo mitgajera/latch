@@ -7,6 +7,7 @@ import { Title, btnInk, btnLine } from "@/components/kit";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
 import { FundsCard } from "@/components/profile/funds-card";
 import { HistorySection } from "@/components/profile/history-section";
+import { PermissionsCard } from "@/components/profile/permissions-card";
 import { PhoenixSection } from "@/components/profile/phoenix-section";
 import { SecuritySection, SendSection } from "@/components/profile/security-sections";
 import { HelpSection, PreferencesSection } from "@/components/profile/settings-sections";
@@ -46,9 +47,13 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
 
-  // Two columns on wide screens, like the cards in the design; one on phones.
+  // As in the design: wallet and security first, then what autopilot may do and Send; the rest below.
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-9">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 text-[15px] leading-[1.45] md:grid-cols-2">
+      <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
+      <SecuritySection />
+      <PermissionsCard />
+      {signedIn && <SendSection account={account} onSent={retryAccount} />}
       {account.status === "ready" && (
         <FundsCard
           account={account.value}
@@ -61,17 +66,14 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
           }}
         />
       )}
-      <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
-      {signedIn && <SendSection account={account} onSent={retryAccount} />}
-      {signedIn && <SecuritySection />}
-      {signedIn && <SignInSection address={address} />}
-      {signedIn && <ExportSection address={address} />}
       <PhoenixSection address={address} account={account} />
       <HistorySection history={history} account={account} onRetry={retryHistory} />
+      {signedIn && <SignInSection address={address} />}
+      {signedIn && <ExportSection address={address} />}
       <PreferencesSection unit={unit} onUnit={setUnit} />
       <HelpSection />
       {signedIn && (
-        <div className="border-t border-line pt-8 lg:col-span-2">
+        <div className="border-t border-line pt-8 md:col-span-2">
           <button
             type="button"
             onClick={() => void wallet.logout()}
@@ -95,7 +97,7 @@ export function ProfileScreen() {
 
   return (
     <AppMain>
-      <Title lead="Your keys, your account." className="mb-6 lg:mb-8">
+      <Title lead="Your keys, your account." className="mt-1.5 mb-3.5 md:mt-2 md:mb-[18px]">
         Latch only holds the switch.
       </Title>
       {address ? (

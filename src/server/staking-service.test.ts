@@ -4,7 +4,7 @@ import { MIN_STAKE_LAMPORTS, STAKE_RESERVE_LAMPORTS, checkStakeAmount, stakeable
 const rate = { totalLamports: 13n, poolTokenSupply: 10n };
 const state = (over: Partial<Parameters<typeof checkStakeAmount>[2]> = {}) => ({
   walletLamports: 1_000_000_000n,
-  jitoAtoms: 500_000_000n,
+  atoms: 500_000_000n,
   rate,
   hasWrappedSolAccount: true,
   ...over,

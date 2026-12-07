@@ -44,7 +44,7 @@ async function load() {
       { id: "phoenix", name: "Phoenix", yearlyPercent: phoenix, note: "Used by Latch. Last 24 hours.", used: true },
       { id: "pacifica", name: "Pacifica", yearlyPercent: pacifica, note: "Next on the list.", used: false },
       { id: "backpack", name: "Backpack", yearlyPercent: backpack, note: "An exchange account with ID checks. Last 24 hours.", used: false },
-      { id: "jupiter", name: "Jupiter Perps", yearlyPercent: jupiter, note: "Always a cost there: a borrow fee.", used: false },
+      { id: "jupiter", name: "Jupiter", yearlyPercent: jupiter, note: "Always a cost there: a borrow fee.", used: false },
     ],
     free: [
       { id: "kamino", name: "Kamino", yearlyPercent: kamino, note: "Lending free SOL.", used: false },

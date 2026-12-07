@@ -8,18 +8,17 @@ import { api, ApiError } from "@/lib/client/api";
 import { lamportsToSolInput, sol, solToLamports } from "@/lib/client/format";
 import { maxWithdrawLamports, verifyWithdrawTransaction, WITHDRAW_FEE_LAMPORTS } from "@/lib/solana/withdraw";
 import { btnInk, btnLine } from "../buttons";
-import { Group, Pill, Row, Section } from "./ui";
+import { Glyph, icons, Pill, profilePanel, Row, Section } from "./ui";
 import type { Account, Loadable } from "./use-profile-data";
 
 const inputClass =
-  "h-[46px] w-full rounded-[14px] bg-card px-3.5 text-[15px] text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-forest";
+  "h-[46px] w-full rounded-[14px] border border-line bg-card px-3.5 text-[15px] text-ink caret-forest outline-none transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-[#8a897f] focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]";
+const fieldLabel = "text-[12.5px] text-muted";
 
 // Only for a Latch (Privy) wallet. Wallet apps such as Phantom have their own security and send screens.
 export function SecuritySection() {
   const wallet = useWallet();
   const [state, setState] = useState<"idle" | "working" | "confirm-remove" | "error">("idle");
-  if (!wallet.embedded) return null;
-
   const act = (work: () => Promise<void>) => {
     setState("working");
     work().then(
@@ -29,17 +28,11 @@ export function SecuritySection() {
   };
 
   return (
-    <Section
-      title="Security"
-      description="Protect this wallet with an authenticator app, such as Google Authenticator or 1Password. Once it is on, Privy asks for its 6 digit code before you send, latch or unlatch."
-    >
-      <Group>
+    <section aria-label="Security" className={`${profilePanel} divide-y divide-line [&>*:first-child]:pt-0`}>
+        {wallet.embedded && (
         <Row
-          label={
-            <span className="flex items-center gap-2">
-              Authenticator app <Pill tone={wallet.authenticatorOn ? "mint" : "amber"}>{wallet.authenticatorOn ? "On" : "Off"}</Pill>
-            </span>
-          }
+          icon={icons.phone}
+          label="Authenticator"
           detail={
             state === "error" ? (
               <span role="alert" className="text-amber-ink">
@@ -48,12 +41,13 @@ export function SecuritySection() {
             ) : state === "confirm-remove" ? (
               <span className="text-amber-ink">Without it, anyone who gets into your email could move your SOL. Remove it?</span>
             ) : wallet.authenticatorOn ? (
-              "Codes are checked by Privy, which holds this wallet's key for you."
+              "Asked before any SOL leaves your wallet"
             ) : (
               "Needed before you can send SOL out of this wallet."
             )
           }
         >
+          <Pill tone={wallet.authenticatorOn ? "mint" : "amber"}>{wallet.authenticatorOn ? "On" : "Off"}</Pill>
           {wallet.authenticatorOn ? (
             state === "confirm-remove" ? (
               <>
@@ -84,8 +78,14 @@ export function SecuritySection() {
             </button>
           )}
         </Row>
-      </Group>
-    </Section>
+        )}
+        <Row icon={icons.wallet} label="Only your wallet can withdraw" detail="Phoenix enforces it on chain">
+          <Pill tone="mint">
+            <Glyph className="size-[13px]">{icons.lock}</Glyph>
+            On chain
+          </Pill>
+        </Row>
+    </section>
   );
 }
 
@@ -105,7 +105,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
   if (!wallet.authenticatorOn) {
     return (
       <Section title="Send SOL" description="Move SOL from this wallet to another address, such as an exchange or a wallet app.">
-        <div className="rounded-[20px] bg-amber px-5 py-4 text-[15px] text-amber-ink">
+        <div className="rounded-[16px] bg-amber px-5 py-4 text-[15px] text-amber-ink">
           Set up an authenticator app under Security to send SOL. Once it is on, sending needs its code as well as your
           email sign-in.
         </div>
@@ -156,11 +156,12 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
   };
 
   return (
-    <Section title="Send SOL" description="Move SOL from this wallet to another address, such as an exchange or a wallet app.">
-      <div>
+    <Section title="Send SOL" fill>
+      <div className="flex flex-1 flex-col">
         {review ? (
           <>
-            <h3 className="text-[15px] font-medium">Check before you send</h3>
+            <h3 className="text-[15px] font-medium">Review send</h3>
+            <p className="mt-1 text-sm text-muted">Check the address. Sends cannot be undone.</p>
             <dl className="mt-4 grid gap-3 text-[15px]">
               <div>
                 <dt className="text-[13px] text-muted">To</dt>
@@ -217,7 +218,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                     disabled={send.busy}
                     className={`${btnLine} h-[50px] sm:flex-1`}
                   >
-                    Back
+                    Not now
                   </button>
                 </div>
                 <SendNote state={send.state} done="Sent." />
@@ -230,9 +231,10 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
               event.preventDefault();
               if (canReview) void check();
             }}
+            className="flex flex-1 flex-col"
           >
-            <label htmlFor="send-to" className="text-[13px] font-medium text-muted">
-              To address
+            <label htmlFor="send-to" className={fieldLabel}>
+              To
             </label>
             <input
               id="send-to"
@@ -241,28 +243,28 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
               placeholder="Solana address"
               autoComplete="off"
               spellCheck={false}
-              className={`tabular mt-1.5 ${inputClass}`}
+              className={`tabular mt-1 ${inputClass}`}
               aria-invalid={destination.trim() !== "" && !destinationValid}
             />
             {destination.trim() !== "" && !destinationValid && (
               <p className="mt-1.5 text-[13px] text-amber-ink">That is not a Solana address.</p>
             )}
 
-            <div className="mt-4 flex items-end justify-between gap-3">
-              <label htmlFor="send-amount" className="text-[13px] font-medium text-muted">
-                Amount (SOL)
+            <div className="mt-2.5 flex items-end justify-between gap-3">
+              <label htmlFor="send-amount" className={fieldLabel}>
+                Amount
               </label>
               {max !== null && (
-                <span className="tabular text-[13px] text-muted">Up to {sol(max, 6)} SOL</span>
+                <span className="tabular text-[12.5px] text-muted">Up to {sol(max, 6)} SOL</span>
               )}
             </div>
-            <div className="mt-1.5 flex gap-2">
+            <div className="mt-1 flex gap-2">
               <input
                 id="send-amount"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 inputMode="decimal"
-                placeholder="0.0"
+                placeholder="0.00 SOL"
                 autoComplete="off"
                 className={`tabular ${inputClass}`}
               />
@@ -281,9 +283,12 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                 {problem}
               </p>
             )}
-            <button type="submit" disabled={!canReview} className={`mt-5 w-full ${btnInk}`}>
-              {checking ? "Checking…" : "Review"}
-            </button>
+            <div className="mt-auto pt-2.5">
+              <button type="submit" disabled={!canReview} className={`w-full ${btnInk}`}>
+                <Glyph>{icons.send}</Glyph>
+                {checking ? "Checking…" : "Review"}
+              </button>
+            </div>
           </form>
         )}
       </div>

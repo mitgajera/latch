@@ -2,6 +2,7 @@
 
 import type { AmountUnit } from "@/lib/client/preferences";
 import { btnLine } from "../buttons";
+import { SlidingPill, useSlidingPill } from "../kit";
 import { showWelcomeAgain, useWelcomeDismissed } from "../welcome";
 import { Group, icons, LinkRow, Row, Section } from "./ui";
 
@@ -11,6 +12,7 @@ const UNITS: { id: AmountUnit; label: string }[] = [
 ];
 
 export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit: (unit: AmountUnit) => void }) {
+  const unitGroup = useSlidingPill<HTMLDivElement>(unit);
   return (
     <Section title="Preferences">
       <Group>
@@ -21,7 +23,8 @@ export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit:
             </p>
             <p className="mt-0.5 text-[12.5px] text-muted">Your wallet balance shows this first. Saved on this device.</p>
           </div>
-          <div role="radiogroup" aria-labelledby="unit-label" className="flex rounded-full bg-card p-1">
+          <div ref={unitGroup} role="radiogroup" aria-labelledby="unit-label" className="relative isolate flex rounded-full bg-card p-1">
+            <SlidingPill className="rounded-full bg-paper shadow-[0_1px_2px_rgba(11,11,10,.08),0_0_0_1px_var(--color-line)]" />
             {UNITS.map((option) => {
               const checked = unit === option.id;
               return (
@@ -40,7 +43,7 @@ export function PreferencesSection({ unit, onUnit }: { unit: AmountUnit; onUnit:
                     (event.currentTarget.parentElement?.querySelector(`[data-unit="${next.id}"]`) as HTMLElement | null)?.focus();
                   }}
                   data-unit={option.id}
-                  className={`h-8 min-w-14 rounded-full px-3.5 text-sm transition-colors duration-150 ${checked ? "bg-paper font-medium text-ink shadow-[0_1px_2px_rgba(11,11,10,.08),0_0_0_1px_var(--color-line)]" : "text-muted hover:text-ink"}`}
+                  className={`h-8 min-w-14 rounded-full px-3.5 text-sm transition-colors duration-250 ${checked ? "font-medium text-ink" : "text-muted hover:text-ink"}`}
                 >
                   {option.label}
                 </button>

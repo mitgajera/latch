@@ -1,26 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { LogoMark } from "@/components/logo";
-import { TAB_ICONS } from "@/components/bottom-nav";
-import { Figure } from "@/components/figure";
-import { TokenLogo } from "@/components/kit";
+import { useCallback, useId, useState } from "react";
+import { Ico, LogoMark, Roll, SolMark, type IconName } from "./icons";
+import { useEvery } from "./motion";
 
-type Scene = "watch" | "latch" | "hold" | "free";
-const ORDER: readonly Scene[] = ["watch", "latch", "hold", "free"];
+export type Scene = "watch" | "latch" | "hold" | "free";
+export const SCENES: readonly Scene[] = ["watch", "latch", "hold", "free"];
 const SCENE_MS = 4200;
 
 // One example around a Fed decision, told in four beats. Illustrative numbers, not a record.
-const SCENES: Record<Scene, { t1: string; t2: string; status: string; since: string; value: number; caption: string; button: string; held: string; earn: string; saved: string }> = {
-  watch: { t1: "Fed decision in 2 hours.", t2: "Your SOL is free.", status: "Not latched", since: "plain SOL", value: 1184.2, caption: "Moves with the SOL price", button: "Latch $1,184", held: "$0", earn: "0%", saved: "$0" },
-  latch: { t1: "Fed decision in 2 hours.", t2: "Latched for it.", status: "Latched", since: "just now", value: 1165.4, caption: "Held in dollars, in your own Phoenix account", button: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$0" },
-  hold: { t1: "Fed decision today.", t2: "You are latched.", status: "Latched", since: "since 12:00", value: 1165.4, caption: "Held in dollars, in your own Phoenix account", button: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$83" },
-  free: { t1: "Decision is out.", t2: "Let go after an hour.", status: "Not latched", since: "unlatched 15:00", value: 1082.6, caption: "10.76 SOL, more than you started with", button: "Latch", held: "$0", earn: "0%", saved: "$83" },
+const COPY: Record<Scene, { t1: string; t2: string; st: string; since: string; big: string; cap: string; btn: string; held: string; earn: string; saved: string }> = {
+  watch: { t1: "Fed decision in 2 hours.", t2: "Your SOL is free.", st: "Not latched", since: "plain SOL", big: "$1,184.20", cap: "Moves with the SOL price", btn: "Latch $1,184", held: "$0", earn: "0%", saved: "$0" },
+  latch: { t1: "Fed decision in 30 min.", t2: "Latched for it.", st: "Latched", since: "just now", big: "$1,165.40", cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$0" },
+  hold: { t1: "Fed decision today.", t2: "You are latched.", st: "Latched", since: "since 13:30", big: "$1,165.40", cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$83" },
+  free: { t1: "Decision is out.", t2: "Let go 2 hours after.", st: "Not latched", since: "unlatched 16:00", big: "$1,082.60", cap: "10.76 SOL, more than you started with", btn: "Latch", held: "$0", earn: "0%", saved: "$83" },
 };
 
-const cents = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
-
-// A fixed, seeded path so the drawing is the same on the server and in the browser.
 function seeded(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -56,7 +51,7 @@ const CHART = (() => {
       .slice(a, b + 1)
       .map((value, j) => `${j ? "L" : "M"}${x(a + j).toFixed(1)} ${y(value).toFixed(1)}`)
       .join(" ");
-  const heldY = y(values[LATCH]);
+  const heldY = Number(y(values[LATCH]).toFixed(1));
   return {
     before: line(0, LATCH),
     after: line(LATCH, N - 1),
@@ -71,166 +66,147 @@ const CHART = (() => {
 
 const pct = (value: number, total: number) => `${(value / total) * 100}%`;
 
-const TABS = ["Home", "Protect", "Earn", "Activity", "Profile"];
+const TABS: [IconName, string][] = [
+  ["home", "Home"],
+  ["shield", "Protect"],
+  ["earn", "Earn"],
+  ["list", "Activity"],
+  ["user", "Profile"],
+];
 
-function useScene(): Scene {
+// The hero plays the four beats on a loop, starting mid-story.
+export function useLoopingScene(): Scene {
   const [index, setIndex] = useState(2);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) setIndex((i) => (i + 1) % ORDER.length);
-    }, SCENE_MS);
-    return () => clearInterval(timer);
-  }, []);
-  return ORDER[index];
+  const next = useCallback(() => setIndex((i) => (i + 1) % SCENES.length), []);
+  useEvery(SCENE_MS, next);
+  return SCENES[index];
 }
 
-// The Latch app on a phone, playing through one latch around a Fed decision.
-export function HeroPhone() {
-  const scene = useScene();
-  const s = SCENES[scene];
-  const held = scene === "latch" || scene === "hold";
-  const showsHeld = scene !== "watch";
+// The Latch app on a phone, showing one beat of a latch around a Fed decision.
+export function HeroPhone({ scene, still = false }: { scene: Scene; still?: boolean }) {
+  const s = COPY[scene];
+  const fade = `lnd-fade-${useId()}`;
+  const [whole, cents] = s.big.split(".");
   return (
-    <div className="lnd-phone" data-s={scene} data-held={held || undefined} role="img" aria-label="The Latch app on a phone, holding SOL at its dollar value through a Fed decision">
-      <span className="lnd-hw top-[108px] -left-0.5 h-[22px]" />
-      <span className="lnd-hw top-[150px] -left-0.5 h-11" />
-      <span className="lnd-hw top-[204px] -left-0.5 h-11" />
-      <span className="lnd-hw top-[166px] -right-0.5 h-[70px]" />
-      <div aria-hidden="true" className="lnd-screen relative isolate grid h-full content-start gap-[9px] overflow-hidden rounded-[41px] bg-canvas px-[13px] pt-[50px] pb-[13px] text-[11px] text-ink">
-        <div className="absolute inset-x-0 top-2.5 flex h-[25px] items-center justify-between pr-[22px] pl-[30px] text-[13px] leading-none font-semibold tracking-[-0.01em]">
+    <div className={`phone${still ? " still" : ""}`} data-s={scene} role="img" aria-label="Example: the Latch app on a phone, locking the dollar value of SOL through a Fed decision">
+      <span className="hw act" />
+      <span className="hw v1" />
+      <span className="hw v2" />
+      <span className="hw pw" />
+      <div className="scr" aria-hidden="true">
+        <div className="s-bar">
           <span>9:41</span>
-          <span className="inline-flex items-center gap-[5px]">
-            <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor">
+          <span className="s-ind">
+            <svg width="17" height="11" viewBox="0 0 17 11">
               <rect x="0" y="7" width="3" height="4" rx="1" />
               <rect x="4.5" y="5" width="3" height="6" rx="1" />
               <rect x="9" y="2.5" width="3" height="8.5" rx="1" />
               <rect x="13.5" y="0" width="3" height="11" rx="1" />
             </svg>
-            <svg width="25" height="12" viewBox="0 0 25 12" fill="currentColor">
+            <svg width="15" height="11" viewBox="0 0 15 11">
+              <path d="M7.5 2.2c2.2 0 4.2.9 5.7 2.3l1.1-1.1A9.6 9.6 0 0 0 7.5.6 9.6 9.6 0 0 0 .7 3.4l1.1 1.1a8 8 0 0 1 5.7-2.3Z" />
+              <path d="M7.5 5.4c1.3 0 2.5.5 3.4 1.3L12 5.6a6.4 6.4 0 0 0-9 0l1.1 1.1c.9-.8 2.1-1.3 3.4-1.3Z" />
+              <path d="M7.5 8.4c.5 0 1 .2 1.3.5L7.5 10.3 6.2 8.9c.3-.3.8-.5 1.3-.5Z" />
+            </svg>
+            <svg width="25" height="12" viewBox="0 0 25 12">
               <rect x=".5" y=".5" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4" />
               <rect x="2" y="2" width="16" height="8" rx="2" />
+              <path d="M23 4v4c.8-.3 1.3-1.1 1.3-2S23.8 4.3 23 4Z" opacity=".45" />
             </svg>
           </span>
         </div>
-
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.035em]">
-            <LogoMark className="size-[17px]" />
+        <div className="s-top">
+          <span className="brand">
+            <LogoMark />
             latch
           </span>
-          <span className="inline-flex h-6 items-center gap-1 rounded-full bg-paper pr-[7px] pl-[3px] text-[10.5px] font-semibold shadow-pill">
-            <TokenLogo name="sol" size={17} />
+          <span className="s-chip">
+            <SolMark />
             $116.54
           </span>
         </div>
-
-        <p className="font-display text-[19px] leading-[1.08] font-medium tracking-[-0.03em]">
-          <span className="block text-muted">{s.t1}</span>
-          {s.t2}
-        </p>
-
-        <div className={`relative isolate grid gap-1.5 overflow-hidden rounded-[18px] bg-paper p-3 shadow-hairline transition-colors duration-500 ${held ? "text-mint" : ""}`}>
-          <span className="lnd-fill forest-card absolute inset-0 -z-10" />
-          <div className="flex justify-between text-[10.5px] font-semibold">
-            <span>{s.status}</span>
-            <small className="font-medium opacity-70">{s.since}</small>
-          </div>
-          <Figure value={s.value} format={(v) => cents.format(v)} animate="roll" className={`font-display text-[30px] leading-none font-medium tracking-[-0.035em] ${held ? "text-white" : ""}`} />
-          <div className="text-[10px] opacity-75">{s.caption}</div>
-          <div className={`mt-0.5 grid h-8 place-items-center rounded-full text-[11.5px] font-semibold transition-colors duration-400 ${held ? "bg-mint text-mint-ink" : "bg-forest text-mint"}`}>
-            {s.button}
-          </div>
+        <div className="s-title">
+          <span className="m">{s.t1}</span>
+          <span>{s.t2}</span>
         </div>
-
-        <div className="relative h-[170px] overflow-hidden rounded-[18px] bg-paper shadow-hairline">
-          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full">
+        <div className="s-card">
+          <span className="fill" />
+          <div className="s-top2">
+            <span>{s.st}</span>
+            <small>{s.since}</small>
+          </div>
+          <div className="s-big">
+            <span>
+              <Roll text={whole} />
+            </span>
+            <span className="c">
+              <Roll text={`.${cents}`} />
+            </span>
+          </div>
+          <div className="s-cap">{s.cap}</div>
+          <div className="s-btn">{s.btn}</div>
+        </div>
+        <div className="s-chart">
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
             <defs>
-              <linearGradient id="hero-phone-fade" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="var(--color-mint)" stopOpacity=".9" />
-                <stop offset="1" stopColor="var(--color-mint)" stopOpacity="0" />
+              <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#cdeedd" stopOpacity=".85" />
+                <stop offset="1" stopColor="#cdeedd" stopOpacity="0" />
               </linearGradient>
             </defs>
-            {[60, 110].map((y) => (
-              <line key={y} x1="0" x2={W} y1={y} y2={y} stroke="var(--color-grid)" vectorEffect="non-scaling-stroke" />
-            ))}
-            <line x1={CHART.eventX} x2={CHART.eventX} y1="22" y2={H} stroke="var(--color-sky-ink)" strokeDasharray="3 4" opacity=".45" vectorEffect="non-scaling-stroke" />
-            <line
-              x1={CHART.latchX}
-              x2={CHART.latchX}
-              y1="22"
-              y2={H}
-              stroke="var(--color-chart-guide)"
-              strokeDasharray="3 4"
-              vectorEffect="non-scaling-stroke"
-              className={`transition-opacity duration-600 ${showsHeld ? "opacity-100" : "opacity-0"}`}
-            />
-            <path d={CHART.before} fill="none" stroke="var(--color-ink-2)" strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            <g className="lnd-reveal">
-              <path
-                d={`M${CHART.latchX} ${CHART.heldY} L${CHART.endX} ${CHART.heldY} L${CHART.endX} ${H} L${CHART.latchX} ${H} Z`}
-                fill="url(#hero-phone-fade)"
-                className={`transition-opacity duration-600 ${held ? "opacity-100" : scene === "free" ? "opacity-20" : "opacity-0"}`}
-              />
-              <path d={CHART.after} fill="none" stroke="var(--color-chart-market)" strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-              <path
-                d={`M${CHART.latchX} ${CHART.heldY} L${CHART.endX} ${CHART.heldY}`}
-                fill="none"
-                stroke="var(--color-forest)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-                className={`transition-opacity duration-600 ${held ? "opacity-100" : scene === "free" ? "opacity-20" : "opacity-0"}`}
-              />
+            <g className="gr">
+              <line x1="0" x2={W} y1="60" y2="60" />
+              <line x1="0" x2={W} y1="110" y2="110" />
+            </g>
+            <line className="evl" x1={CHART.eventX} x2={CHART.eventX} y1="22" y2={H} />
+            <line className="lat" x1={CHART.latchX} x2={CHART.latchX} y1="22" y2={H} />
+            <path className="mkt" d={CHART.before} style={{ stroke: "#3a3934" }} />
+            <g className="p-after">
+              <g className="g-held">
+                <path fill={`url(#${fade})`} d={`M${CHART.latchX} ${CHART.heldY} L${CHART.endX} ${CHART.heldY} L${CHART.endX} ${H} L${CHART.latchX} ${H} Z`} />
+              </g>
+              <path className="mkt" d={CHART.after} />
+              <g className="g-held">
+                <path className="held" d={`M${CHART.latchX} ${CHART.heldY} L${CHART.endX} ${CHART.heldY}`} />
+              </g>
             </g>
           </svg>
-          <span className="absolute top-[7px] -translate-x-1/2 rounded-full bg-sky px-[7px] py-0.5 text-[9px] font-semibold whitespace-nowrap text-sky-ink" style={{ left: pct(CHART.eventX, W) }}>
+          <span className="s-ev" style={{ left: pct(CHART.eventX, W) }}>
             Fed
           </span>
-          <span
-            className={`lnd-click absolute size-2.5 -translate-1/2 rounded-full bg-forest shadow-[0_0_0_2.5px_var(--color-paper)] transition-transform duration-450 ease-spring ${showsHeld ? "scale-100" : "scale-0"}`}
-            style={{ left: pct(CHART.latchX, W), top: pct(CHART.heldY, H) }}
-          />
-          <span
-            className={`absolute right-2 -translate-y-1/2 rounded-full bg-forest px-2 py-[3px] text-[10px] font-semibold whitespace-nowrap text-white shadow-held transition-opacity duration-500 ${scene === "hold" ? "opacity-100" : "opacity-0"}`}
-            style={{ top: `calc(${pct(CHART.heldY, H)} - 14px)` }}
-          >
+          <span className="s-click" style={{ left: pct(CHART.latchX, W), top: pct(CHART.heldY, H) }} />
+          <span className="s-pill h" style={{ top: `calc(${pct(CHART.heldY, H)} - 14px)` }}>
             $1,165
           </span>
-          <span
-            className={`absolute right-2 -translate-y-1/2 rounded-full bg-paper px-2 py-[3px] text-[10px] font-semibold whitespace-nowrap text-ink-2 shadow-pill transition-opacity duration-500 ${scene === "hold" || scene === "free" ? "opacity-100" : "opacity-0"}`}
-            style={{ top: pct(CHART.endY, H) }}
-          >
+          <span className="s-pill m" style={{ top: pct(CHART.endY, H) }}>
             SOL ${CHART.endPrice.toLocaleString("en-US")}
           </span>
         </div>
-
-        <dl className="grid grid-cols-3">
-          {[
-            ["Value held", s.held],
-            ["Earning", s.earn],
-            ["Saved", s.saved],
-          ].map(([label, value], i) => (
-            <div key={label} className={`grid ${i ? "border-l border-chart-guide pl-2" : "pl-0.5"}`}>
-              <dt className="text-[9px] text-muted">{label}</dt>
-              <dd className="font-display text-[15px] leading-[1.15] font-medium">{value}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <div className="absolute inset-x-0 bottom-0 grid h-[66px] grid-cols-5 bg-white/90 px-2 pt-[7px] pb-5 shadow-[0_-1px_0_var(--color-line)] backdrop-blur-md">
-          {TABS.map((tab, i) => (
-            <span key={tab} className={`grid justify-items-center gap-px text-[8.5px] leading-none font-semibold ${i === 0 ? "text-mint-ink" : "text-muted"}`}>
-              <span className={`grid h-6 w-[34px] place-items-center rounded-[10px] ${i === 0 ? "bg-mint" : ""}`}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="size-[17px]">
-                  {i === 0 ? TAB_ICONS[i].filled : TAB_ICONS[i].outline}
-                </svg>
-              </span>
-              {tab}
-            </span>
+        <div className="s-stats">
+          <div>
+            <small>Value held</small>
+            <b>{s.held}</b>
+          </div>
+          <div>
+            <small>Earning</small>
+            <b>{s.earn}</b>
+          </div>
+          <div>
+            <small>Saved</small>
+            <b>{s.saved}</b>
+          </div>
+        </div>
+        <div className="s-tabs">
+          {TABS.map(([icon, label]) => (
+            <i key={label}>
+              <b>
+                <Ico name={icon} />
+              </b>
+              {label}
+            </i>
           ))}
         </div>
-        <span className="absolute bottom-[7px] left-1/2 z-[2] h-1 w-[100px] -translate-x-1/2 rounded-full bg-ink" />
+        <span className="s-home" />
       </div>
     </div>
   );

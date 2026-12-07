@@ -5,6 +5,8 @@ import { EVENTS, type MarketEvent } from "@/lib/events/calendar";
 
 const DAYS = 14;
 const DAY = 86_400_000;
+const LEAD = 30 * 60_000;
+const HOLD = 2 * 3_600_000;
 const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 
 function startOfDay(ms: number): number {
@@ -56,9 +58,9 @@ export function ProtectTimeline({ now, covered = null }: { now: number; covered?
               : `${events.length} big moment${events.length === 1 ? "" : "s"}`}
         </span>
       </PanelHead>
-      <div className="no-scrollbar -mx-[18px] overflow-x-auto px-[18px] md:-mx-[22px] md:px-[22px]">
-        <div className="relative h-[122px] w-[700px] lg:w-full">
-          <ol className="absolute inset-x-0 bottom-0 grid h-[40px] grid-cols-14" aria-label="Days">
+      <div className="no-scrollbar -mx-[18px] overflow-x-auto px-[18px]">
+        <div className="relative h-[112px] w-[700px] md:w-[868px] lg:w-full">
+          <ol className="absolute inset-x-0 bottom-0 grid h-[32px] grid-cols-14" aria-label="Days">
             {Array.from({ length: DAYS }, (_, i) => {
               const day = start + i * DAY;
               const date = new Date(day);
@@ -66,7 +68,7 @@ export function ProtectTimeline({ now, covered = null }: { now: number; covered?
               return (
                 <li
                   key={day}
-                  className={`border-l pt-2 pl-1.5 text-[11px] leading-tight text-muted ${i === 0 ? "border-ink bg-linear-to-b from-ink/5 to-transparent" : "border-line"}`}
+                  className={`border-l pt-2 pl-1.5 text-[11px] leading-[1.15] text-muted ${i === 0 ? "border-ink bg-linear-to-b from-ink/5 to-transparent" : "border-line"}`}
                 >
                   <b className={`block text-xs font-semibold ${i === 0 ? "text-ink" : weekend ? "text-decor" : "text-ink-2"}`}>{date.getDate()}</b>
                   {i === 0 ? "Today" : weekday.format(day)}
@@ -77,26 +79,28 @@ export function ProtectTimeline({ now, covered = null }: { now: number; covered?
           {events.map((event, i) => {
             const off = covered !== null && !covered.has(event.at);
             return (
-            <div key={event.id}>
-              <span
-                aria-hidden="true"
-                style={{ left: `${at(event.at)}%`, animationDelay: `${200 + i * 80}ms` }}
-                className={`absolute bottom-[40px] w-4 -translate-x-1/2 origin-bottom animate-grow-y rounded-t-lg rounded-b-sm ${off ? "h-6 border border-dashed border-chart-guide bg-paper" : "h-11 bg-forest"}`}
-              />
-              <span style={{ left: `${at(event.at)}%` }} className={`absolute top-0 grid leading-tight ${LABEL_ALIGN[labelSide(events, i)]}`}>
-                <b className={`text-[12.5px] font-semibold ${off ? "text-muted" : ""}`}>{short(event)}</b>
-                <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{off ? "not covered" : until(event.at, now)}</small>
-                <i aria-hidden="true" className={`mt-1 h-3 w-px ${off ? "bg-chart-guide" : "bg-forest"}`} />
-              </span>
-            </div>
+              <div key={event.id}>
+                {!off && (
+                  <span
+                    aria-hidden="true"
+                    style={{ left: `${at(event.at - LEAD)}%`, width: `max(16px, ${(((LEAD + HOLD) / DAY / DAYS) * 100).toFixed(3)}%)`, animationDelay: `${200 + i * 80}ms` }}
+                    className="absolute bottom-[32px] h-11 origin-bottom animate-grow-y rounded-t-lg rounded-b-xs bg-forest"
+                  />
+                )}
+                <span style={{ left: `${at(event.at)}%` }} className={`absolute top-0 grid leading-[1.1] ${LABEL_ALIGN[labelSide(events, i)]}`}>
+                  <b className={`text-[12.5px] ${off ? "font-medium text-muted" : "font-semibold"}`}>{short(event)}</b>
+                  <small className="tabular text-[10.5px] whitespace-nowrap text-muted">{off ? "not covered" : until(event.at, now)}</small>
+                  <i aria-hidden="true" className={`mt-1 w-px ${off ? "h-9 bg-decor" : "h-4 bg-forest"}`} />
+                </span>
+              </div>
             );
           })}
           <span
             aria-hidden="true"
             style={{ left: `${at(now)}%` }}
-            className="absolute top-[40px] bottom-[40px] w-0.5 -translate-x-1/2 rounded-full bg-ink after:absolute after:-bottom-1 after:left-1/2 after:size-2 after:-translate-x-1/2 after:rounded-full after:bg-ink after:shadow-[0_0_0_3px_var(--color-paper)]"
+            className="absolute top-[38px] bottom-[32px] -ml-px w-0.5 rounded-xs bg-ink after:absolute after:-bottom-1 after:left-1/2 after:-ml-1 after:size-2 after:rounded-full after:bg-ink after:shadow-[0_0_0_3px_var(--color-paper)]"
           >
-            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-[7px] py-0.5 text-[10.5px] leading-tight font-semibold text-white">
+            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded-full bg-ink px-[7px] py-0.5 text-[10.5px] leading-[1.3] font-semibold whitespace-nowrap text-white">
               Now
             </span>
           </span>

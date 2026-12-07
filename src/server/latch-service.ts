@@ -15,7 +15,7 @@ import { DEFAULT_HISTORY_RANGE, HISTORY_RANGES, toPricePoints, type HistoryRange
 import { resolveMarketForPosition } from "@/lib/latch/market";
 import { quoteLatch } from "@/lib/latch/quote";
 import { liquidationPriceMicroUsd, riskMultipleBps, safetyLevel, type Position } from "@/lib/latch/risk";
-import { planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
+import { PARTIAL_SHARES_BPS, planPartialUnlatch, planWithdraw, quoteUnlatch } from "@/lib/latch/unlatch";
 import { divCeil, formatDecimal } from "@/lib/latch/units";
 import { AccountNotFoundError, SOL_SYMBOL, createLatchPhoenixContext, type LatchPhoenixContext } from "@/lib/phoenix/client";
 import { entryPriceMicroUsd } from "@/lib/phoenix/hawkeye";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/phoenix/settlement";
 import { buildLatchInstructions } from "@/lib/phoenix/transactions";
 import {
+  buildPartialUnlatchInstructions,
   buildReleaseReserveInstructions,
   buildUnlatchInstructions,
   readLiveAccount,
@@ -243,6 +244,42 @@ export function unlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLot
   return { quote, plan };
 }
 
+// Part of the latch, closed at the current price. The position includes unsettled funding, as the
+// liquidation price does.
+export function partialUnlatchPlan(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, shareBps: bigint, bufferBps: bigint) {
+  const position: Position = {
+    collateralLamports: account.nativeSolLamports,
+    shortLamports: shortBaseLots * live.base.baseLotLamports,
+    entryPriceMicroUsd: entryPriceMicroUsd(account.position, live.base.baseLotLamports),
+    usdcBalanceMicroUsd: account.quoteBalanceMicroUsd + account.position.unsettledFundingMicroUsd,
+  };
+  return planPartialUnlatch(
+    position,
+    live.base.baseLotLamports,
+    shareBps,
+    { markMicroUsd: live.markPriceMicroUsd, indexMicroUsd: live.indexPriceMicroUsd },
+    bufferBps,
+    (collateral, short) => resolveMarketForPosition(live.base, live.tiers, live.curve, collateral, short),
+  );
+}
+
+function partialSummary(live: LiveMarket, account: LiveAccount, shortBaseLots: bigint, bufferBps: bigint) {
+  return PARTIAL_SHARES_BPS.flatMap((shareBps) => {
+    const plan = partialUnlatchPlan(live, account, shortBaseLots, shareBps, bufferBps);
+    if (!plan) return [];
+    return [
+      {
+        shareBps,
+        closeLamports: plan.closeLamports,
+        withdrawLamports: plan.withdrawLamports,
+        feeMicroUsd: plan.feeMicroUsd,
+        remainingShortLamports: plan.remaining.shortLamports,
+        remainingHeldValueMicroUsd: (plan.remaining.shortLamports * plan.remaining.entryPriceMicroUsd) / 1_000_000_000n,
+      },
+    ];
+  });
+}
+
 export function summarizeAccount(live: LiveMarket, account: LiveAccount | null, bufferBps: bigint) {
   if (!account) return { status: "new" as const };
   const shortBaseLots = shortOf(account);
@@ -275,7 +312,7 @@ export function summarizeAccount(live: LiveMarket, account: LiveAccount | null, 
     fundingPerDayMicroUsd: fundingPerDayMicroUsd(shortLamports, live.markPriceMicroUsd, live.hourlyFundingRate),
     liquidationPriceMicroUsd: liquidationPriceMicroUsd(position, market),
     safety: safetyLevel(riskMultipleBps(position, market, live.indexPriceMicroUsd)),
-    unlatch: { quote, plan },
+    unlatch: { quote, plan, partials: partialSummary(live, account, shortBaseLots, bufferBps) },
   };
 }
 
@@ -389,7 +426,8 @@ async function settlementTransaction(
   }
 }
 
-export async function unlatchTransaction(authority: Authority, signIn?: PhoenixSignIn) {
+// `shareBps` below 10 000 unlatches that share of the latch; anything else unlatches all of it.
+export async function unlatchTransaction(authority: Authority, signIn?: PhoenixSignIn, shareBps?: bigint) {
   const { config, ctx, live } = await session();
   const account = await tryReadAccount(ctx, authority);
   if (!account) return { step: "nothing" as const };
@@ -400,6 +438,22 @@ export async function unlatchTransaction(authority: Authority, signIn?: PhoenixS
     if (account.nativeSolLamports === 0n) return { step: "nothing" as const };
     const instructions = await buildReleaseReserveInstructions(ctx, authority, account);
     return { step: "sign" as const, ...(await unsignedTransaction(config.rpcUrl, authority, instructions)) };
+  }
+
+  if (shareBps !== undefined && shareBps < 10_000n) {
+    const partial = partialUnlatchPlan(live, account, shortBaseLots, shareBps, config.reserveBufferBps);
+    if (!partial) throw new UserError("That share cannot be split off right now. Unlatch all of it, or pick another share.", 409);
+    const instructions = await buildPartialUnlatchInstructions(ctx, authority, partial);
+    return {
+      step: "sign" as const,
+      partial: {
+        shareBps: partial.shareBps,
+        closeLamports: partial.closeLamports,
+        withdrawLamports: partial.withdrawLamports,
+        feeMicroUsd: partial.feeMicroUsd,
+      },
+      ...(await unsignedTransaction(config.rpcUrl, authority, instructions)),
+    };
   }
 
   const { quote, plan } = unlatchPlan(live, account, shortBaseLots, config.reserveBufferBps);

@@ -34,6 +34,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 // The page column every tab sits in.
 export function AppMain({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <main className={`mx-auto w-full max-w-[1180px] flex-1 px-4 pt-3.5 pb-8 md:px-7 lg:pt-7 lg:pb-12 ${className}`}>{children}</main>
+    <main className={`mx-auto w-full max-w-[1180px] flex-1 px-4 pt-3.5 pb-[30px] min-[720px]:px-7 lg:pt-7 lg:pb-6 ${className}`}>{children}</main>
   );
 }

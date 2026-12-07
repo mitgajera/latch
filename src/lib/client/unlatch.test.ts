@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const unlatchTransaction = vi.fn();
-vi.mock("./api", () => ({ api: { unlatchTransaction: (...args: unknown[]) => unlatchTransaction(...args) } }));
+const partialUnlatchTransaction = vi.fn();
+vi.mock("./api", () => ({
+  api: {
+    unlatchTransaction: (...args: unknown[]) => unlatchTransaction(...args),
+    partialUnlatchTransaction: (...args: unknown[]) => partialUnlatchTransaction(...args),
+  },
+}));
 
-const { buildUnlatch } = await import("./unlatch");
+const { buildPartialUnlatch, buildUnlatch } = await import("./unlatch");
 
 const WALLET = "3WzsSyZ4YaxbbYAZY4serBpuUSjoMp4Hi49cjd5TS3wo";
 const NONCE = "nonce-aa0e1079-16be-4da2-a09b-7355e20445c4";
@@ -62,5 +68,49 @@ describe("buildUnlatch", () => {
     expect(await buildUnlatch(WALLET, signMessage, NOTHING)).toHaveProperty("reason");
     expect(signMessage).toHaveBeenCalledTimes(1);
     expect(unlatchTransaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("buildPartialUnlatch", () => {
+  const reviewed = {
+    shareBps: "5000",
+    closeLamports: "2500000000",
+    withdrawLamports: "2490000000",
+    feeMicroUsd: "90000",
+    remainingShortLamports: "2500000000",
+    remainingHeldValueMicroUsd: "150000000",
+  };
+  const built = (partial: Partial<typeof reviewed>) => ({
+    step: "sign",
+    transaction: "AQ==",
+    partial: { shareBps: "5000", closeLamports: "2500000000", withdrawLamports: "2490000000", feeMicroUsd: "90000", ...partial },
+  });
+
+  beforeEach(() => partialUnlatchTransaction.mockReset());
+
+  it("asks for the reviewed share and signs what matches it", async () => {
+    partialUnlatchTransaction.mockResolvedValue(built({}));
+    expect(await buildPartialUnlatch(WALLET, reviewed)).toEqual({ transaction: "AQ==", withdrawLamports: "2490000000" });
+    expect(partialUnlatchTransaction).toHaveBeenCalledWith(WALLET, 5_000n);
+  });
+
+  it("accepts a little less SOL back from a small price move, and refuses more than that", async () => {
+    // 2% under 2.49 SOL is 2.4402 SOL.
+    partialUnlatchTransaction.mockResolvedValue(built({ withdrawLamports: "2440200000" }));
+    expect(await buildPartialUnlatch(WALLET, reviewed)).toEqual({ transaction: "AQ==", withdrawLamports: "2440200000" });
+    partialUnlatchTransaction.mockResolvedValue(built({ withdrawLamports: "2440199999" }));
+    expect(await buildPartialUnlatch(WALLET, reviewed)).toEqual({ reason: expect.stringMatching(/price moved/) });
+  });
+
+  it("refuses a build for another share, another amount closed, or no partial at all", async () => {
+    for (const answer of [
+      built({ shareBps: "7500" }),
+      built({ closeLamports: "2600000000" }),
+      { step: "sign", transaction: "AQ==" },
+      { step: "nothing" },
+    ]) {
+      partialUnlatchTransaction.mockResolvedValue(answer);
+      expect(await buildPartialUnlatch(WALLET, reviewed)).toHaveProperty("reason");
+    }
   });
 });

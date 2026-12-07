@@ -77,14 +77,19 @@ export function useDropChance(priceMicroUsd: string | null, dropShare = 0.1): { 
     };
   }, []);
   if (!gauge || !priceMicroUsd) return null;
-  const target = (Number(priceMicroUsd) / 1e6) * (1 - dropShare);
-  const points = gauge.points.map((p) => ({ x: Number(p.strikeMicroUsd) / 1e6, y: p.belowPercent })).sort((a, b) => a.x - b.x);
-  if (points.length < 2 || target < points[0].x || target > points[points.length - 1].x) return null;
-  const upper = points.findIndex((p) => p.x >= target);
+  const percent = chanceBelow(gauge.points, (Number(priceMicroUsd) / 1e6) * (1 - dropShare));
+  return percent === null ? null : { percent, url: gauge.url };
+}
+
+// The chance SOL closes below `targetUsd`, read off the gauge curve between the two nearest strikes.
+// Null when the target sits outside the strikes Kalshi quotes.
+export function chanceBelow(gaugePoints: readonly { strikeMicroUsd: string; belowPercent: number }[], targetUsd: number): number | null {
+  const points = gaugePoints.map((p) => ({ x: Number(p.strikeMicroUsd) / 1e6, y: p.belowPercent })).sort((a, b) => a.x - b.x);
+  if (points.length < 2 || targetUsd < points[0].x || targetUsd > points[points.length - 1].x) return null;
+  const upper = points.findIndex((p) => p.x >= targetUsd);
   const a = points[Math.max(0, upper - 1)];
   const b = points[upper];
-  const percent = b.x === a.x ? b.y : a.y + ((target - a.x) / (b.x - a.x)) * (b.y - a.y);
-  return { percent, url: gauge.url };
+  return b.x === a.x ? b.y : a.y + ((targetUsd - a.x) / (b.x - a.x)) * (b.y - a.y);
 }
 
 const SHIELD_ACTIVE = new Set(["scheduled", "locking", "locked", "unlocking"]);

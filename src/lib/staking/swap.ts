@@ -20,11 +20,11 @@ import { BPS, divCeil } from "@/lib/latch/units";
 import { toKitInstruction, type ApiInstruction } from "@/lib/phoenix/onboarding";
 import { SIGNATURE_FEE_LAMPORTS, TOKEN_ACCOUNT_RENT_LAMPORTS, type RpcClient } from "@/lib/phoenix/settlement";
 import { SWAP_VARIANT_FIELDS, type SwapField } from "./jupiter-route-layout";
-import { JITOSOL_MINT } from "./pool";
 
-// Staking swaps SOL for JitoSOL through Jupiter, and unstaking swaps it back. Jupiter builds the
-// instructions; Latch checks every one of them, rebuilds the compute budget itself, and simulates the
-// whole transaction before the user is asked to sign. Anything that fails a check is refused whole.
+// Staking swaps SOL for a staked SOL token (see tokens.ts) through Jupiter, and unstaking swaps it back.
+// Jupiter builds the instructions; Latch checks every one of them, rebuilds the compute budget itself,
+// and simulates the whole transaction before the user is asked to sign. Anything that fails a check is
+// refused whole.
 
 export type StakeDirection = "stake" | "unstake";
 
@@ -69,14 +69,16 @@ export interface JupiterSwapInstructions {
 
 export interface StakeAccounts {
   authority: string;
-  // The user's own associated token accounts for wrapped SOL and for JitoSOL.
+  // The user's own associated token accounts for wrapped SOL and for the staked token.
   wrappedSolAccount: string;
-  jitoAccount: string;
+  tokenAccount: string;
+  // The staked token's mint.
+  tokenMint: string;
 }
 
 export interface StakeExpectation extends StakeAccounts {
   direction: StakeDirection;
-  // Lamports staked, or JitoSOL atoms unstaked.
+  // Lamports staked, or token atoms unstaked.
   amountIn: bigint;
   // The least the swap must guarantee back, from the pool's own rate (see minAcceptableOut).
   minOut: bigint;
@@ -104,17 +106,17 @@ export interface ValidatedStakeSwap {
 
 export class StakeRejected extends Error {}
 
-export async function stakeAccounts(authority: string): Promise<StakeAccounts> {
+export async function stakeAccounts(authority: string, tokenMint: string): Promise<StakeAccounts> {
   const ata = async (mint: string) =>
     (await findAssociatedTokenPda({ owner: address(authority), mint: address(mint), tokenProgram: address(TOKEN_PROGRAM) }))[0];
-  const [wrappedSolAccount, jitoAccount] = await Promise.all([ata(WRAPPED_SOL_MINT), ata(JITOSOL_MINT)]);
-  return { authority, wrappedSolAccount, jitoAccount };
+  const [wrappedSolAccount, tokenAccount] = await Promise.all([ata(WRAPPED_SOL_MINT), ata(tokenMint)]);
+  return { authority, wrappedSolAccount, tokenAccount, tokenMint };
 }
 
 export function sides(direction: StakeDirection, accounts: StakeAccounts) {
   return direction === "stake"
-    ? { source: accounts.wrappedSolAccount, destination: accounts.jitoAccount, inMint: WRAPPED_SOL_MINT, outMint: JITOSOL_MINT }
-    : { source: accounts.jitoAccount, destination: accounts.wrappedSolAccount, inMint: JITOSOL_MINT, outMint: WRAPPED_SOL_MINT };
+    ? { source: accounts.wrappedSolAccount, destination: accounts.tokenAccount, inMint: WRAPPED_SOL_MINT, outMint: accounts.tokenMint }
+    : { source: accounts.tokenAccount, destination: accounts.wrappedSolAccount, inMint: accounts.tokenMint, outMint: WRAPPED_SOL_MINT };
 }
 
 function bytesOf(data: string): number[] {
@@ -225,7 +227,7 @@ function readComputeBudget(data: readonly number[]): { limit?: number; price?: b
   throw new Error("swap contains an unexpected compute budget instruction");
 }
 
-// Create or CreateIdempotent of the user's own token account for wrapped SOL or JitoSOL, paid by the user.
+// Create or CreateIdempotent of the user's own token account for wrapped SOL or the staked token, paid by the user.
 function assertAccountCreate(ix: ApiInstruction, expected: StakeExpectation): string {
   const kind = ix.data.length === 0 ? 0 : ix.data.length === 1 ? ix.data[0] : -1;
   if (kind !== 0 && kind !== 1) throw new Error("swap contains an unexpected token account instruction");
@@ -234,7 +236,7 @@ function assertAccountCreate(ix: ApiInstruction, expected: StakeExpectation): st
     throw new Error("swap creates a token account that is not the user's");
   }
   const allowed =
-    (mint === WRAPPED_SOL_MINT && account === expected.wrappedSolAccount) || (mint === JITOSOL_MINT && account === expected.jitoAccount);
+    (mint === WRAPPED_SOL_MINT && account === expected.wrappedSolAccount) || (mint === expected.tokenMint && account === expected.tokenAccount);
   if (!allowed || system !== SYSTEM_PROGRAM || token !== TOKEN_PROGRAM) throw new Error("swap creates an unexpected token account");
   return account;
 }
@@ -271,7 +273,7 @@ function isUnwrap(ix: ApiInstruction, expected: StakeExpectation): boolean {
 }
 
 // The user's wallet signs this, so only these are accepted: compute budget settings (rebuilt later),
-// creating the user's own wrapped SOL or JitoSOL account, wrapping exactly the SOL being staked, one
+// creating the user's own wrapped SOL or staked token account, wrapping exactly the SOL being staked, one
 // Jupiter exact-in route from the user's account into the user's account with no platform fee, at most
 // the asked amount in and at least the pool-based minimum out, and closing the wrapped SOL account back
 // to the user. No instruction may need a signer other than the user.
@@ -382,7 +384,7 @@ export function planStakeSwap(response: JupiterSwapInstructions, expected: Stake
   const lookupTables = (response.addressLookupTableAddresses ?? []).map((table) => address(table));
   const limit = swap.computeUnitLimit ?? response.computeUnitLimit ?? null;
   const instructions = [...stakeBudgetInstructions(limit, swap.microLamportsPerUnit), ...swap.otherBudget, ...swap.instructions];
-  const own = [expected.authority, expected.wrappedSolAccount, expected.jitoAccount];
+  const own = [expected.authority, expected.wrappedSolAccount, expected.tokenAccount];
   const writable = new Set<Address>();
   for (const ix of instructions) {
     for (const meta of ix.accounts ?? []) {
@@ -467,12 +469,12 @@ function sameControl(was: AccountState, now: AccountState): boolean {
 // The whole transaction is simulated against state no older than the balances it is compared with.
 // The user's SOL is counted as the wallet plus the wrapped SOL account, so wrapping and unwrapping
 // cancel out. Staking may cost the wallet at most the SOL staked plus the fee, the capped priority fee
-// and the rent of a JitoSOL account it was checked to create, and must leave at least the guaranteed
-// JitoSOL in the user's account. Unstaking may spend at most the JitoSOL asked for and must bring back at
-// least the guaranteed SOL less those same costs. Neither may close the JitoSOL account or change who
+// and the rent of a token account it was checked to create, and must leave at least the guaranteed
+// tokens in the user's account. Unstaking may spend at most the tokens asked for and must bring back at
+// least the guaranteed SOL less those same costs. Neither may close the staked token account or change who
 // controls either token account.
 export async function assertStakeSimulation(rpc: RpcClient, transaction: string, plan: StakePlan): Promise<void> {
-  const watched = [plan.authority, plan.wrappedSolAccount, plan.jitoAccount].map((account) => address(account));
+  const watched = [plan.authority, plan.wrappedSolAccount, plan.tokenAccount].map((account) => address(account));
   const before = await rpc.getMultipleAccounts(watched, { encoding: "base64", commitment: "confirmed" }).send();
   const { value } = await rpc
     .simulateTransaction(transaction as Parameters<RpcClient["simulateTransaction"]>[0], {
@@ -488,31 +490,31 @@ export async function assertStakeSimulation(rpc: RpcClient, transaction: string,
     console.error("stake simulation failed", value.err, value.logs?.slice(-10));
     throw new StakeRejected("stake transaction failed in simulation");
   }
-  const [walletBefore, wsolBefore, jitoBefore] = before.value.map((account) => readState(account as RpcAccount));
-  const [walletAfter, wsolAfter, jitoAfter] = (value.accounts ?? []).map((account) => readState(account as RpcAccount));
+  const [walletBefore, wsolBefore, heldTokenBefore] = before.value.map((account) => readState(account as RpcAccount));
+  const [walletAfter, wsolAfter, heldTokenAfter] = (value.accounts ?? []).map((account) => readState(account as RpcAccount));
   if (!walletBefore || !walletAfter) throw new StakeRejected("simulation did not report the wallet");
-  if (jitoBefore && !jitoAfter) throw new StakeRejected("swap closes the user's JitoSOL account");
+  if (heldTokenBefore && !heldTokenAfter) throw new StakeRejected("swap closes the user's staked token account");
   for (const [was, now] of [
     [wsolBefore, wsolAfter],
-    [jitoBefore, jitoAfter],
+    [heldTokenBefore, heldTokenAfter],
   ] as const) {
     if (was && now && !sameControl(was, now)) throw new StakeRejected("swap changes who controls the user's token account");
   }
 
   const solBefore = walletBefore.lamports + (wsolBefore?.lamports ?? 0n);
   const solAfter = walletAfter.lamports + (wsolAfter?.lamports ?? 0n);
-  const heldBefore = tokenAmount(jitoBefore, plan.authority);
-  const heldAfter = tokenAmount(jitoAfter, plan.authority);
-  // Rent kept in a new JitoSOL account. A new wrapped SOL account's rent is still counted as the user's SOL.
-  const jitoCreated = plan.createdAccounts.includes(address(plan.jitoAccount)) && !jitoBefore && jitoAfter;
-  const rentKept = jitoCreated ? (jitoAfter.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? jitoAfter.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS) : 0n;
+  const heldBefore = tokenAmount(heldTokenBefore, plan.authority);
+  const heldAfter = tokenAmount(heldTokenAfter, plan.authority);
+  // Rent kept in a new staked token account. A new wrapped SOL account's rent is still counted as the user's SOL.
+  const tokenCreated = plan.createdAccounts.includes(address(plan.tokenAccount)) && !heldTokenBefore && heldTokenAfter;
+  const rentKept = tokenCreated ? (heldTokenAfter.lamports < TOKEN_ACCOUNT_RENT_LAMPORTS ? heldTokenAfter.lamports : TOKEN_ACCOUNT_RENT_LAMPORTS) : 0n;
   const maxCost = SIGNATURE_FEE_LAMPORTS + plan.priorityFeeLamports + rentKept;
 
   if (plan.direction === "stake") {
     if (solAfter < solBefore - plan.amountIn - maxCost) throw new StakeRejected("swap would take more SOL than staked");
-    if (heldAfter < heldBefore + plan.guaranteedOut) throw new StakeRejected("swap would give back less JitoSOL than promised");
+    if (heldAfter < heldBefore + plan.guaranteedOut) throw new StakeRejected("swap would give back less of the token than promised");
   } else {
-    if (heldAfter < heldBefore - plan.amountIn) throw new StakeRejected("swap would take more JitoSOL than asked");
+    if (heldAfter < heldBefore - plan.amountIn) throw new StakeRejected("swap would take more of the token than asked");
     if (solAfter < solBefore + plan.guaranteedOut - maxCost) throw new StakeRejected("swap would give back less SOL than promised");
   }
 }

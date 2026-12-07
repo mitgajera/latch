@@ -18,7 +18,7 @@ import {
 } from "./flow-steps";
 import { Figure, usdFormat } from "./figure";
 import { KeyIcon, ShieldIcon } from "./icons";
-import { GLYPHS, Glyph } from "./kit";
+import { GLYPHS, Glyph, SlidingPill, useSlidingPill } from "./kit";
 import { Sheet } from "./sheet";
 import { SendNote, isUserRejection, useSend } from "./use-send";
 import { useWallet } from "./wallet";
@@ -37,7 +37,7 @@ import {
 } from "@/lib/client/format";
 import { stepAmount } from "@/lib/client/amount-step";
 import { countdown, upcomingEvents } from "@/lib/events/calendar";
-import { unstakeAtomsFor } from "@/lib/client/staking";
+import { unstakePlanFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const STOPS = [25, 50, 75, 100];
@@ -94,6 +94,7 @@ export function LatchCard({
   const [signed, setSigned] = useState<LatchPreview | null>(null);
   const [amount, setAmount] = useState("5");
   const [unit, setUnit] = useState<Unit>("sol");
+  const unitGroup = useSlidingPill<HTMLDivElement>(unit);
   const [carried, setCarried] = useState<Carried | null>(null);
   const price = hasPrice(priceMicroUsd) ? BigInt(priceMicroUsd) : null;
   const [result, setResult] = useState<PreviewResult | null>(null);
@@ -138,16 +139,13 @@ export function LatchCard({
   const usable =
     walletLamports === null ? null : walletLamports > FEE_BUFFER_LAMPORTS ? walletLamports - FEE_BUFFER_LAMPORTS : 0n;
   const overBalance = valid && usable !== null && lamports > usable;
-  // JitoSOL to unstake first when the wallet alone cannot cover the latch, or null when it can (or when
-  // even everything staked would not be enough).
+  // Staked SOL to unstake first when the wallet alone cannot cover the latch, or null when it can (or
+  // when no single holding would be enough).
   const fromStake =
     overBalance && staking && walletLamports !== null && lamports
-      ? unstakeAtomsFor(lamports + FEE_BUFFER_LAMPORTS - walletLamports, BigInt(staking.jitoAtoms), {
-          totalLamports: BigInt(staking.pool.totalLamports),
-          poolTokenSupply: BigInt(staking.pool.poolTokenSupply),
-        })
+      ? unstakePlanFor(lamports + FEE_BUFFER_LAMPORTS - walletLamports, staking)
       : null;
-  const unstakeFirst = fromStake !== null && fromStake > 0n;
+  const unstakeFirst = fromStake !== null && fromStake.atoms > 0n;
   const sharePercent = usable && valid && lamports ? Number(lamports >= usable ? 100n : (lamports * 100n) / usable) : 0;
   const shortOfWallet = overBalance && !unstakeFirst;
 
@@ -268,14 +266,27 @@ export function LatchCard({
     const authority = wallet.address;
     if (!authority || !lamports || !quote || !key) return;
     const shown = quote;
-    const unstakeAtoms = unstakeFirst ? fromStake : null;
+    const unstakeFrom = unstakeFirst ? fromStake : null;
+    // The SOL the wallet is short of for this latch, which the unstake must bring in even at its worst.
+    const shortfall = walletLamports !== null ? lamports + FEE_BUFFER_LAMPORTS - walletLamports : null;
     void send.run(async (setLabel) => {
       // Unstake and latch: two approvals in sequence. The unstake must land before the latch is built.
       let unstaked = false;
-      if (unstakeAtoms) {
+      if (unstakeFrom) {
         if (!wallet.canSign) return { reason: "Sign in to continue. Nothing was sent." };
         setLabel("Preparing the unstake");
-        const swap = await api.stakeTransaction(authority, "unstake", unstakeAtoms);
+        const swap = await api.stakeTransaction(authority, "unstake", unstakeFrom.token, unstakeFrom.atoms);
+        // A consistency check of what the server says it built, so the latch cannot fail after the unstake
+        // has already landed.
+        if (
+          swap.token !== unstakeFrom.token ||
+          swap.direction !== "unstake" ||
+          swap.amountIn !== unstakeFrom.atoms.toString() ||
+          shortfall === null ||
+          BigInt(swap.minOutLamports) < shortfall
+        ) {
+          return { reason: "The unstake would not bring in enough SOL for this latch right now. Nothing was sent. Try a smaller amount." };
+        }
         setLabel("Confirm the unstake in your wallet");
         try {
           await wallet.signAndSend(swap.transaction);
@@ -371,7 +382,7 @@ export function LatchCard({
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   return (
-    <aside className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card md:p-[22px]">
+    <aside className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-[22px] font-medium tracking-[-0.03em]">Latch</h2>
         <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted">
@@ -383,7 +394,7 @@ export function LatchCard({
       <Sheet
         open={step !== "amount"}
         onClose={step === "review" && !send.busy ? closeReview : undefined}
-        label={step === "done" ? "Latched" : "Review your latch"}
+        label={step === "done" ? "Latched" : "Latch your SOL"}
       >
       {step === "done" && send.state.status === "done" ? (
         <LatchDone
@@ -393,27 +404,24 @@ export function LatchCard({
           onContinue={onLatched}
         />
       ) : preview && quote ? (
-        <FlowStep key="review" label="Review your latch" onEscape={closeReview} >
+        <FlowStep key="review" label="Latch your SOL" onEscape={closeReview} >
           <StepHeading focusKey={send.busy ? "signing" : "review"} className="text-[24px]!">
-            Review your latch
+            Latch your SOL
           </StepHeading>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
-            Latch moves your SOL into your own Phoenix account and holds its dollar value steady until you unlatch.
-          </p>
-          <div className="forest-card mt-3.5 rounded-[18px] px-[18px] pt-[18px] pb-4 text-paper">
-            <div className="text-[13px] text-forest-soft">You lock at least</div>
-            <div className="tabular font-display text-[42px] font-medium tracking-[-0.04em] sm:text-[50px]">
+          <p className="mt-1 text-sm leading-relaxed text-muted">Holds its dollar value in your own Phoenix account. Unlatch any time.</p>
+          <div className="mt-[18px] mb-0.5 flex items-baseline gap-2">
+            <span className="tabular font-display text-[44px] leading-none font-medium tracking-[-0.035em]">
               <Figure value={Number(quote.lockedValueMicroUsd)} format={microUsd} cents="small" />
-            </div>
-            <div className="tabular text-[13px] text-forest-soft">for {sol(quote.depositLamports)} SOL</div>
+            </span>
+            <span className="tabular text-[15px] text-muted">{sol(quote.depositLamports)} SOL, at least</span>
           </div>
-          <ReviewList className="mt-4">
+          <ReviewList className="mt-3.5">
             <ReviewRow label="Worst price per SOL" value={`${usd(quote.worstPriceMicroUsd)}, within ${slippage}`} />
             <ReviewRow label="Fee" value={usd(quote.feeMicroUsd)} />
             <ReviewRow label={dailyLine(preview.fundingPerDayMicroUsd).label} value={dailyLine(preview.fundingPerDayMicroUsd).value} />
             <ReviewRow label="At risk" value={riskLine(preview.liquidationPriceMicroUsd, SAFETY_TEXT[preview.safety])} />
             {unstakeFirst && walletLamports !== null && lamports !== null && (
-              <ReviewRow label="From your staked SOL" value={`about ${sol(lamports + FEE_BUFFER_LAMPORTS - walletLamports, 3)} SOL`} />
+              <ReviewRow label={`From your ${fromStake?.symbol ?? "staked SOL"}`} value={`about ${sol(lamports + FEE_BUFFER_LAMPORTS - walletLamports, 3)} SOL`} />
             )}
           </ReviewList>
           {unstakeFirst && (
@@ -441,11 +449,11 @@ export function LatchCard({
                   : canLatch
                     ? unstakeFirst
                       ? "Unstake and latch"
-                      : "Confirm latch"
+                      : `Latch ${usd(quote.lockedValueMicroUsd)}`
                     : action}
             </button>
             <button type="button" onClick={closeReview} disabled={send.busy} className={`${secondaryButton} h-11 bg-transparent text-[15px] font-semibold text-muted`}>
-              Back
+              Not now
             </button>
           </div>
         </FlowStep>
@@ -492,7 +500,8 @@ export function LatchCard({
                 "Dollar entry opens once the live SOL price loads."
               ) : null}
             </p>
-            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-card p-[3px]">
+            <div ref={unitGroup} role="group" aria-label="Enter the amount in" className="relative isolate flex shrink-0 rounded-full bg-card p-[3px]">
+              <SlidingPill />
               {(["sol", "usd"] as const).map((option) => (
                 <button
                   key={option}
@@ -501,7 +510,7 @@ export function LatchCard({
                   aria-pressed={unit === option}
                   disabled={option === "usd" && !price}
                   aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-250 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
                 >
                   {option === "sol" ? "SOL" : "USD"}
                 </button>

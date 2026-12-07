@@ -17,8 +17,7 @@ import { Replay } from "./replay";
 import { RulesPreview } from "./rules-preview";
 import { useWallet } from "./wallet";
 import { ChartState } from "./state-panel";
-import { usd } from "@/lib/client/format";
-import { chance, fetchOdds, type OddsJson, type SolOddsJson } from "@/lib/client/odds";
+import { chance, fetchOdds, type OddsJson } from "@/lib/client/odds";
 import { countdown, eventById, upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 
 const ODDS_REFRESH_MS = 60_000;
@@ -30,8 +29,6 @@ const REMINDERS_CHANGED = "latch:unlatch-reminders-changed";
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-const clockFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-const shortDayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 // The time, to the minute. Null on the server so dates and countdowns render only in the browser,
 // in the viewer's own time zone.
@@ -127,51 +124,6 @@ function useBriefing(): BriefingJson {
     };
   }, []);
   return briefing;
-}
-
-function localDay(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
-// "at 5:00 PM today", "at 5:00 PM tomorrow" or "at 5:00 PM on Nov 22", in the viewer's time zone.
-function whenCloses(closesAt: number, now: number): string {
-  const time = clockFormat.format(closesAt);
-  if (localDay(closesAt) === localDay(now)) return `at ${time} today`;
-  // Tomorrow by the calendar, not now plus 24 hours, which misses on a 23 or 25 hour day.
-  const today = new Date(now);
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
-  if (localDay(closesAt) === localDay(tomorrow)) return `at ${time} tomorrow`;
-  return `at ${time} on ${shortDayFormat.format(closesAt)}`;
-}
-
-function strike(microUsd: string): string {
-  return usd(microUsd, { cents: BigInt(microUsd) % 1_000_000n !== 0n });
-}
-
-function SourceNote({ url }: { url: string }) {
-  return (
-    <p className="mt-1.5 text-xs text-muted">
-      Source:{" "}
-      <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink">
-        Kalshi
-        <span className="sr-only"> (opens in a new tab)</span>
-      </a>
-      . Market odds, not advice.
-    </p>
-  );
-}
-
-function SolOddsLine({ odds, now }: { odds: SolOddsJson; now: number }) {
-  return (
-    <div className="rounded-2xl bg-sky px-3.5 py-3 text-sky-ink">
-      <p className="text-[15px] leading-snug">
-        Kalshi traders put <span className="tabular font-semibold">{chance(odds.probabilityPercent)}</span> on SOL being at{" "}
-        <span className="tabular font-semibold">{strike(odds.strikeMicroUsd)}</span> or higher {whenCloses(Date.parse(odds.closesAt), now)}.
-      </p>
-      <SourceNote url={odds.url} />
-    </div>
-  );
 }
 
 function BellIcon({ className = "size-4" }: { className?: string }) {
@@ -379,6 +331,7 @@ function LaterRow({ event, now, odds, reminder }: { event: MarketEvent; now: num
             <SourceLink odds={entry} />: <span className="tabular font-medium text-ink">{chance(entry.probabilityPercent)}</span> on {entry.outcome}.
           </p>
         ))}
+        {odds.length > 0 && <p className="mt-0.5 text-xs text-muted">Market odds, not advice.</p>}
       </div>
       {reminder.canRemind &&
         (reminder.reminded ? (
@@ -504,37 +457,33 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
   });
 
   return (
-    <section aria-labelledby="events-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 lg:gap-5">
+    <section aria-labelledby="events-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
       <DueReminders events={due} onDone={reminders.remove} />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end lg:gap-x-5">
-        <Title id="events-title" lead="Latch watches the calendar.">
-          You set the rules once.
-        </Title>
-        {available?.sol && now !== null && Date.parse(available.sol.closesAt) > now && <SolOddsLine odds={available.sol} now={now} />}
-      </div>
+      <Title id="events-title" lead="Latch watches the calendar." className="mt-1.5 md:mt-2">
+        You set the rules once.
+      </Title>
 
       {now !== null && <ProtectTimeline now={now} covered={shielded} />}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
-        <div className="stagger grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
-          {wallet.address ? (
-            <>
-              <AutoShield />
-              <AutoTrigger />
-              <EarningsGuard />
-            </>
-          ) : (
-            <RulesPreview />
-          )}
-        </div>
-        <div className="stagger grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
+        {wallet.address ? (
+          <div className="min-w-0 rounded-[20px] bg-paper px-[18px] py-1.5 shadow-panel empty:hidden [&>*+*]:border-t [&>*+*]:border-line">
+            <AutoShield />
+            <AutoTrigger />
+            <EarningsGuard />
+          </div>
+        ) : (
+          <RulesPreview />
+        )}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <FearGauge now={now} />
-          <ShieldBacktest />
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:mt-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <ShieldBacktest />
+
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:mt-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <div>
             <h2 className="font-display text-[24px] leading-tight font-medium tracking-[-0.025em] lg:text-[30px]">Big moments ahead</h2>

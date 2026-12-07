@@ -44,7 +44,7 @@ export function Simulator({
 
   return (
     <div className="lift relative min-w-0 overflow-hidden rounded-[24px] bg-paper pt-3.5 shadow-card">
-      <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1 text-xs text-muted">
+      <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1 text-[12px] text-muted">
         <span className="flex gap-3">
           <span className="inline-flex items-center gap-1.5">
             <i className="h-[3px] w-3 rounded-full bg-forest" />
@@ -57,7 +57,7 @@ export function Simulator({
         </span>
         <span>Drag to read</span>
       </div>
-      <div className="h-[230px] lg:h-[300px]">
+      <div className="h-[220px] lg:h-[300px]">
         <FlatlineChart
           market={market}
           heldValue={lockedValueUsd}
@@ -71,7 +71,7 @@ export function Simulator({
             </>
           }
           latchCaption="Latch here"
-          height={wide ? 300 : 230}
+          height={wide ? 300 : 220}
           formatValue={money}
           heldName="Latched"
           marketName="Not latched"

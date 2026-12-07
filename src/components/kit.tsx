@@ -7,7 +7,7 @@ export function Title({ lead, children, id, className = "" }: { lead?: ReactNode
   return (
     <h1
       id={id}
-      className={`font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px] ${className}`}
+      className={`font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance min-[720px]:text-[38px] lg:text-[46px] ${className}`}
     >
       {lead && <span className="block text-muted">{lead}</span>}
       <span className="block">{children}</span>
@@ -23,7 +23,7 @@ export const card = "min-w-0 rounded-[24px] bg-paper shadow-card";
 export function PanelHead({ title, children, className = "" }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <div className={`mb-3 flex items-center justify-between gap-2.5 ${className}`}>
-      <h2 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">{title}</h2>
+      <h2 className="font-display text-[17px] leading-[1.2] font-medium tracking-[-0.015em]">{title}</h2>
       {children}
     </div>
   );
@@ -72,6 +72,45 @@ export function Switch({
 }
 
 // Segmented buttons with an indicator that slides to the chosen one.
+// Puts one pill under whichever button in the group is pressed or checked, and slides it there when that
+// changes. The group must be `relative isolate`; the pill measures the button, so it works for rows of
+// any widths and for grids. It appears in place on first paint and only animates moves after that.
+export function useSlidingPill<T extends HTMLElement>(selected: unknown) {
+  const group = useRef<T>(null);
+  useLayoutEffect(() => {
+    const root = group.current;
+    if (!root) return;
+    const place = () => {
+      const chosen = root.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]');
+      root.style.setProperty("--pill-o", chosen ? "1" : "0");
+      if (!chosen) return;
+      root.style.setProperty("--pill-x", `${chosen.offsetLeft}px`);
+      root.style.setProperty("--pill-y", `${chosen.offsetTop}px`);
+      root.style.setProperty("--pill-w", `${chosen.offsetWidth}px`);
+      root.style.setProperty("--pill-h", `${chosen.offsetHeight}px`);
+    };
+    place();
+    const frame = requestAnimationFrame(() => root.setAttribute("data-pill-ready", ""));
+    const observer = new ResizeObserver(place);
+    observer.observe(root);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [selected]);
+  return group;
+}
+
+// The pill itself. Pass the radius and fill when they differ from a white round segment.
+export function SlidingPill({ className = "rounded-full bg-paper shadow-segment" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute top-0 left-0 -z-10 h-(--pill-h) w-(--pill-w) translate-x-(--pill-x) translate-y-(--pill-y) opacity-[var(--pill-o,0)] motion-safe:in-data-pill-ready:transition-[translate,width,height,opacity] motion-safe:in-data-pill-ready:duration-[380ms] motion-safe:in-data-pill-ready:ease-spring ${className}`}
+    />
+  );
+}
+
 export function Segmented<T extends string>({
   options,
   value,
@@ -85,34 +124,17 @@ export function Segmented<T extends string>({
   label: string;
   className?: string;
 }) {
-  const group = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const root = group.current;
-    if (!root) return;
-    const place = () => {
-      const chosen = root.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!chosen) return;
-      root.style.setProperty("--seg-x", `${chosen.offsetLeft}px`);
-      root.style.setProperty("--seg-w", `${chosen.offsetWidth}px`);
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(root);
-    return () => observer.disconnect();
-  }, [value, options]);
+  const group = useSlidingPill<HTMLDivElement>(value);
   return (
     <div ref={group} role="group" aria-label={label} className={`relative isolate inline-flex rounded-full bg-card p-[3px] ${className}`}>
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-[3px] left-0 -z-10 w-(--seg-w) translate-x-(--seg-x) rounded-full bg-paper shadow-segment transition-[translate,width] duration-[380ms] ease-spring motion-reduce:transition-none"
-      />
+      <SlidingPill />
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className="rounded-full px-3 py-[5px] text-[12.5px] font-semibold text-muted transition-colors duration-250 aria-pressed:text-ink"
+          className="rounded-full px-[11px] py-[5px] text-[12.5px] font-semibold text-muted transition-colors duration-250 aria-pressed:text-ink"
         >
           {option.label}
         </button>
@@ -222,6 +244,7 @@ export const GLYPHS = {
     </>
   ),
   bolt: <path d="M13 3.5 5.5 13.5H12l-1 7 7.5-10H12z" />,
+  stack: <path d="m12 4 8.5 4.25L12 12.5 3.5 8.25zM3.5 12.5 12 16.75l8.5-4.25M3.5 16.5 12 20.75l8.5-4.25" />,
   chev: <path d="m9 6 6 6-6 6" />,
   arrow: <path d="M8 16 16 8M9.5 8H16v6.5" />,
   copy: (
