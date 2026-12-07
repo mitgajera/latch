@@ -5,6 +5,7 @@ import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { fetchGauge } from "@/lib/client/gauge";
 import { chanceBelow } from "../home-signals";
 import { fetchProof, type ProofEntryJson } from "@/lib/client/proof";
+import { fetchBacktest, type BacktestJson } from "@/lib/client/backtest";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -82,4 +83,23 @@ export function useRecentMoves(count: number): ProofEntryJson[] | null {
     return () => controller.abort();
   }, [count]);
   return moves;
+}
+
+let backtest: Promise<BacktestJson> | null = null;
+
+// The Event Shield backtest for 1 SOL over the last moments, read once per page.
+export function useBacktest(): BacktestJson | null {
+  const [data, setData] = useState<BacktestJson | null>(null);
+  useEffect(() => {
+    let alive = true;
+    backtest ??= fetchBacktest(1_000_000_000n).catch((error) => {
+      backtest = null;
+      throw error;
+    });
+    backtest.then((result) => alive && setData(result)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return data;
 }

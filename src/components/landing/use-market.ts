@@ -1,7 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type MarketSummary } from "@/lib/client/api";
+import { change24hBps } from "@/lib/client/change";
 
 // One live market feed for the whole landing page: the hero, the proof strip and the live numbers
 // all read it, so the page asks Phoenix once every 30 seconds however many parts show a price.
@@ -56,4 +57,26 @@ export function useMarket(): MarketState {
 export function solPrice(market: MarketSummary | null): number | null {
   const price = market ? Number(market.markPriceMicroUsd) / 1e6 : 0;
   return price > 0 ? price : null;
+}
+
+const HISTORY_REFRESH_MS = 10 * 60_000;
+
+// SOL's move over the last day in basis points, from Phoenix hourly closes and the live price.
+export function useDayChange(priceMicroUsd: string | null): number | null {
+  const [hourly, setHourly] = useState<number[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .history()
+        .then((history) => alive && setHourly(history.points.map(([, price]) => Number(price) / 1e6)))
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, HISTORY_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+  return change24hBps(hourly, priceMicroUsd);
 }

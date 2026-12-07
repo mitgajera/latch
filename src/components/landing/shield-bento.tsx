@@ -1,217 +1,247 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { GLYPHS, Glyph, TokenLogo } from "@/components/kit";
+import { useCallback, useId, useState, type CSSProperties } from "react";
 import { usd } from "@/lib/client/format";
-import { upcomingEvents } from "@/lib/events/calendar";
-import { chanceText, closeDayText } from "@/lib/events/gauge";
+import { closeDayText } from "@/lib/events/gauge";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
-import { container, sectionTitle } from "./styles";
-import { useMarket } from "./use-market";
-import { momentName, nextMoment, shortLeft, useDropOdds, useMinute } from "./use-live";
+import { Ico, Roll, Tok } from "./icons";
+import { exampleFloor, oddsShort, splitLeft, timeline, timelineLabels, TIMELINE_DAYS } from "./landing-data";
+import { useEvery } from "./motion";
+import { solPrice, useMarket } from "./use-market";
+import { momentName, nextMoment, useDropOdds, useMinute } from "./use-live";
 
-const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-
-function Tile({ icon, label, dark = false, className = "", children }: { icon: ReactNode; label: string; dark?: boolean; className?: string; children: ReactNode }) {
-  return (
-    <article
-      className={`relative grid min-h-[300px] content-start gap-4 overflow-hidden rounded-[28px] p-6 lg:p-7 ${
-        dark ? "lnd-night text-mint shadow-[0_40px_80px_-40px_rgba(15,61,48,.6)]" : "bg-paper shadow-card"
-      } ${className}`}
-    >
-      <span className={`inline-flex items-center gap-2 text-[13px] font-semibold ${dark ? "text-forest-soft" : "text-muted"}`}>
-        <Glyph className={`size-4 ${dark ? "text-mint" : "text-forest"}`}>{icon}</Glyph>
-        {label}
-      </span>
-      {children}
-    </article>
-  );
-}
-
-const tileTitle = "font-display text-[26px] leading-[1.08] font-medium tracking-[-0.03em] text-balance";
-const huge = "tabular font-display text-[64px] leading-[0.95] font-medium tracking-[-0.05em] lg:text-[84px]";
-const hugeUnit = "ml-1.5 font-display text-[.32em] font-medium tracking-[-0.01em]";
-const body = "max-w-[40ch] text-[15px] leading-relaxed";
-
-function Pending({ width = "3ch" }: { width?: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="inline-block h-[0.7em] rounded-xl bg-current opacity-10 motion-safe:animate-pulse" style={{ width }} />
-      <span className="sr-only">Loading</span>
-    </>
-  );
-}
+const at = (days: number) => `calc(14px + (100% - 28px) * ${days} / ${TIMELINE_DAYS})`;
 
 function EventTile() {
   const now = useMinute();
   const moment = now === null ? null : nextMoment(now);
-  const events = now === null ? null : upcomingEvents(now, 3);
+  const left = moment && now !== null ? splitLeft(moment.at, now) : null;
+  const parts: [number, string][] | null = left ? (left.days > 0 ? [[left.days, "d"], [left.hours, "h"]] : [[left.hours, "h"], [left.minutes, "m"]]) : null;
+  const line = now === null ? null : timeline(now);
   return (
-    <Tile icon={GLYPHS.calendar} label="Event Shield" className="lg:col-span-4">
-      <div className="flex flex-wrap items-end justify-between gap-5">
+    <article className="b b1 reveal">
+      <span className="b-l">
+        <Ico name="cal" />
+        Event Shield
+      </span>
+      <div className="b-row">
         <div>
-          <h3 className={tileTitle}>Latched before every Fed and CPI.</h3>
-          <p className={`${body} mt-2 text-ink-2`}>Half an hour before. Lets go two, six or 24 hours after, your pick.</p>
+          <h3>Latched before every Fed and CPI.</h3>
+          <p style={{ marginTop: 8 }}>Half an hour before. Lets go 2, 6 or 24 hours after, your pick.</p>
         </div>
         <div>
-          <div className={huge}>{moment && now !== null ? shortLeft(moment.at, now) : <Pending width="4ch" />}</div>
-          <small className="text-[13px] text-muted">until the {moment ? momentName(moment) : "next moment"}</small>
+          <div className="cd tab">
+            {parts
+              ? parts.map(([value, unit]) => (
+                  <span key={unit}>
+                    {value}
+                    <small>{unit}</small>
+                  </span>
+                ))
+              : "‒"}
+          </div>
+          <small className="cd-l">until the {moment ? momentName(moment) : "next moment"}</small>
         </div>
       </div>
-      <ol className="mt-1 border-b border-line" aria-busy={events === null}>
-        {(events ?? []).map((event) => (
-          <li key={event.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-3 border-t border-line py-3 text-[14.5px]">
-            <span className="tabular font-semibold">{dayFormat.format(event.at)}</span>
-            <span className="truncate">{event.title}</span>
-            <span className="tabular text-[13px] text-muted">{now !== null && shortLeft(event.at, now)}</span>
-          </li>
+      <div className="tl" aria-hidden="true">
+        {line?.marks.map((mark) => (
+          <span key={mark.id} className="tl-bar" style={{ left: at(mark.position - 0.22), width: `calc((100% - 28px) * .45 / ${TIMELINE_DAYS})` }} />
         ))}
-      </ol>
-    </Tile>
+        {line &&
+          timelineLabels(line.marks).map((label) => (
+            <span key={label.id} className="tl-lab" style={{ left: at(label.position) }}>
+              {label.text}
+            </span>
+          ))}
+        <div className="tl-days">
+          {line?.days.map((day, i) => (
+            <span key={i}>{day}</span>
+          ))}
+        </div>
+        <span className="tl-sweep" />
+      </div>
+    </article>
   );
 }
 
 function OddsTile() {
   const now = useMinute();
   const odds = useDropOdds();
-  const width = odds ? Math.min(100, Math.max(2, odds.percent)) : 0;
+  const day = odds && now !== null ? closeDayText(new Date(odds.closesAt).toISOString(), now) : "today";
   return (
-    <Tile icon={GLYPHS.odds} label="Odds Shield" className="lg:col-span-2">
-      <div className={huge}>{odds ? chanceText(odds.percent) : "--"}</div>
-      <p className={`${body} text-ink-2`}>
-        {odds && now !== null
-          ? `Chance SOL falls 10%, below ${usd(odds.strikeMicroUsd, { cents: false })}, by the close ${closeDayText(new Date(odds.closesAt).toISOString(), now)}.`
-          : "Chance of a 10% fall, from the prediction markets."}{" "}
-        Latch steps in when it passes your line.
-      </p>
-      <div className="h-2.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
-        <i className="block h-full rounded-full bg-gradient-to-r from-[#6f86c8] to-sky-ink transition-[width] duration-1000" style={{ width: `${width}%` }} />
+    <article className="b b2 reveal">
+      <span className="b-l">
+        <Ico name="odds" />
+        Odds Shield
+      </span>
+      <div className="odds-big">
+        <span className="huge tab">{odds ? <Roll text={oddsShort(odds.percent)} /> : "‒"}</span>
       </div>
-      <a
-        href={odds?.url ?? "https://kalshi.com"}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex w-fit items-center gap-1.5 rounded-md text-[12.5px] text-muted hover:text-ink"
-      >
-        <TokenLogo name="kalshi" size={18} />
-        From Kalshi, refreshed every minute
+      <p>Chance of a 10% drop {day}. Latch steps in when it passes your line.</p>
+      <div style={{ paddingTop: 16 }}>
+        <div className="meter" style={{ "--w": `${odds ? Math.min(100, Math.max(1, odds.percent)) : 0}%` } as CSSProperties}>
+          <i />
+          <em />
+        </div>
+      </div>
+      <a className="src" href={odds?.url ?? "https://kalshi.com"} target="_blank" rel="noreferrer">
+        <Tok name="kalshi" className="xs" title="Kalshi" />
+        From Kalshi, every minute<sup>2</sup>
       </a>
-    </Tile>
+    </article>
   );
 }
 
 function PriceTile() {
   const { market } = useMarket();
+  const price = solPrice(market);
+  const floor = price === null ? null : `$${exampleFloor(price)}`;
+  const fade = `lnd-floor-${useId()}`;
   return (
-    <Tile icon={GLYPHS.floor} label="Price Shield" className="lg:col-span-2">
-      <h3 className={tileTitle}>A floor you pick.</h3>
-      <p className={`${body} text-ink-2`}>If SOL falls to your price, Latch locks the dollar value before it falls further.</p>
-      <div className="relative mt-1 h-[120px]" aria-hidden="true">
-        <svg viewBox="0 0 300 120" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+    <article className="b b3 reveal">
+      <span className="b-l">
+        <Ico name="floor" />
+        Price Shield
+      </span>
+      <div className="huge tab">
+        {floor ?? "‒"}
+        <small>floor</small>
+      </div>
+      <p>If SOL falls to your price, Latch locks it before it falls further.</p>
+      <div className="floor" aria-hidden="true">
+        <svg viewBox="0 0 300 130" preserveAspectRatio="none">
           <defs>
-            <linearGradient id="floor-fade" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor="#cdeedd" stopOpacity=".9" />
               <stop offset="1" stopColor="#cdeedd" stopOpacity="0" />
             </linearGradient>
           </defs>
-          <line x1="0" x2="300" y1="70" y2="70" stroke="var(--color-ink)" strokeDasharray="4 5" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-          <path d="M170 70 L300 70 L300 120 L170 120 Z" fill="url(#floor-fade)" />
-          <path d="M0 20 L18 16 L36 25 L54 18 L74 28 L92 24 L110 37 L128 44 L146 54 L162 64 L170 70" fill="none" stroke="var(--color-ink)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-          <path d="M170 70 L186 84 L204 80 L222 94 L240 90 L258 104 L278 98 L300 110" fill="none" stroke="#8f8e86" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-          <path d="M170 70 L300 70" fill="none" stroke="var(--color-forest)" strokeWidth="3.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+          <line x1="0" x2="300" y1="40" y2="40" className="fl-grid" />
+          <line x1="0" x2="300" y1="76" y2="76" className="fl-floor" />
+          <line x1="0" x2="300" y1="112" y2="112" className="fl-grid" />
+          <path className="fl-area" fill={`url(#${fade})`} d="M170 76 L300 76 L300 130 L170 130 Z" />
+          <path className="fl-mkt" d="M0 22 L18 18 L36 27 L54 20 L74 30 L92 26 L110 40 L128 48 L146 58 L162 70 L170 76" />
+          <path className="fl-after" d="M170 76 L186 90 L204 86 L222 100 L240 96 L258 110 L278 104 L300 118" />
+          <path className="fl-held" d="M170 76 L300 76" />
         </svg>
-        <span className="absolute top-[58%] left-[56.7%] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-forest ring-4 ring-paper" />
-        <span className="absolute top-[58%] left-[56.7%] -translate-x-1/2 -translate-y-[calc(100%+12px)] rounded-full bg-forest px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-mint">
-          Latched at your floor
+        <span className="fl-tag" style={{ top: "58.5%" }}>
+          {floor ?? "Your floor"}
+        </span>
+        <span className="fl-dot" style={{ left: "56.7%", top: "58.5%" }} />
+        <span className="fl-lock" style={{ left: "56.7%", top: "58.5%" }}>
+          <Ico name="lock" />
+          Latched at {floor ?? "your floor"}
+        </span>
+        <span className="fl-end" style={{ top: "90.8%" }}>
+          SOL keeps falling
         </span>
       </div>
-      <p className="tabular text-[13px] text-muted">SOL now {market ? usd(market.markPriceMicroUsd) : <Pending />}</p>
-    </Tile>
+    </article>
   );
 }
 
 function EarnTile() {
-  const { market, at, failed } = useMarket();
+  const { market, failed } = useMarket();
   const annual = market ? formatAnnualPercent(annualizedPercent(market.hourlyFundingRate)) : null;
-  const costs = annual?.startsWith("-") ?? false;
+  const level = market ? annualizedPercent(market.hourlyFundingRate) : 9.8;
+  const y = Math.min(64, Math.max(6, 66 - (level / 14) * 60)).toFixed(1);
+  const line = `M0 ${y} L600 ${y}`;
   return (
-    <Tile icon={GLYPHS.bolt} label="Earn while latched" dark className="lg:col-span-4">
-      <div className="flex flex-wrap items-end justify-between gap-5">
+    <article className="b b4 dark reveal">
+      <span className="b-l">
+        <Ico name="earn" />
+        Earn while latched
+      </span>
+      <div className="b-row">
         <div>
-          <div className={`${huge} text-white`}>
-            {annual ? annual.replace("%", "") : <Pending />}
-            <span className={`${hugeUnit} text-forest-soft`}>% a year</span>
+          <div className="huge tab">
+            {annual ? annual.replace("%", "") : "‒"}
+            <small>% a year</small>
           </div>
-          <p className={`${body} mt-3 text-forest-soft`}>
-            Latched SOL earns a little each hour, paid into your own Phoenix account. The rate changes every hour and can turn negative
-            {costs ? ", as it is right now." : "."}
+          <p style={{ marginTop: 10 }}>
+            Latched SOL earns a little each hour, paid into your own Phoenix account.<sup>3</sup>
           </p>
         </div>
-        <div className="grid gap-1">
-          <small className="text-[12.5px] text-forest-soft">SOL price on Phoenix</small>
-          <span className="tabular font-display text-[30px] leading-none font-medium tracking-[-0.03em] text-white">
-            {market ? usd(market.markPriceMicroUsd) : <Pending width="5ch" />}
-          </span>
+        <div>
+          <small className="ticker-l">SOL price on Phoenix</small>
+          <div className="ticker">{market ? <Roll text={usd(market.markPriceMicroUsd)} /> : "‒"}</div>
         </div>
       </div>
-      <p className="tabular mt-auto flex items-center gap-2 text-[12.5px] text-forest-soft">
-        <TokenLogo name="phoenix" size={20} />
-        {failed ? "Phoenix is not answering right now." : at ? `Live from Phoenix, updated ${timeFormat.format(at)}` : "Loading from Phoenix"}
-      </p>
-    </Tile>
+      <svg className="rate-sp" viewBox="0 0 600 70" preserveAspectRatio="none" aria-hidden="true">
+        <path className="a" d={`${line} L600 70 L0 70 Z`} />
+        <path className="l" d={line} />
+      </svg>
+      <div className="via">
+        <Tok name="phoenix" />
+        {failed ? "Phoenix is not answering right now" : "Paid on Phoenix · rate changes hourly"}
+      </div>
+    </article>
   );
 }
 
 function StakeTile() {
   return (
-    <Tile icon={GLYPHS.stack} label="While your SOL is free" className="lg:col-span-3">
-      <h3 className={tileTitle}>It still earns, staked.</h3>
-      <div className="flex items-center gap-3">
-        <TokenLogo name="jitosol" size={56} />
-        <span className="text-[14px] text-ink-2">JitoSOL, at Jito&apos;s own staking rate</span>
+    <article className="b b5 reveal">
+      <span className="b-l">
+        <Ico name="stack" />
+        While your SOL is free
+      </span>
+      <h3>It still earns, staked.</h3>
+      <div className="fan" aria-label="JitoSOL">
+        <Tok name="jitosol" style={{ "--k": 0 } as CSSProperties} />
+        <span className="fan-l">JitoSOL, at Jito&apos;s own staking rate</span>
       </div>
-      <p className={`${body} text-ink-2`}>Stake the SOL you are not latching from the Earn tab, and unstake it whenever you want it back.</p>
-    </Tile>
+      <p>Stake the SOL you are not latching from the Earn tab, and unstake it whenever you want it back.</p>
+    </article>
   );
 }
 
+const STOPS = [25, 50, 75, 100];
+
 function UnlatchTile() {
+  const [stop, setStop] = useState(1);
+  const next = useCallback(() => setStop((i) => (i + 1) % STOPS.length), []);
+  useEvery(1800, next);
+  const p = STOPS[stop];
   return (
-    <Tile icon={GLYPHS.open} label="Unlatch" className="lg:col-span-3">
-      <h3 className={tileTitle}>Any time, all or part.</h3>
-      <div className="mx-3 mt-2" aria-hidden="true">
-        <div className="relative h-[52px]">
-          <span className="absolute inset-x-0 top-[30px] h-[5px] rounded-full bg-card" />
-          <span className="absolute top-[30px] left-0 h-[5px] w-1/2 rounded-full bg-forest" />
-          {[25, 50, 75, 100].map((left) => (
-            <span key={left} className="absolute top-[26px] -ml-px h-[13px] w-0.5 rounded-full bg-line" style={{ left: `${left}%` }} />
-          ))}
-          <span className="absolute top-[32.5px] left-1/2 size-[26px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_.5px_rgba(0,0,0,.08),0_3px_8px_rgba(0,0,0,.2)]" />
-          <span className="absolute top-0 left-1/2 -translate-x-1/2 rounded-[9px] bg-ink px-2 py-0.5 text-[12px] font-semibold text-white">50%</span>
-        </div>
-        <div className="flex justify-between text-[11.5px] text-muted">
-          <span>0</span>
-          <span>25%</span>
-          <span>50%</span>
-          <span>75%</span>
-          <span>All</span>
-        </div>
+    <article className="b b6 reveal">
+      <span className="b-l">
+        <Ico name="open" />
+        Unlatch
+      </span>
+      <h3>Any time, all or part.</h3>
+      <div className="demo" aria-hidden="true" style={{ "--p": `${p}%` } as CSSProperties}>
+        <span className="track" />
+        <span className="fill" />
+        {STOPS.map((left) => (
+          <span key={left} className="tick" style={{ left: `${left}%` }} />
+        ))}
+        <span className="thumb" />
+        <span className="bub">{p === 100 ? "All" : `${p}%`}</span>
       </div>
-      <p className={`${body} text-ink-2`}>No lockup. Most of it is back in your wallet right away, the last bit once settlement clears.</p>
-    </Tile>
+      <div className="demo-l" aria-hidden="true">
+        <span>0</span>
+        <span>25%</span>
+        <span>50%</span>
+        <span>75%</span>
+        <span>All</span>
+      </div>
+      <p>No lockup. Most of it is back right away, the rest once settlement clears.</p>
+    </article>
   );
 }
 
 export function ShieldBento() {
   return (
-    <section id="shields" aria-labelledby="shield-title" className="scroll-mt-8 pb-24 lg:pb-32">
-      <div className={container}>
-        <h2 id="shield-title" className={`${sectionTitle} mx-auto max-w-[1000px] text-center`}>
-          <span className="block text-muted">Phoenix protects. Prediction markets decide.</span>
-          Set your shields once.
-        </h2>
-        <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-6">
+    <section id="shields" style={{ paddingTop: 20 }}>
+      <div className="wrap">
+        <div className="sec-h reveal">
+          <h2>
+            <span className="m">Phoenix protects. Prediction markets decide.</span>
+            Set your shields once.
+          </h2>
+        </div>
+        <div className="bento">
           <EventTile />
           <OddsTile />
           <PriceTile />

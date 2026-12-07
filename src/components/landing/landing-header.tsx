@@ -1,27 +1,40 @@
+"use client";
+
 import Link from "next/link";
-import { Wordmark } from "@/components/logo";
-import { container } from "./styles";
+import { PriceChip } from "@/components/price-chip";
+import { LogoMark } from "./icons";
+import { useMarket, useDayChange } from "./use-market";
+import { useMinute } from "./use-live";
+
+const STALE_MS = 90_000;
 
 export function LandingHeader() {
+  const { market, at } = useMarket();
+  const now = useMinute();
+  const price = market?.markPriceMicroUsd ?? null;
+  const change = useDayChange(price);
+  const stale = at !== null && now !== null ? now - at > STALE_MS : undefined;
   return (
-    <header className={`${container} relative z-10 flex h-[72px] items-center justify-between gap-4 lg:h-[76px]`}>
-      <Link href="/" aria-label="Latch home" className="-m-1 rounded-lg p-1">
-        <Wordmark />
-      </Link>
-      <nav aria-label="Main" className="flex items-center gap-1.5 sm:gap-3">
-        <Link
-          href="/learn"
-          className="rounded-full px-3 py-2 text-[15px] font-medium text-ink-2 transition-colors hover:bg-paper hover:text-ink"
-        >
-          Learn
+    <nav className="top" id="nav" aria-label="Main">
+      <div className="wrap nav-in">
+        <Link className="brand" href="/" aria-label="Latch home">
+          <LogoMark />
+          latch
         </Link>
-        <Link
-          href="/app"
-          className="press inline-flex h-10 items-center rounded-full bg-forest px-[18px] text-[15px] font-semibold text-mint shadow-held hover:bg-forest-hover"
-        >
+        <div className="nav-links">
+          <a href="#story">How it works</a>
+          <a href="#shields">Shields</a>
+          <a href="#trust">Safety</a>
+          <a href="#next">Next moment</a>
+        </div>
+        <span className="sp" />
+        <span className="nav-chip">
+          <PriceChip priceMicroUsd={price} change24hBps={change} stale={price ? (stale ?? false) : undefined} />
+        </span>
+        <Link className="btn btn-forest btn-sm press" href="/app">
           Open app
         </Link>
-      </nav>
-    </header>
+      </div>
+    </nav>
   );
 }

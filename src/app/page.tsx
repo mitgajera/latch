@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Faq } from "@/components/landing/faq";
 import { Hero } from "@/components/landing/hero";
-import { HeroStage } from "@/components/landing/hero-stage";
 import "@/components/landing/landing.css";
-import { motion } from "@/components/landing/motion";
+import { LandingEffects } from "@/components/landing/motion";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingHeader } from "@/components/landing/landing-header";
+import { NextMoment } from "@/components/landing/next-moment";
 import { ProofStrip } from "@/components/landing/proof-strip";
-import { Story } from "@/components/landing/story";
 import { ShieldBento } from "@/components/landing/shield-bento";
+import { Stats } from "@/components/landing/stats";
+import { Story } from "@/components/landing/story";
 import { Trust } from "@/components/landing/trust";
-import { container, sectionTitle } from "@/components/landing/styles";
 import { pageMetadata } from "@/lib/page-metadata";
 import { pageOrigin } from "@/server/page-origin";
 
@@ -35,37 +34,26 @@ async function RequestTime() {
 
 export default function Landing() {
   return (
-    <>
-      <div className="overflow-x-clip bg-canvas">
-        <LandingHeader />
-        <Hero />
-      </div>
-
-      <section aria-labelledby="example-title" className={`${motion.night} relative overflow-hidden text-paper`}>
-        <div className={`${container} pt-20 pb-10 lg:pt-28`}>
-          <h2 id="example-title" className={`${sectionTitle} max-w-[720px]`}>
-            Real prices, <span className="text-mint">one latch.</span>
-          </h2>
+    <div className="lnd">
+      <LandingHeader />
+      <main id="main">
+        <div className="wrap">
+          <Hero />
         </div>
-        <HeroStage />
-        <div className="mt-8">
-          <ProofStrip />
+        <ProofStrip />
+        <div className="wrap">
+          <Stats />
         </div>
-      </section>
-
-      <main id="main" className="flex-1">
         <Story />
-
         <ShieldBento />
-
         <Trust />
-
-        <Faq />
+        <NextMoment />
       </main>
       <LandingFooter />
+      <LandingEffects />
       <Suspense>
         <RequestTime />
       </Suspense>
-    </>
+    </div>
   );
 }
