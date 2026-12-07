@@ -10,7 +10,7 @@ import { AutoShield } from "./shield-auto";
 import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
 import { ArrowIcon, ShieldIcon } from "./icons";
-import { Title } from "./kit";
+import { Title, btnInkSmall } from "./kit";
 import { useShieldedMoments } from "./home-signals";
 import { ProtectTimeline } from "./protect-timeline";
 import { Replay } from "./replay";
@@ -271,7 +271,7 @@ function ReminderControl({ event, when, reminder }: { event: MarketEvent; when: 
         toggledRef.current = true;
         reminder.onRemind();
       }}
-      className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
+      className={btnInkSmall}
     >
       <BellIcon />
       Remind me to unlatch after
@@ -451,7 +451,7 @@ function ShieldBand() {
         <div>
           <div className="flex items-center gap-2.5">
             <ShieldIcon className="size-5 text-forest-soft" />
-            <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">Event Shield</h3>
+            <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">Event Shield</h3>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-forest-soft">A simple way to sit out a big announcement without selling.</p>
         </div>

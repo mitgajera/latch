@@ -1,5 +1,6 @@
 "use client";
 
+import { btnInkSmall } from "../kit";
 import type { ReactNode } from "react";
 import { shortAddress } from "@/components/wallet";
 import { usd } from "@/lib/client/format";
@@ -280,7 +281,7 @@ export function ProofView() {
           <button
             type="button"
             onClick={state.retry}
-            className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-ink-hover"
+            className={btnInkSmall}
           >
             Try again
           </button>

@@ -112,14 +112,14 @@ export function AutopilotCard({ onChange }: { onChange: () => void }) {
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
+              className="tabular h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
             />
           </label>
           <button
             type="button"
             disabled={send.locked || !lamports}
             onClick={() => send.run(build({ action: "setup", lamports: lamports?.toString() }))}
-            className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
+            className="press h-[50px] rounded-full bg-forest px-[22px] text-[15.5px] font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
           >
             {send.busy ? "Confirm in your wallet" : "Turn on autopilot"}
           </button>

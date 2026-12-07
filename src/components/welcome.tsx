@@ -1,5 +1,6 @@
 "use client";
 
+import { btnInkSmall } from "./kit";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -155,7 +156,7 @@ export function Welcome({
         <button
           type="button"
           onClick={dismiss}
-          className="h-10 rounded-full bg-ink px-5 text-sm font-medium text-paper transition-[transform,background] duration-200 ease-out hover:bg-ink-hover active:scale-[.97] motion-reduce:transition-none"
+          className={btnInkSmall}
         >
           Got it
         </button>

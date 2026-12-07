@@ -62,7 +62,7 @@ function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className="press rounded-full bg-card px-3 py-1.5 text-[13px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:bg-forest aria-pressed:text-mint"
+      className="press h-9 rounded-full bg-card px-3 text-[13px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-250 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-[0_0_0_2px_var(--color-ink)]"
     >
       {children}
     </button>
@@ -179,7 +179,7 @@ export function AutoTrigger() {
         <span className="grid size-9 flex-none place-items-center rounded-xl bg-forest text-mint">
           <ShieldIcon className="size-[18px]" />
         </span>
-        <h3 id="auto-trigger-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h3 id="auto-trigger-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           Latch on its own
         </h3>
       </div>
@@ -306,13 +306,13 @@ export function AutoTrigger() {
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
+                className="tabular h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
               />
             </label>
             {kind !== "earn" && (
             <label className="grid gap-1 text-sm">
               <span className="text-muted">Stay latched at most</span>
-              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
+              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
                 {overview.maxHoursChoices.map((h) => (
                   <option key={h} value={h}>
                     {h} hours
@@ -323,7 +323,7 @@ export function AutoTrigger() {
             )}
           </div>
 
-          <button type="submit" disabled={busy || !lamports} className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
+          <button type="submit" disabled={busy || !lamports} className="press h-[50px] rounded-full bg-forest px-[22px] text-[15.5px] font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
             {busy ? "Setting up" : kind === "odds" ? "Turn on Odds Shield" : kind === "earn" ? "Turn on Earn Autopilot" : "Turn on Price Shield"}
           </button>
         </form>
@@ -433,7 +433,7 @@ export function EarnAutopilot() {
   return (
     <section aria-labelledby="earn-autopilot-title" className={`${panel} lift`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="earn-autopilot-title" className="flex items-center gap-2 font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h2 id="earn-autopilot-title" className="flex items-center gap-2 font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           <Glyph className="size-5 text-forest">{GLYPHS.bolt}</Glyph>
           Earn Autopilot
         </h2>
@@ -471,7 +471,7 @@ export function EarnAutopilot() {
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
+            className="tabular h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
           />
         </label>
       )}

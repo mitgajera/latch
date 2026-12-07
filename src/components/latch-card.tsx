@@ -492,7 +492,7 @@ export function LatchCard({
                 "Dollar entry opens once the live SOL price loads."
               ) : null}
             </p>
-            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-paper p-[3px] shadow-hairline">
+            <div role="group" aria-label="Enter the amount in" className="flex shrink-0 rounded-full bg-card p-[3px]">
               {(["sol", "usd"] as const).map((option) => (
                 <button
                   key={option}
@@ -501,7 +501,7 @@ export function LatchCard({
                   aria-pressed={unit === option}
                   disabled={option === "usd" && !price}
                   aria-describedby={option === "usd" && !price ? "latch-amount-note" : undefined}
-                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-colors duration-250 hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
+                  className="h-7 rounded-full px-2.5 text-[12px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-250 hover:text-ink aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-muted"
                 >
                   {option === "sol" ? "SOL" : "USD"}
                 </button>

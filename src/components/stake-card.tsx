@@ -101,7 +101,7 @@ export function StakeCard({
   return (
     <section aria-labelledby="stake-heading" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="stake-heading" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h2 id="stake-heading" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           While your SOL is free
         </h2>
       </div>

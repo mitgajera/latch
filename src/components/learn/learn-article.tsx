@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { btnInk } from "../buttons";
 import type { ReactNode } from "react";
 import { Contents, type ContentsItem } from "./contents";
 import { FlowDiagram, MoveExample, SafetyScale } from "./diagrams";
@@ -485,7 +486,7 @@ export function LearnArticle() {
             <div className="pt-2">
               <Link
                 href="/app"
-                className="inline-flex h-12 items-center rounded-full bg-ink px-6 text-[15px] font-medium text-paper transition-colors duration-150 hover:bg-[#26251f]"
+                className={btnInk}
               >
                 Open Latch
               </Link>

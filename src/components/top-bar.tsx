@@ -139,7 +139,7 @@ function WalletMenu({ address }: { address: string }) {
             setOpen(false);
             void wallet.logout();
           }}
-          className={`${item} text-[#b4321f] hover:bg-[#fbe9e6]`}
+          className={`${item} text-amber-ink hover:bg-amber`}
         >
           <Glyph className="size-[17px]">{GLYPHS.exit}</Glyph>
           Sign out

@@ -40,7 +40,7 @@ function MoveText({ percent, forest }: { percent: number | null; forest: boolean
   if (percent === null) return null;
   const rounded = Math.round(percent * 10) / 10;
   const text = `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toFixed(1)}%`;
-  const tone = rounded < 0 ? (forest ? "text-risk" : "text-[#9a3412]") : forest ? "text-mint" : "text-forest";
+  const tone = rounded < 0 ? (forest ? "text-risk" : "text-amber-ink") : forest ? "text-mint" : "text-forest";
   return (
     <span>
       SOL <span className={`tabular ${tone}`}>{text}</span>

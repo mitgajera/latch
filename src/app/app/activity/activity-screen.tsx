@@ -3,7 +3,7 @@
 import { ProtectedMoments } from "@/components/protected-moments";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppMain } from "@/components/app-shell";
-import { PanelHead, Segmented, Title, TokenLogo, panel } from "@/components/kit";
+import { PanelHead, Segmented, Title, TokenLogo, panel, btnInk, btnInkSmall, btnLine } from "@/components/kit";
 import { useWallet } from "@/components/wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, sol, usd } from "@/lib/client/format";
@@ -300,7 +300,7 @@ function ActivityList({ address }: { address: string }) {
               setState({ status: "loading" });
               setAttempt((n) => n + 1);
             }}
-            className="h-10 rounded-full bg-ink px-4 text-sm font-medium text-paper hover:bg-[#26251f]"
+            className={btnInkSmall}
           >
             Try again
           </button>
@@ -348,7 +348,7 @@ function ActivityList({ address }: { address: string }) {
             type="button"
             onClick={loadMore}
             disabled={more.loading}
-            className="press h-10 rounded-full bg-paper px-5 text-sm font-semibold shadow-[0_0_0_1px_var(--color-decor)] hover:shadow-[0_0_0_1px_var(--color-ink)] disabled:opacity-60"
+            className={btnLine}
           >
             {more.loading ? "Loading…" : "Load more"}
           </button>
@@ -387,7 +387,7 @@ export function ActivityScreen() {
                 type="button"
                 onClick={wallet.login}
                 disabled={!wallet.configured}
-                className="press h-10 rounded-full bg-ink px-4 text-sm font-semibold text-paper hover:bg-ink-hover disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted"
+                className={btnInk}
               >
                 Sign in
               </button>

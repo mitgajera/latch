@@ -12,7 +12,7 @@ import type { Account, Loadable } from "./use-profile-data";
 
 const smallButton = "h-9 rounded-full bg-card px-3.5 text-sm font-medium text-ink hover:bg-line disabled:opacity-60";
 const primaryButton =
-  "h-11 rounded-full bg-ink px-5 text-[15px] font-medium text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted motion-reduce:transition-none";
+  "h-[50px] rounded-full bg-ink px-[22px] text-[15.5px] font-semibold text-paper transition-[background-color,transform] duration-200 ease-out hover:bg-ink-hover active:scale-[.98] disabled:cursor-not-allowed disabled:bg-disabled disabled:text-muted motion-reduce:transition-none";
 const inputClass =
   "h-12 w-full rounded-[14px] bg-card px-4 text-[15px] text-ink outline-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-forest";
 
@@ -217,7 +217,7 @@ export function SendSection({ account, onSent }: { account: Loadable<Account>; o
                       setReview(null);
                     }}
                     disabled={send.busy}
-                    className="h-11 rounded-full bg-card px-5 text-[15px] font-medium text-ink hover:bg-line disabled:opacity-60 sm:flex-1"
+                    className="h-[50px] rounded-full bg-card px-[22px] text-[15.5px] font-medium text-ink hover:bg-line disabled:opacity-60 sm:flex-1"
                   >
                     Back
                   </button>

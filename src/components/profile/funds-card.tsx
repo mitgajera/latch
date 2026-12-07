@@ -136,7 +136,7 @@ export function FundsCard({
   return (
     <section id="funds" aria-labelledby="funds-title" className={`${panel} lift scroll-mt-24 lg:col-span-2`}>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="funds-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h2 id="funds-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           Your funds
         </h2>
         {!staking && <span className="text-xs text-muted">Staked SOL shows once signed in</span>}

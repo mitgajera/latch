@@ -1,7 +1,7 @@
 "use client";
 
 import { Figure, usdFormat } from "./figure";
-import { GLYPHS, Glyph, Segmented } from "./kit";
+import { GLYPHS, Glyph, Segmented, btnMint } from "./kit";
 import { LatchChart } from "./latch-chart";
 import { Sheet } from "./sheet";
 import { ChartState } from "./state-panel";
@@ -213,7 +213,7 @@ export function LatchedCard({
           type="button"
           onClick={wallet.canSign ? openReview : wallet.reconnect}
           disabled={!wallet.ready || send.locked}
-          className="press flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-mint text-[15.5px] font-semibold text-mint-ink hover:bg-[#dbf4e7] disabled:cursor-not-allowed disabled:opacity-60"
+          className={`${btnMint} w-full`}
         >
           <Glyph className="size-[18px]">{GLYPHS.open}</Glyph>
           {wallet.canSign ? "Unlatch" : "Reconnect your wallet"}

@@ -103,7 +103,7 @@ export function ShieldBacktest() {
   return (
     <div className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <h3 className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">If you had shielded them</h3>
+        <h3 className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">If you had shielded them</h3>
         <div role="group" aria-label="Amount of SOL" className="flex gap-1 rounded-full bg-card p-1">
           {AMOUNTS.map((option) => (
             <button

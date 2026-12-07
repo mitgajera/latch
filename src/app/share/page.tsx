@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { btnInk } from "@/components/buttons";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/logo";
@@ -51,7 +52,7 @@ export default function SharePage({ searchParams }: Props) {
       </div>
       <Link
         href="/app"
-        className="mt-7 flex h-[58px] w-full items-center justify-center rounded-full bg-ink text-[17px] font-medium text-paper transition-[transform,background] duration-300 ease-out-expo hover:bg-[#26251f] active:scale-[.98] sm:w-auto sm:self-start sm:px-10"
+        className={`${btnInk} mt-7 w-full`}
       >
         Latch your SOL
       </Link>

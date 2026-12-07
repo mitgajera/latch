@@ -1,5 +1,6 @@
 "use client";
 
+import { btnLine } from "./kit";
 import type { ReactNode } from "react";
 
 // The one look for a chart area that has nothing to draw yet: loading, empty, or could not load.
@@ -54,7 +55,7 @@ export function ChartState({
             <button
               type="button"
               onClick={action.onClick}
-              className="relative h-10 rounded-full bg-paper px-4 text-sm font-medium text-ink shadow-pill transition-[transform,background] duration-200 ease-out hover:bg-line active:scale-[.97] motion-reduce:transition-none"
+              className={`${btnLine} relative`}
             >
               {action.label}
             </button>

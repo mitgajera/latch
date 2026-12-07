@@ -150,7 +150,7 @@ export function AutoShield() {
         <span className="grid size-9 flex-none place-items-center rounded-xl bg-forest text-mint">
           <ShieldIcon className="size-[18px]" />
         </span>
-        <h3 id="auto-shield-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
+        <h3 id="auto-shield-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           Shield me automatically
         </h3>
       </div>
@@ -189,7 +189,7 @@ export function AutoShield() {
             type="button"
             onClick={turnOn}
             disabled={busy !== null}
-            className="mt-3 press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
+            className="mt-3 press h-[50px] rounded-full bg-forest px-[22px] text-[15.5px] font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none"
           >
             {busy ?? "Turn on Event Shield"}
           </button>
@@ -206,7 +206,7 @@ export function AutoShield() {
         >
           <label className="grid gap-1 text-sm">
             <span className="text-muted">Moment</span>
-            <select value={selected} onChange={(e) => setEventId(e.target.value)} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
+            <select value={selected} onChange={(e) => setEventId(e.target.value)} className="h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
               {overview.events.map((event) => (
                 <option key={event.id} value={event.id}>
                   {event.title}, {timeFormat.format(event.at)}
@@ -221,12 +221,12 @@ export function AutoShield() {
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
+                className="tabular h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
               />
             </label>
             <label className="grid gap-1 text-sm">
               <span className="text-muted">Unlatch after</span>
-              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
+              <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-[46px] rounded-[14px] border border-line bg-card px-3.5 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
                 {overview.unlockAfterHours.map((h) => (
                   <option key={h} value={h}>
                     {h} hours
@@ -235,7 +235,7 @@ export function AutoShield() {
               </select>
             </label>
           </div>
-          <button type="submit" disabled={busy !== null || !lamports} className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
+          <button type="submit" disabled={busy !== null || !lamports} className="press h-[50px] rounded-full bg-forest px-[22px] text-[15.5px] font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
             {busy ?? "Shield my SOL"}
           </button>
         </form>
