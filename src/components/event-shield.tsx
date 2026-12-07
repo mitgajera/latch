@@ -504,10 +504,10 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
   });
 
   return (
-    <section aria-labelledby="events-title" className="grid gap-3.5 lg:gap-5">
+    <section aria-labelledby="events-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 lg:gap-5">
       <DueReminders events={due} onDone={reminders.remove} />
 
-      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-end lg:gap-x-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end lg:gap-x-5">
         <Title id="events-title" lead="Latch watches the calendar.">
           You set the rules once.
         </Title>
@@ -516,8 +516,8 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
 
       {now !== null && <ProtectTimeline now={now} covered={shielded} />}
 
-      <div className="grid gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
-        <div className="stagger grid content-start gap-3.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+        <div className="stagger grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           {wallet.address ? (
             <>
               <AutoShield />
@@ -528,14 +528,14 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
             <RulesPreview />
           )}
         </div>
-        <div className="stagger grid content-start gap-3.5">
+        <div className="stagger grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <FearGauge now={now} />
           <ShieldBacktest />
         </div>
       </div>
 
-      <div className="mt-4 grid gap-3.5 lg:mt-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(330px,1fr)] lg:items-start lg:gap-5">
-        <div className="grid content-start gap-3.5">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:mt-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <div>
             <h2 className="font-display text-[24px] leading-tight font-medium tracking-[-0.025em] lg:text-[30px]">Big moments ahead</h2>
             <p className="mt-1.5 max-w-[520px] text-sm leading-relaxed text-muted">

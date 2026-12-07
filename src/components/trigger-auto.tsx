@@ -231,7 +231,7 @@ export function AutoTrigger() {
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className="h-9 flex-1 rounded-full text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment"
+                className="h-9 min-w-0 flex-1 rounded-full px-1.5 text-[13px] leading-tight sm:text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment"
               >
                 {k === "odds" ? "When the odds turn" : k === "price" ? "If SOL falls" : "When it pays well"}
               </button>
