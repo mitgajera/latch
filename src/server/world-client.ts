@@ -14,6 +14,8 @@ import { serverConfig } from "./env";
 // so a slow answer only hides World's line.
 
 const READ_DEADLINE_MS = 12_000;
+// Fed markets are listed weeks ahead, so the list is read about once an hour; their odds every read.
+const MARKETS_TTL_MS = 60 * 60_000;
 // World's question-and-answer markets; up/down price markets are another type.
 const QUESTION_MARKET_TYPE = 5;
 const SIGNATURES_TO_SCAN = 10;
@@ -106,18 +108,51 @@ async function lastFill(read: Read, market: WorldMarket): Promise<{ yes: number;
   return null;
 }
 
-// The last traded odds of each of World's open Fed decision markets.
-export async function worldFedQuotes(): Promise<WorldQuote[]> {
+let listed: { markets: Promise<Named[]>; at: number } | null = null;
+
+function cachedFedMarkets(read: Read): Promise<Named[]> {
+  if (listed && Date.now() - listed.at < MARKETS_TTL_MS) return listed.markets;
+  const markets = openMarkets(read).then((open) => fedMarkets(read, open));
+  const entry = { markets, at: Date.now() };
+  listed = entry;
+  markets.catch(() => {
+    if (listed === entry) listed = null;
+  });
+  return markets;
+}
+
+async function readQuotes(signal: AbortSignal): Promise<WorldQuote[]> {
   const { rpcUrl } = serverConfig();
-  const signal = AbortSignal.timeout(READ_DEADLINE_MS);
   const read: Read = (method, params) => rpc(rpcUrl, signal, method, params);
-  const fed = await fedMarkets(read, await openMarkets(read));
-  // One market that fails to read leaves the others standing.
-  const quotes = await Promise.allSettled(
-    fed.map(async (market): Promise<WorldQuote | null> => {
+  const fed = await cachedFedMarkets(read);
+  // One market at a time keeps under the RPC's rate limit; one that fails leaves the others standing.
+  const quotes: WorldQuote[] = [];
+  for (const market of fed) {
+    if (signal.aborted) break;
+    try {
       const [text, fill] = await Promise.all([question(market.uri, signal), lastFill(read, market)]);
-      return text && fill ? { name: market.name, question: text, ...fill } : null;
-    }),
-  );
-  return quotes.flatMap((q) => (q.status === "fulfilled" && q.value ? [q.value] : []));
+      if (text && fill) quotes.push({ name: market.name, question: text, ...fill });
+    } catch {
+      // This market's odds stay out.
+    }
+  }
+  return quotes;
+}
+
+// The last traded odds of each of World's open Fed decision markets. Settles by the deadline even if
+// a request ignores its abort signal.
+export async function worldFedQuotes(): Promise<WorldQuote[]> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("World odds took too long"));
+    }, READ_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([readQuotes(controller.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
