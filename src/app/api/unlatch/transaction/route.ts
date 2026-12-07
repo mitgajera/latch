@@ -18,6 +18,15 @@ function readSignIn(value: unknown): PhoenixSignIn | undefined {
   return { nonceId, signature };
 }
 
+// Optional: the share of the latch to unlatch, out of 10 000. Only the slider's steps are taken.
+function readShare(value: unknown): bigint | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "2500" && value !== "5000" && value !== "7500" && value !== "10000") {
+    throw new UserError("shareBps must be 2500, 5000, 7500 or 10000");
+  }
+  return BigInt(value);
+}
+
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
@@ -25,10 +34,11 @@ export async function POST(request: Request) {
     const body = await readBody(request);
     const authority = requireAddress(body.authority, "authority") as Authority;
     const signIn = readSignIn(body.phoenixSignIn);
+    const shareBps = readShare(body.shareBps);
     // Keyed by caller and wallet together: the wallet in the request is not proven here, so a wallet-only
     // key would let anyone use up someone else's sign-in attempts.
     if (signIn) enforce(phoenixSignInByWallet, `ip:${ip}:wallet:${authority}`);
-    return json(await unlatchTransaction(authority, signIn));
+    return json(await unlatchTransaction(authority, signIn, shareBps));
   } catch (error) {
     return handleError(error);
   }

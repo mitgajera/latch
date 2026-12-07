@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import fixture from "@/lib/phoenix/fixtures/sol-market.json";
 import { toLiveMarket } from "@/lib/phoenix/market";
 import type { LiveAccount } from "@/lib/phoenix/unlatch";
-import { addSolMessage, latchPreview, summarizeAccount, unlatchPlan } from "./latch-service";
+import { resolveMarketForPosition } from "@/lib/latch/market";
+import { liquidationPriceMicroUsd } from "@/lib/latch/risk";
+import { addSolMessage, latchPreview, partialUnlatchPlan, summarizeAccount, unlatchPlan } from "./latch-service";
 
 const live = toLiveMarket(
   fixture.market,
@@ -108,5 +110,38 @@ describe("addSolMessage", () => {
       "Add at least 0.0017 SOL to your wallet to cover the network fee and a one-time account fee, then try again.",
     );
     expect(addSolMessage(1_000_001n, 1_000_000n)).toMatch(/^Add at least 0\.0001 SOL/);
+  });
+});
+
+describe("partial unlatch", () => {
+  it("offers each share with the SOL it frees, the fee, and what stays latched", () => {
+    const summary = summarizeAccount(live, account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }), 2_000n);
+    if (summary.status !== "latched") throw new Error("expected a latch");
+    expect(summary.unlatch.partials.map((p) => p.shareBps)).toEqual([2_500n, 5_000n, 7_500n]);
+    for (const p of summary.unlatch.partials) {
+      expect(p.closeLamports + p.remainingShortLamports).toBe(summary.shortLamports);
+      expect(p.withdrawLamports).toBeGreaterThan(0n);
+      expect(p.withdrawLamports).toBeLessThanOrEqual((summary.collateralLamports * p.shareBps) / 10_000n);
+      expect(p.remainingHeldValueMicroUsd).toBe((p.remainingShortLamports * summary.entryPriceMicroUsd) / 1_000_000_000n);
+    }
+  });
+
+  it("counts unsettled funding owed, so the rest liquidates no sooner than the whole latch does", () => {
+    const owing = account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }, -500n, -20_000_000n);
+    const clean = partialUnlatchPlan(live, account({ quoteBalanceMicroUsd: 5_000_000n, debtMicroUsd: 0n }), 500n, 5_000n)!;
+    const plan = partialUnlatchPlan(live, owing, 500n, 5_000n)!;
+    expect(plan.withdrawLamports).toBeLessThan(clean.withdrawLamports);
+    expect(plan.remaining.usdcBalanceMicroUsd).toBe(5_000_000n - 20_000_000n + plan.pnlMicroUsd - plan.feeMicroUsd);
+    const summary = summarizeAccount(live, owing, 2_000n);
+    if (summary.status !== "latched") throw new Error("expected a latch");
+    expect(summary.liquidationPriceMicroUsd).not.toBeNull();
+    const rest = resolveMarketForPosition(live.base, live.tiers, live.curve, plan.remaining.collateralLamports, plan.remaining.shortLamports);
+    expect(liquidationPriceMicroUsd(plan.remaining, rest)!).toBeGreaterThanOrEqual(BigInt(summary.liquidationPriceMicroUsd!));
+  });
+
+  it("offers no partial for a latch too small to split", () => {
+    const summary = summarizeAccount(live, account({}, -1n), 2_000n);
+    if (summary.status !== "latched") throw new Error("expected a latch");
+    expect(summary.unlatch.partials).toEqual([]);
   });
 });

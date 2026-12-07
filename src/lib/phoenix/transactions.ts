@@ -66,19 +66,28 @@ export async function buildCloseInstructions(
   input: CloseTransactionInput,
 ): Promise<Instruction[]> {
   if (input.shortBaseLots <= 0n) throw new RangeError("no position to close");
+  return buildReduceInstructions(ctx, { authority: input.authority, baseLots: input.shortBaseLots, worstPriceMicroUsd: input.quote.worstPriceMicroUsd });
+}
 
-  const maxPriceTicks = await priceLimitTicks(ctx, input.quote.worstPriceMicroUsd, Side.Bid);
+// A reduce-only buy of exactly `baseLots`, filled in full at no worse than the given price or not at all.
+export async function buildReduceInstructions(
+  ctx: LatchPhoenixContext,
+  input: { authority: Authority; baseLots: bigint; worstPriceMicroUsd: bigint },
+): Promise<Instruction[]> {
+  if (input.baseLots <= 0n) throw new RangeError("no position to close");
+
+  const maxPriceTicks = await priceLimitTicks(ctx, input.worstPriceMicroUsd, Side.Bid);
   const close = await buildPlaceMarketOrderFlow(
     {
       authority: input.authority,
       symbol: SOL_SYMBOL as Symbol,
       side: Side.Bid,
-      numBaseLots: input.shortBaseLots as BaseLots,
+      numBaseLots: input.baseLots as BaseLots,
       marginType: MarginType.Cross,
       subaccountIndex: CROSS_ACCOUNT,
       isReduceOnly: true,
       priceInTicksLimit: maxPriceTicks,
-      minBaseLotsToFill: input.shortBaseLots as BaseLots,
+      minBaseLotsToFill: input.baseLots as BaseLots,
     },
     ctx.instructions,
   );

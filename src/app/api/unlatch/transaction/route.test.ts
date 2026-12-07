@@ -21,17 +21,31 @@ describe("POST /api/unlatch/transaction", () => {
 
   it("works without a Phoenix sign-in, as before", async () => {
     expect((await post({ authority: WALLET })).status).toBe(200);
-    expect(unlatchTransaction).toHaveBeenCalledWith(WALLET, undefined);
+    expect(unlatchTransaction).toHaveBeenCalledWith(WALLET, undefined, undefined);
   });
 
   it("passes a well-formed Phoenix sign-in through", async () => {
     expect((await post({ authority: WALLET, phoenixSignIn: { nonceId: NONCE, signature: SIGNATURE } })).status).toBe(200);
-    expect(unlatchTransaction).toHaveBeenCalledWith(WALLET, { nonceId: NONCE, signature: SIGNATURE });
+    expect(unlatchTransaction).toHaveBeenCalledWith(WALLET, { nonceId: NONCE, signature: SIGNATURE }, undefined);
   });
 
   it("refuses a malformed sign-in before reaching Phoenix", async () => {
     for (const phoenixSignIn of [null, "x", { nonceId: "bad", signature: SIGNATURE }, { nonceId: NONCE, signature: "base64+/==" }]) {
       expect((await post({ authority: WALLET, phoenixSignIn })).status).toBe(400);
+    }
+    expect(unlatchTransaction).not.toHaveBeenCalled();
+  });
+
+  it("passes one of the slider's shares through as a bigint", async () => {
+    for (const share of ["2500", "5000", "7500", "10000"]) {
+      expect((await post({ authority: WALLET, shareBps: share })).status).toBe(200);
+      expect(unlatchTransaction).toHaveBeenLastCalledWith(WALLET, undefined, BigInt(share));
+    }
+  });
+
+  it("refuses any other share", async () => {
+    for (const shareBps of [2500, "0", "1", "9999", "10001", "-2500", "25%", "toString", null, {}]) {
+      expect((await post({ authority: WALLET, shareBps })).status).toBe(400);
     }
     expect(unlatchTransaction).not.toHaveBeenCalled();
   });

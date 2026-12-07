@@ -11,10 +11,10 @@ import {
   type WithdrawQueueAddress,
 } from "@ellipsis-labs/rise";
 import type { Instruction } from "@solana/kit";
-import { debtMicroUsd, type UnlatchQuote, type WithdrawPlan } from "@/lib/latch/unlatch";
+import { debtMicroUsd, type PartialUnlatch, type UnlatchQuote, type WithdrawPlan } from "@/lib/latch/unlatch";
 import type { LatchPhoenixContext } from "./client";
 import { viewSolPosition, type PositionView } from "./hawkeye";
-import { buildCloseInstructions } from "./transactions";
+import { buildCloseInstructions, buildReduceInstructions } from "./transactions";
 
 if (QUOTE_LOTS_PER_USD !== 1_000_000n) {
   throw new Error("Phoenix quote lots are no longer micro-USD; update the Latch engine units");
@@ -94,6 +94,20 @@ export async function buildUnlatchInstructions(
   const [close, withdraw] = await Promise.all([
     buildCloseInstructions(ctx, { authority, shortBaseLots, quote }),
     buildWithdrawSolInstructions(ctx, authority, plan.withdrawNowLamports),
+  ]);
+  return [...close, ...withdraw];
+}
+
+// Closes part of the latch and withdraws the SOL that part frees, in one transaction.
+export async function buildPartialUnlatchInstructions(
+  ctx: LatchPhoenixContext,
+  authority: Authority,
+  partial: PartialUnlatch,
+): Promise<Instruction[]> {
+  if (partial.withdrawLamports <= 0n) throw new RangeError("nothing to withdraw");
+  const [close, withdraw] = await Promise.all([
+    buildReduceInstructions(ctx, { authority, baseLots: partial.closeBaseLots, worstPriceMicroUsd: partial.worstPriceMicroUsd }),
+    buildWithdrawSolInstructions(ctx, authority, partial.withdrawLamports),
   ]);
   return [...close, ...withdraw];
 }
