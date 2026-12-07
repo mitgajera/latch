@@ -44,9 +44,9 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
 
-  // Its own wrapper, so the first section sits right under the heading.
+  // Two columns on wide screens, like the cards in the design; one on phones.
   return (
-    <div>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-9">
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       {signedIn && <SendSection account={account} onSent={retryAccount} />}
       {signedIn && <SecuritySection />}
@@ -57,7 +57,7 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
       <PreferencesSection unit={unit} onUnit={setUnit} />
       <HelpSection />
       {signedIn && (
-        <div className="mt-12 border-t border-line pt-8">
+        <div className="border-t border-line pt-8 lg:col-span-2">
           <button
             type="button"
             onClick={() => void wallet.logout()}
@@ -80,7 +80,7 @@ export function ProfileScreen() {
   const signedIn = wallet.configured && wallet.address !== null;
 
   return (
-    <AppMain className="max-w-[760px]">
+    <AppMain>
       <Title lead="Your keys, your account." className="mb-6 lg:mb-8">
         Latch only holds the switch.
       </Title>

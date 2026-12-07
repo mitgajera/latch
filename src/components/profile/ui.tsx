@@ -76,7 +76,7 @@ export function Section({
 }) {
   const id = `profile-${title.toLowerCase().replace(/[^a-z]+/g, "-")}`;
   return (
-    <section aria-labelledby={id} className="mt-8 animate-rise first:mt-0">
+    <section aria-labelledby={id} className="min-w-0 animate-rise">
       <div className="flex items-end justify-between gap-4">
         <h2 id={id} className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
           {title}
