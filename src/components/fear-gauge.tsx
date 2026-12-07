@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { TokenLogo } from "./kit";
+import { PanelHead, Tag, TokenLogo, panel } from "./kit";
 import { ChartState } from "./state-panel";
 import { fetchGauge, type GaugeJson } from "@/lib/client/gauge";
 import { mixSeries, sameValues, useTween, useTweenedNumber } from "@/lib/client/motion";
@@ -10,21 +10,20 @@ import { chanceText, gaugeHeadline, strikeText } from "@/lib/events/gauge";
 const REFRESH_MS = 60_000;
 
 // Chart units are roughly pixels at the desktop width; the SVG stretches to fill its box.
-const W = 600;
-const H = 220;
-const PAD_L = 16;
-const PAD_R = 46;
-const PAD_T = 40;
-const PAD_B = 30;
-const PLOT_W = W - PAD_L - PAD_R;
-const PLOT_BOTTOM = H - PAD_B;
-const PLOT_H = PLOT_BOTTOM - PAD_T;
-const Y_TICKS = [0, 50, 100];
+const W = 320;
+const H = 130;
+const BASE = H - 4;
+const TOP = 6;
+// How far either side of the price the curve reaches, as a share of the price.
+const WINDOW = 0.12;
+// Where the reading starts: the strike nearest this share of the price.
+const FIRST_PICK = 0.95;
 
 const clockFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const shortDayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 type Available = Extract<GaugeJson, { available: true }>;
+type Point = Available["points"][number];
 
 function useGauge(): GaugeJson | null {
   const [gauge, setGauge] = useState<GaugeJson | null>(null);
@@ -54,19 +53,6 @@ function dayWord(at: number, now: number): string {
   return `on ${shortDayFormat.format(at)}`;
 }
 
-// Labels closer than this share of the width would crowd each other on a phone.
-const MIN_TICK_GAP_PERCENT = 13;
-
-// A round step for the price labels ($1, $2, $5, $10 and so on), as fine as the width allows.
-function niceStep(span: number): number {
-  const raw = span / 6;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const unit = raw / power;
-  let step = (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
-  while ((step / span) * (PLOT_W / W) * 100 < MIN_TICK_GAP_PERCENT) step *= 2;
-  return step;
-}
-
 // Everything that moves when the market reprices: the curve and the price range under it.
 type Frame = { xs: readonly number[]; ys: readonly number[]; lo: number; hi: number };
 
@@ -80,206 +66,166 @@ const mixFrame = (from: Frame, to: Frame, t: number): Frame => ({
   hi: from.hi + (to.hi - from.hi) * t,
 });
 
-// Where the curve sits at `at`, by straight lines between strikes. Null off either end of the ladder.
-function curveAt(xs: readonly number[], ys: readonly number[], at: number): number | null {
-  for (let i = 1; i < xs.length; i++) {
-    if (at >= xs[i - 1] && at <= xs[i]) return xs[i] === xs[i - 1] ? ys[i] : ys[i - 1] + ((ys[i] - ys[i - 1]) * (at - xs[i - 1])) / (xs[i] - xs[i - 1]);
-  }
-  return null;
-}
-
 const dollars = (microUsd: string) => Number(BigInt(microUsd)) / 1e6;
 
-function frameOf(gauge: Available): Frame {
-  const xs = gauge.points.map((p) => dollars(p.strikeMicroUsd));
-  const ys = gauge.points.map((p) => p.belowPercent);
+// The strikes near the price, where the market is unsure, rather than the flat far ends of the ladder.
+function windowed(gauge: Available): Point[] {
   const price = gauge.price ? dollars(gauge.price) : null;
-  const rawLo = Math.min(xs[0], price ?? xs[0]);
-  const rawHi = Math.max(xs[xs.length - 1], price ?? xs[0]);
-  const pad = Math.max(rawHi - rawLo, 1) * 0.04;
-  return { xs, ys, lo: rawLo - pad, hi: rawHi + pad };
+  if (price === null) return gauge.points;
+  const near = gauge.points.filter((p) => Math.abs(dollars(p.strikeMicroUsd) - price) <= price * WINDOW);
+  return near.length >= 2 ? near : gauge.points;
 }
 
-function Chart({ gauge }: { gauge: Available }) {
-  const titleId = useId();
-  const target = useMemo(() => frameOf(gauge), [gauge]);
-  const { xs, ys, lo, hi } = useTween(target, sameFrame, mixFrame);
+function frameOf(points: readonly Point[], price: number | null): Frame {
+  const xs = points.map((p) => dollars(p.strikeMicroUsd));
+  const ys = points.map((p) => p.belowPercent);
+  const lo = Math.min(xs[0], price ?? xs[0]);
+  const hi = Math.max(xs[xs.length - 1], price ?? xs[0]);
+  return { xs, ys, lo, hi: hi > lo ? hi : lo + 1 };
+}
+
+function nearest(points: readonly Point[], at: number): number {
+  let best = 0;
+  points.forEach((p, i) => {
+    if (Math.abs(dollars(p.strikeMicroUsd) - at) < Math.abs(dollars(points[best].strikeMicroUsd) - at)) best = i;
+  });
+  return best;
+}
+
+// The big reading: a tenth of a percent under 10%, whole percents above.
+function bigChance(percent: number): string {
+  return `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
+}
+
+function Chevron({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 10 10" aria-hidden="true" className="size-2.5 fill-none stroke-chart-market stroke-[1.6]" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+
+// Drag or use the arrow keys to read the chance at each strike Kalshi lists.
+function Gauge({ gauge, day }: { gauge: Available; day: string }) {
+  const fadeId = useId();
+  const points = useMemo(() => windowed(gauge), [gauge]);
   const price = gauge.price ? dollars(gauge.price) : null;
+  const target = useMemo(() => frameOf(points, price), [points, price]);
+  const { xs, ys, lo, hi } = useTween(target, sameFrame, mixFrame);
   const shownPrice = useTweenedNumber(price ?? 0);
-  const [active, setActive] = useState<number | null>(null);
-  // A new ladder can have fewer strikes; never point past its end.
-  const index = active === null ? null : Math.min(active, gauge.points.length - 1);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const first = price === null ? Math.floor(points.length / 2) : nearest(points, price * FIRST_PICK);
+  const index = Math.min(picked ?? first, points.length - 1);
+  const point = points[index];
 
-  const x = (v: number) => PAD_L + ((v - lo) / (hi - lo)) * PLOT_W;
-  const y = (percent: number) => PLOT_BOTTOM - (percent / 100) * PLOT_H;
-  const line = xs.map((v, i) => `${i ? "L" : "M"}${x(v).toFixed(1)} ${y(ys[i]).toFixed(1)}`).join(" ");
-  const area = xs.length ? `${line} L${x(xs[xs.length - 1]).toFixed(1)} ${PLOT_BOTTOM} L${x(xs[0]).toFixed(1)} ${PLOT_BOTTOM} Z` : "";
+  const x = (v: number) => ((v - lo) / (hi - lo)) * W;
+  const y = (percent: number) => BASE - (percent / 100) * (BASE - TOP);
+  const path = (n: number) =>
+    xs
+      .slice(0, n)
+      .map((v, i) => `${i ? "L" : "M"}${x(v).toFixed(1)} ${y(ys[i]).toFixed(1)}`)
+      .join(" ");
+  const line = path(xs.length);
+  const area = xs.length ? `${line} L${x(xs[xs.length - 1]).toFixed(1)} ${BASE} L${x(xs[0]).toFixed(1)} ${BASE} Z` : "";
+  const pickX = x(dollars(point.strikeMicroUsd));
+  const pickY = y(point.belowPercent);
+  const shade = xs.length ? `${path(Math.min(index + 1, xs.length))} L${pickX.toFixed(1)} ${BASE} L${x(xs[0]).toFixed(1)} ${BASE} Z` : "";
+  const nowX = price === null ? null : x(shownPrice);
+  const strike = strikeText(BigInt(point.strikeMicroUsd));
 
-  const step = niceStep(hi - lo);
-  const ticks: number[] = [];
-  const first = Math.ceil(lo / step) * step;
-  // Each label is counted from the first, rounded to the cent, so float steps never drift.
-  for (let i = 0, t = first; t <= hi; i++, t = Math.round((first + i * step) * 100) / 100) {
-    // Labels hard against either edge would be clipped.
-    const at = (x(t) / W) * 100;
-    if (at > 5 && at < 92) ticks.push(t);
-  }
-
-  // The pointer picks the strike nearest it along the price axis, so nobody has to land on the line.
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const at = lo + (((event.clientX - box.left) / box.width) * W - PAD_L) / PLOT_W * (hi - lo);
-    let best = 0;
-    gauge.points.forEach((p, i) => {
-      if (Math.abs(dollars(p.strikeMicroUsd) - at) < Math.abs(dollars(gauge.points[best].strikeMicroUsd) - at)) best = i;
-    });
-    setActive(best);
-  };
-
-  const nearestPrice = () => {
-    if (price === null) return Math.floor(gauge.points.length / 2);
-    let best = 0;
-    gauge.points.forEach((p, i) => {
-      if (Math.abs(dollars(p.strikeMicroUsd) - price) < Math.abs(dollars(gauge.points[best].strikeMicroUsd) - price)) best = i;
-    });
-    return best;
+    if (!box.width) return;
+    setPicked(nearest(points, lo + ((event.clientX - box.left) / box.width) * (hi - lo)));
   };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const last = gauge.points.length - 1;
-    const from = index ?? nearestPrice();
-    const next =
-      event.key === "ArrowLeft" ? Math.max(0, from - 1) : event.key === "ArrowRight" ? Math.min(last, from + 1) : event.key === "Home" ? 0 : event.key === "End" ? last : null;
+    const last = points.length - 1;
+    const step = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : 0;
+    const next = step ? Math.min(last, Math.max(0, index + step)) : event.key === "Home" ? 0 : event.key === "End" ? last : null;
     if (next === null) return;
     event.preventDefault();
-    setActive(next);
+    setPicked(next);
   };
 
-  const point = index === null ? null : gauge.points[index];
-  const pointX = point ? (x(dollars(point.strikeMicroUsd)) / W) * 100 : 0;
-  const pointY = point ? (y(point.belowPercent) / H) * 100 : 0;
-  const readout = point ? `${chanceText(point.belowPercent)} chance SOL closes below ${strikeText(BigInt(point.strikeMicroUsd))}` : "";
-  const priceX = price === null ? null : Math.min(Math.max((x(shownPrice) / W) * 100, 0), 100);
-  const priceAt = price === null ? null : curveAt(xs, ys, shownPrice);
-
   return (
-    <div className="mt-4">
+    <>
+      <p className="flex flex-wrap items-baseline gap-2.5 text-[13.5px] text-ink-2">
+        <span className="tabular font-display text-[36px] leading-none font-medium tracking-[-0.03em] whitespace-nowrap text-ink">
+          {bigChance(point.belowPercent)}
+        </span>
+        <span>
+          chance SOL closes below <b className="tabular font-semibold">{strike}</b> {day}
+        </span>
+      </p>
       <div
         tabIndex={0}
-        role="group"
-        aria-labelledby={titleId}
-        aria-describedby={`${titleId}-hint`}
-        onPointerMove={pick}
-        onPointerDown={pick}
-        onPointerLeave={(event) => event.pointerType === "mouse" && setActive(null)}
-        onFocus={() => setActive((current) => current ?? nearestPrice())}
-        onBlur={() => setActive(null)}
+        role="slider"
+        aria-label="Price to check"
+        aria-valuemin={dollars(points[0].strikeMicroUsd)}
+        aria-valuemax={dollars(points[points.length - 1].strikeMicroUsd)}
+        aria-valuenow={dollars(point.strikeMicroUsd)}
+        aria-valuetext={`${chanceText(point.belowPercent)} chance below ${strike}`}
+        data-drag={dragging || undefined}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDragging(true);
+          pick(event);
+        }}
+        onPointerMove={(event) => dragging && pick(event)}
+        onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
         onKeyDown={onKey}
-        className="relative h-[200px] touch-pan-y select-none rounded-[18px] bg-card focus-visible:outline-offset-2 sm:h-[220px]"
+        className="group relative mt-2.5 h-[150px] cursor-ew-resize touch-none select-none focus-visible:outline-offset-[6px]"
       >
-        <span id={titleId} className="sr-only">
-          Chance SOL closes below each price, from Kalshi. {gauge.points.map((p) => `${strikeText(BigInt(p.strikeMicroUsd))}: ${chanceText(p.belowPercent)}`).join(", ")}.
-        </span>
-        <span id={`${titleId}-hint`} className="sr-only">
-          Use the left and right arrow keys to read each price.
-        </span>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className="block h-full w-full">
-          {Y_TICKS.map((t) => (
-            <line key={t} x1={PAD_L} x2={W - 12} y1={y(t)} y2={y(t)} stroke="var(--color-grid)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          ))}
-          {priceX !== null && (
-            <line
-              x1={x(shownPrice)}
-              x2={x(shownPrice)}
-              y1={PAD_T - 8}
-              y2={PLOT_BOTTOM}
-              stroke="var(--color-chart-market)"
-              strokeDasharray="3 4"
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
-          <path d={area} fill="var(--color-forest)" fillOpacity={0.07} />
-          <path d={line} fill="none" stroke="var(--color-forest)" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          {point && (
-            <line
-              x1={x(dollars(point.strikeMicroUsd))}
-              x2={x(dollars(point.strikeMicroUsd))}
-              y1={PAD_T - 8}
-              y2={PLOT_BOTTOM}
-              stroke="var(--color-ink-2)"
-              strokeOpacity={0.35}
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-            />
-          )}
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
+          <defs>
+            <linearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--color-sky)" stopOpacity="1" />
+              <stop offset="1" stopColor="var(--color-sky)" stopOpacity=".25" />
+            </linearGradient>
+          </defs>
+          <line x1={0} x2={W} y1={BASE} y2={BASE} stroke="var(--color-chart-guide)" vectorEffect="non-scaling-stroke" />
+          <path d={area} fill={`url(#${fadeId})`} />
+          <path d={shade} fill="rgba(21,48,111,.16)" />
+          <path d={line} fill="none" stroke="var(--color-sky-ink)" strokeWidth={2.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          {nowX !== null && <line x1={nowX} x2={nowX} y1={4} y2={BASE} stroke="var(--color-decor)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />}
+          <line x1={pickX} x2={pickX} y1={pickY} y2={BASE} stroke="var(--color-ink)" vectorEffect="non-scaling-stroke" />
         </svg>
-
-        {Y_TICKS.map((t) => (
-          <span
-            key={t}
-            aria-hidden="true"
-            className="tabular pointer-events-none absolute right-3 -translate-y-full pb-0.5 text-xs font-medium text-muted"
-            style={{ top: `${(y(t) / H) * 100}%` }}
-          >
-            {t}%
-          </span>
-        ))}
-        {ticks.map((t) => (
-          <span
-            key={t}
-            aria-hidden="true"
-            className="tabular pointer-events-none absolute bottom-2 -translate-x-1/2 text-xs font-medium text-muted"
-            style={{ left: `${(x(t) / W) * 100}%` }}
-          >
-            ${t % 1 === 0 ? t : t.toFixed(2)}
-          </span>
-        ))}
-
-        {priceX !== null && gauge.price && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink shadow-[0_0_0_3px_#fff,0_4px_10px_rgba(0,0,0,.25)] transition-transform duration-200 ease-spring group-data-drag:scale-125"
+          style={{ left: `${(pickX / W) * 100}%`, top: `${(pickY / H) * 100}%` }}
+        />
+        {nowX !== null && gauge.price && (
           <span
             aria-hidden="true"
-            className="tabular pointer-events-none absolute top-2.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-paper px-2.5 py-1 text-xs font-medium text-ink-2 shadow-pill"
-            style={{ left: `clamp(3.5rem, ${priceX}%, calc(100% - 3.5rem))` }}
+            className="tabular pointer-events-none absolute -bottom-[18px] -translate-x-1/2 text-[11px] whitespace-nowrap text-muted"
+            style={{ left: `${(nowX / W) * 100}%` }}
           >
-            SOL now {strikeText(BigInt(gauge.price))}
+            now {strikeText(BigInt(gauge.price))}
           </span>
         )}
-
-        {priceX !== null && priceAt !== null && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper ring-2 ring-chart-market"
-            style={{ left: `${priceX}%`, top: `${(y(priceAt) / H) * 100}%` }}
-          />
-        )}
-
-        {point && (
-          <>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-forest ring-2 ring-paper"
-              style={{ left: `${pointX}%`, top: `${pointY}%` }}
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute z-10 whitespace-nowrap rounded-[12px] bg-paper px-3 py-2 shadow-float"
-              style={{
-                left: `clamp(4.5rem, ${pointX}%, calc(100% - 4.5rem))`,
-                top: `${pointY}%`,
-                transform: `translate(-50%, ${pointY < 45 ? "14px" : "calc(-100% - 14px)"})`,
-              }}
-            >
-              <span className="tabular block font-display text-[17px] leading-tight font-medium text-ink">{chanceText(point.belowPercent)}</span>
-              <span className="tabular block text-xs text-muted">chance below {strikeText(BigInt(point.strikeMicroUsd))}</span>
-            </span>
-          </>
-        )}
+        <span
+          aria-hidden="true"
+          className="tabular pointer-events-none absolute inline-flex -translate-x-1/2 -translate-y-[calc(100%+14px)] items-center gap-0.5 rounded-full bg-ink px-1.5 py-1 text-xs font-semibold whitespace-nowrap text-white shadow-[0_8px_18px_-8px_rgba(0,0,0,.45)] transition-transform duration-200 ease-spring group-data-drag:-translate-y-[calc(100%+18px)] group-data-drag:scale-[1.06]"
+          style={{ left: `${(pickX / W) * 100}%`, top: `${(pickY / H) * 100}%` }}
+        >
+          <Chevron d="M6.5 2 3.5 5l3 3" />
+          {strike}
+          <Chevron d="m3.5 2 3 3-3 3" />
+        </span>
       </div>
-      <p aria-live="polite" className="sr-only">
-        {readout}
-      </p>
-    </div>
+    </>
   );
+}
+
+// "today's close", "tomorrow's close" or "the Dec 11 close".
+function closeWords(day: string): string {
+  if (day === "today") return "today's close";
+  if (day === "tomorrow") return "tomorrow's close";
+  return `the ${day.replace(/^on /, "")} close`;
 }
 
 // The SOL Fear Gauge: where traders on Kalshi think SOL closes, as one curve of the chance it closes
@@ -288,7 +234,7 @@ export function FearGauge({ now }: { now: number | null }) {
   const gauge = useGauge();
   if (gauge === null) {
     return (
-      <ChartState kind="loading" className="h-[340px]">
+      <ChartState kind="loading" className="h-[300px]">
         Reading the market forecast
       </ChartState>
     );
@@ -301,31 +247,21 @@ export function FearGauge({ now }: { now: number | null }) {
   const headline = gaugeHeadline(points, gauge.price ? BigInt(gauge.price) : null, day) ?? gauge.headline;
 
   return (
-    <article aria-labelledby="fear-gauge-title" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id="fear-gauge-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
-          SOL Fear Gauge
-        </h3>
-        <time dateTime={gauge.closesAt} className="tabular text-[13px] text-muted">
-          Closes {clockFormat.format(closesAt)} {day}
-        </time>
-      </div>
-      <p className="mt-2 max-w-[440px] text-[15px] leading-snug text-ink">{headline}</p>
-      <Chart gauge={gauge} />
-      <p className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-        <TokenLogo name="kalshi" size={20} />
+    <article aria-labelledby="fear-gauge-title" className={`${panel} lift`}>
+      <PanelHead title={<span id="fear-gauge-title">SOL Fear Gauge</span>}>
+        <Tag>{day}</Tag>
+      </PanelHead>
+      <p className="sr-only">{headline}</p>
+      <Gauge gauge={gauge} day={day} />
+      <p className="mt-[26px] flex items-center gap-1.5 text-xs text-muted">
+        <TokenLogo name="kalshi" size={20} label />
         <span>
           From{" "}
-          <a
-            href={gauge.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
-          >
+          <a href={gauge.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">
             Kalshi
             <span className="sr-only"> (opens in a new tab)</span>
           </a>{" "}
-          odds for the close. Market odds, not advice.
+          odds for {closeWords(day)}, <time dateTime={gauge.closesAt}>{clockFormat.format(closesAt)}</time>
         </span>
       </p>
     </article>

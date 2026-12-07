@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { TokenLogo } from "./kit";
-import { FlowStatus, primaryButton } from "./flow-steps";
+import { FlowStatus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
 import { api, type StakeDirection, type StakingSummary } from "@/lib/client/api";
@@ -101,20 +101,20 @@ export function StakeCard({
   return (
     <section
       aria-labelledby="stake-heading"
-      className="lift rounded-[20px] bg-card p-[18px] shadow-[0_0_0_1px_var(--color-line)] md:p-[22px]"
+      className="min-w-0 rounded-[20px] bg-card p-[18px] shadow-[0_0_0_1px_var(--color-line)]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="stake-heading" className="font-display text-[15px] leading-tight font-medium tracking-[-0.015em]">
+      <div className="mb-3 flex items-center justify-between gap-2.5">
+        <h2 id="stake-heading" className="font-display text-[15px] leading-[1.2] font-medium tracking-[-0.015em]">
           While your SOL is free
         </h2>
-        <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] font-semibold text-muted shadow-[0_0_0_1px_var(--color-line)]">
+        <span className="inline-flex h-6 items-center rounded-full bg-paper px-[9px] text-xs font-semibold whitespace-nowrap text-muted shadow-[0_0_0_1px_var(--color-line)]">
           {rate ? "live rate" : "rate loading"}
         </span>
       </div>
-      <p className="mt-1 text-sm leading-relaxed text-muted">Stake it so it still earns. Latch swaps it back to SOL when you latch or ask.</p>
+      <p className="text-[13px] text-muted">Stake it so it still earns. Latch swaps it back to SOL when you latch or ask.</p>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <div aria-label="Staking with JitoSOL" className="grid gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_2px_var(--color-ink)]">
+      <div className="mt-3 grid grid-cols-2 gap-2 pt-[3px] pb-1.5 lg:grid-cols-3">
+        <div aria-label="Staking with JitoSOL" className="grid content-start gap-1.5 rounded-2xl bg-paper p-3 text-left shadow-[0_0_0_2px_var(--color-ink)]">
           <span className="flex items-center gap-[7px] text-[13.5px] font-semibold">
             <TokenLogo name="jitosol" size={20} />
             JitoSOL
@@ -124,7 +124,7 @@ export function StakeCard({
             {rate ? "Jito, adds block tips" : !wallet.address ? "Rate after sign-in" : unavailable ? "Rate not available" : "Loading"}
           </small>
         </div>
-        <div className="grid gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
+        <div className="grid content-start gap-1.5 rounded-2xl bg-paper p-3 shadow-[0_0_0_1px_var(--color-line)]">
           <span className="text-[13.5px] font-semibold">Staked</span>
           <span className="tabular font-display text-xl leading-none font-medium">
             {summary ? `${sol(staked, staked > 0n && staked < 10_000_000n ? 4 : 2)} SOL` : "‒"}
@@ -135,7 +135,7 @@ export function StakeCard({
         </div>
       </div>
 
-      <div role="group" aria-label="Stake or unstake" className="mt-4 flex rounded-full bg-canvas p-[3px]">
+      <div role="group" aria-label="Stake or unstake" className="mt-2 flex rounded-full bg-canvas p-[3px]">
         {(["stake", "unstake"] as const).map((option) => (
           <button
             key={option}
@@ -190,10 +190,11 @@ export function StakeCard({
         onClick={onAction}
         disabled={!enabled}
         aria-busy={send.busy}
-        className={`${primaryButton} mt-3.5 h-[52px] text-[16px]`}
+        className="press mt-3 inline-flex h-10 max-w-full items-center justify-center rounded-full bg-paper px-4 text-sm font-semibold whitespace-nowrap shadow-[0_0_0_1px_var(--color-decor)] hover:shadow-[0_0_0_1px_var(--color-ink)] disabled:cursor-not-allowed disabled:text-muted disabled:hover:shadow-[0_0_0_1px_var(--color-decor)]"
       >
         {send.state.status === "working" ? send.state.label : action}
       </button>
+      <span className="mt-3 ml-3 inline-block text-[12.5px] text-muted">Unstake any time</span>
       <SendNote state={send.state} done={DONE_TEXT[direction]} />
       {unavailable && summary && (
         <p className="mt-2 text-center text-[13px] text-amber-ink">These figures may be out of date.</p>

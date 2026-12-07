@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useWallet } from "./wallet";
-import { ShieldIcon } from "./icons";
 import { GLYPHS, Glyph, Switch, panel } from "./kit";
 import { sol, solToLamports, usd } from "@/lib/client/format";
 import { EARN_CHOICES, EARN_FLOOR_PERCENT } from "@/lib/latch/triggers";
@@ -174,16 +173,20 @@ export function AutoTrigger() {
   const lamports = solToLamports(amount);
 
   return (
-    <section aria-labelledby="auto-trigger-title" className="lift rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <div className="flex items-center gap-3">
-        <span className="grid size-9 flex-none place-items-center rounded-xl bg-forest text-mint">
-          <ShieldIcon className="size-[18px]" />
+    <section aria-labelledby="auto-trigger-title" className="py-3.5">
+      <div className="grid grid-cols-[36px_minmax(0,1fr)] items-center gap-3">
+        <span className="grid size-9 place-items-center rounded-xl bg-forest text-mint">
+          <Glyph>{GLYPHS.odds}</Glyph>
         </span>
-        <h3 id="auto-trigger-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
-          Latch on its own
-        </h3>
+        <div className="grid min-w-0 gap-px">
+          <h3 id="auto-trigger-title" className="font-display text-[16.5px] leading-[1.2] font-medium tracking-[-0.01em]">
+            Odds Shield and Price Shield
+          </h3>
+          <p className="text-[12.5px] text-muted">Latch when the odds of a big drop run high, or SOL falls to your price</p>
+        </div>
       </div>
-      <p className="mt-2 max-w-[460px] text-sm leading-relaxed text-muted">
+      <div className="pt-3 md:pl-12">
+      <p className="max-w-[460px] text-[13.5px] leading-relaxed text-ink-2">
         Latch checks every five minutes. It locks your SOL&apos;s dollar value when the market turns, or while holding it pays well, and lets go on its own.
       </p>
 
@@ -339,6 +342,7 @@ export function AutoTrigger() {
           {error}
         </p>
       )}
+      </div>
     </section>
   );
 }
@@ -439,11 +443,11 @@ export function EarnAutopilot() {
         </h2>
         <Switch checked={Boolean(earning)} onChange={toggle} label="Earn Autopilot" disabled={!canToggle} />
       </div>
-      <p className="mt-2 text-[15px] text-ink-2">
+      <p className="mt-3 text-[15px] text-ink-2">
         Latch when it pays more than <b className="font-semibold text-ink">{at}%</b> a year, let go under{" "}
         <b className="font-semibold text-ink">{floor}%</b>.
       </p>
-      <div className="mt-3 grid gap-3">
+      <div className="mt-2 grid gap-2">
         <StopSlider label="Latch above" stops={choices} value={at} onChange={setEarnAt} disabled={Boolean(earning) || busy} />
         <div>
           <p className="text-[13px] text-muted">Let go under, set by Latch</p>

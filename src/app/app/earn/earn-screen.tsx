@@ -19,8 +19,8 @@ function RateHero({ rate }: { rate: number | null }) {
   return (
     <div>
       <h1 className="sr-only">Earn</h1>
-      <p className="text-[13px] text-muted">{costing ? "Costing right now, while latched" : "Earning right now, while latched"}</p>
-      <p className={`mt-1 font-display text-[56px] leading-none font-medium tracking-[-0.04em] lg:text-[72px] ${costing ? "text-amber-ink" : ""}`}>
+      <p className="mt-1.5 text-[13px] text-muted">{costing ? "Costing right now, while latched" : "Earning right now, while latched"}</p>
+      <p className={`font-display text-[56px] leading-none font-medium tracking-[-0.04em] lg:text-[72px] ${costing ? "text-amber-ink" : ""}`}>
         {rate === null ? (
           <span className="inline-block h-[0.9em] w-[3ch] animate-pulse rounded-xl bg-line align-middle motion-reduce:animate-none" />
         ) : (
@@ -72,7 +72,7 @@ function PaysPanel({ rate, priceMicroUsd }: { rate: number | null; priceMicroUsd
   const price = priceMicroUsd ? Number(priceMicroUsd) / 1e6 : null;
   const perDay = rate !== null && price !== null ? (price * rate) / 100 / DAYS_PER_YEAR : null;
   return (
-    <section className={`${panel} lift`}>
+    <section className="min-w-0 rounded-[24px] bg-paper p-[18px] shadow-card lift">
       <PanelHead title="On 1 SOL, latched today">
         <TokenLogo name="sol" size={22} label />
       </PanelHead>
@@ -107,7 +107,7 @@ export function EarnScreen() {
           {!latched && <PaysPanel rate={rate} priceMicroUsd={price} />}
           <StakeCard summary={staking.summary} unavailable={staking.failed} priceMicroUsd={price} onChanged={refresh} />
         </div>
-        <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5 lg:pt-1">
+        <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <EarnAutopilot />
           <VenueRates />
           {latched && <EarnedPanel pending={latched.unsettledFundingMicroUsd} perDay={latched.fundingPerDayMicroUsd} />}
