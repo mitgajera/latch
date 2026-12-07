@@ -81,7 +81,7 @@ function OddsTile() {
       <div className={huge}>{odds ? chanceText(odds.percent) : "--"}</div>
       <p className={`${body} text-ink-2`}>
         {odds && now !== null
-          ? `Chance SOL falls below ${usd(odds.strikeMicroUsd, { cents: false })}, about 10%, by the close ${closeDayText(new Date(odds.closesAt).toISOString(), now)}.`
+          ? `Chance SOL falls 10%, below ${usd(odds.strikeMicroUsd, { cents: false })}, by the close ${closeDayText(new Date(odds.closesAt).toISOString(), now)}.`
           : "Chance of a 10% fall, from the prediction markets."}{" "}
         Latch steps in when it passes your line.
       </p>
