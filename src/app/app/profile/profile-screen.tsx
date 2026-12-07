@@ -49,7 +49,7 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
 
   // As in the design: wallet and security first, then what autopilot may do and Send; the rest below.
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 text-[15px] leading-[1.45] md:grid-cols-2">
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       <SecuritySection />
       <PermissionsCard />
@@ -73,7 +73,7 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
       <PreferencesSection unit={unit} onUnit={setUnit} />
       <HelpSection />
       {signedIn && (
-        <div className="border-t border-line pt-8 lg:col-span-2">
+        <div className="border-t border-line pt-8 md:col-span-2">
           <button
             type="button"
             onClick={() => void wallet.logout()}
@@ -97,7 +97,7 @@ export function ProfileScreen() {
 
   return (
     <AppMain>
-      <Title lead="Your keys, your account." className="mb-6 lg:mb-8">
+      <Title lead="Your keys, your account." className="mt-1.5 mb-3.5 md:mt-2 md:mb-[18px]">
         Latch only holds the switch.
       </Title>
       {address ? (

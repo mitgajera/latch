@@ -134,7 +134,7 @@ export function FundsCard({
   const dollars = lines.every((line) => line.microUsd !== null) ? lines.reduce((sum, line) => sum + (line.microUsd ?? 0n), 0n) : null;
 
   return (
-    <section id="funds" aria-labelledby="funds-title" className={`${panel} lift scroll-mt-24 lg:col-span-2`}>
+    <section id="funds" aria-labelledby="funds-title" className={`${panel} lift scroll-mt-24 md:col-span-2`}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="funds-title" className="font-display text-[17px] leading-tight font-medium tracking-[-0.015em]">
           Your funds

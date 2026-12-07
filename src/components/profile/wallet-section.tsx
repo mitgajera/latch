@@ -4,7 +4,7 @@ import { hasPrice, lamportsToUsd, sol, usd } from "@/lib/client/format";
 import type { AmountUnit } from "@/lib/client/preferences";
 import { TokenLogo } from "../kit";
 import { WalletAvatar } from "../wallet-avatar";
-import { CopyIconButton, Shimmer, SolscanLink } from "./ui";
+import { CopyIconButton, profilePanel, Shimmer, SolscanLink } from "./ui";
 import type { Account, Loadable } from "./use-profile-data";
 
 const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
@@ -30,12 +30,12 @@ function inPhoenix(account: Account, price: string | null, unit: AmountUnit): st
 
 function Line({ logo, label, value }: { logo: "sol" | "phoenix"; label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
-      <dt className="flex items-center gap-2 text-[14px] text-muted">
+    <div className="flex items-center justify-between gap-3 border-t border-line py-2.5 text-[14px]">
+      <dt className="flex items-center gap-[7px] text-muted">
         <TokenLogo name={logo} size={20} />
         {label}
       </dt>
-      <dd className="tabular text-[14.5px] font-semibold">{value}</dd>
+      <dd className="tabular font-semibold">{value}</dd>
     </div>
   );
 }
@@ -54,11 +54,11 @@ export function WalletSection({
   onRetry: () => void;
 }) {
   return (
-    <section aria-label="Your wallet" className="min-w-0 animate-rise rounded-[20px] bg-paper p-[18px] shadow-panel md:p-[22px]">
-      <div className="flex items-center gap-3">
-        <WalletAvatar address={address} className="size-10" />
+    <section aria-label="Your wallet" className={profilePanel}>
+      <div className="flex items-center gap-3 pb-[11px]">
+        <WalletAvatar address={address} className="size-9" />
         <div className="min-w-0 flex-1">
-          <p className="tabular truncate text-[15px] font-semibold" title={address}>
+          <p className="tabular truncate text-[14.5px] font-semibold" title={address}>
             {short(address)}
           </p>
           <p className="text-[12.5px] text-muted">Solana mainnet</p>
@@ -66,7 +66,7 @@ export function WalletSection({
         <CopyIconButton text={address} label="Copy address" />
         <SolscanLink path={`account/${address}`} label="View your wallet on Solscan" />
       </div>
-      <div className="mt-3">
+      <div className="mt-1.5">
         {account.status === "ready" ? (
           <dl>
             <Line logo="sol" label="In wallet" value={amount(BigInt(account.value.walletLamports), price, unit)} />
@@ -86,7 +86,9 @@ export function WalletSection({
           </p>
         )}
       </div>
-      <p className="mt-1 text-[12.5px] text-muted">To add SOL, send it to this address from any Solana wallet or exchange.</p>
+      {account.status === "ready" && BigInt(account.value.walletLamports) === 0n && (
+        <p className="mt-1 text-[12.5px] text-muted">To add SOL, send it to this address from any Solana wallet or exchange.</p>
+      )}
     </section>
   );
 }

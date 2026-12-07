@@ -3,7 +3,7 @@
 import { ProtectedMoments } from "@/components/protected-moments";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppMain } from "@/components/app-shell";
-import { PanelHead, Segmented, Title, TokenLogo, panel, btnInk, btnInkSmall, btnLine } from "@/components/kit";
+import { GLYPHS, Glyph as KitGlyph, PanelHead, Segmented, Title, TokenLogo, panel, btnInk, btnInkSmall, btnLine } from "@/components/kit";
 import { useWallet } from "@/components/wallet";
 import { api, type AccountSummary } from "@/lib/client/api";
 import { abs, sol, usd } from "@/lib/client/format";
@@ -42,7 +42,7 @@ function Glyph({ children }: { children: ReactNode }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.8}
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -54,18 +54,8 @@ function Glyph({ children }: { children: ReactNode }) {
 }
 
 const KIND_ICON: Record<ActivityKind, ReactNode> = {
-  latch: (
-    <Glyph>
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </Glyph>
-  ),
-  unlatch: (
-    <Glyph>
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 7.6-1.7" />
-    </Glyph>
-  ),
+  latch: <KitGlyph>{GLYPHS.lock}</KitGlyph>,
+  unlatch: <KitGlyph>{GLYPHS.open}</KitGlyph>,
   returned: (
     <Glyph>
       <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -88,8 +78,8 @@ const KIND_ICON: Record<ActivityKind, ReactNode> = {
 
 const KIND_TONE: Record<ActivityKind, string> = {
   latch: "bg-forest text-mint",
-  unlatch: "bg-sky text-sky-ink",
-  returned: "bg-sky text-sky-ink",
+  unlatch: "bg-card text-ink-2",
+  returned: "bg-card text-ink-2",
   setup: "bg-card text-ink-2",
   other: "bg-card text-ink-2",
 };
@@ -106,24 +96,22 @@ function amountText(entry: ActivityEntry): string | null {
 function Row({ entry }: { entry: ActivityEntry }) {
   const amount = amountText(entry);
   return (
-    <li className="group flex items-center gap-3 border-t border-line py-[11px] first:border-t-0 sm:gap-4">
+    <li className="group grid grid-cols-[auto_minmax(0,1fr)_auto_28px] items-center gap-3 border-t border-line py-[11px] first:border-t-0 first:pt-0.5">
       <span
         className={`flex size-9 flex-none items-center justify-center rounded-xl ${entry.ok ? KIND_TONE[entry.kind] : "bg-amber text-amber-ink"}`}
       >
         {KIND_ICON[entry.kind]}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <p className="truncate text-[14.5px] font-semibold">{labelOf(entry.kind)}</p>
         <p className="tabular text-[12.5px] text-muted">
           {timeLabel(entry.time)}
           {!entry.ok && <span className="text-amber-ink">{entry.time === null ? "" : " · "}Did not go through</span>}
         </p>
       </div>
-      {amount && (
-        <span className={`tabular text-right text-sm font-semibold whitespace-nowrap ${amount.startsWith("+") ? "text-forest" : ""}`}>
-          {amount}
-        </span>
-      )}
+      <span className={`tabular text-right text-sm font-semibold whitespace-nowrap ${amount?.startsWith("+") ? "text-forest" : ""}`}>
+        {amount}
+      </span>
       <a
         href={`https://solscan.io/tx/${entry.signature}`}
         target="_blank"
@@ -131,9 +119,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
         aria-label={`${labelOf(entry.kind)}${entry.time === null ? "" : ` at ${timeLabel(entry.time)}`}${amount ? `, ${amount}` : ""}: view on Solscan`}
         className="flex size-7 flex-none items-center justify-center rounded-[9px] text-muted transition-[opacity,background-color,color] duration-200 hover:bg-mint hover:text-mint-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-70"
       >
-        <Glyph>
-          <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
-        </Glyph>
+        <KitGlyph className="size-[15px]">{GLYPHS.out}</KitGlyph>
       </a>
     </li>
   );
@@ -201,33 +187,31 @@ function Side({ address, entries }: { address: string; entries: ActivityEntry[] 
     <aside className="grid content-start gap-3.5">
       <section aria-labelledby="month-title" className={panel}>
         <PanelHead title={<span id="month-title">{monthName.format(now)} so far</span>}>
-          <span className="text-xs text-muted">{now.getDate()} day{now.getDate() === 1 ? "" : "s"}</span>
+          <span className="text-[12.5px] text-muted">{now.getDate()} day{now.getDate() === 1 ? "" : "s"}</span>
         </PanelHead>
-        <dl className="tabular grid grid-cols-2 gap-x-3 gap-y-3.5">
+        <dl className="tabular mt-1 grid grid-cols-2 gap-x-3 gap-y-4">
           {rows.map((row) => (
-            <div key={row.label}>
-              <dt className="text-xs text-muted">{row.label}</dt>
-              <dd className={`font-display text-[22px] leading-tight font-medium tracking-[-0.02em] ${"tone" in row ? row.tone : ""}`}>{row.value}</dd>
+            <div key={row.label} className="grid gap-[3px]">
+              <dt className="text-[12px] text-muted">{row.label}</dt>
+              <dd className={`font-display text-[22px] leading-[1.1] font-medium tracking-[-0.02em] ${"tone" in row ? row.tone : ""}`}>{row.value}</dd>
             </div>
           ))}
         </dl>
       </section>
-      <section className={`${panel} grid grid-cols-[32px_minmax(0,1fr)] items-center gap-3`}>
-        <TokenLogo name="phoenix" size={32} />
-        <p className="text-sm">
+      <section className={`${panel} grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1`}>
+        <TokenLogo name="phoenix" size={28} />
+        <p className="text-[13.5px]">
           <b className="block font-semibold">Every move is on chain.</b>
-          <small className="text-[12.5px] text-muted">Open any row to see it on Solscan.</small>
+          <small className="block text-[12.5px] text-muted">Open any row to see it on Solscan.</small>
         </p>
         <a
           href={`https://solscan.io/account/${address}`}
           target="_blank"
           rel="noreferrer"
-          className="press col-span-2 inline-flex h-9 items-center gap-1.5 justify-self-start rounded-full bg-paper px-3.5 text-[13px] font-semibold shadow-[0_0_0_1px_var(--color-decor)] hover:shadow-[0_0_0_1px_var(--color-ink)]"
+          className={`${btnLine} col-span-2 mt-2.5 justify-self-start`}
         >
           Your account
-          <Glyph>
-            <path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4" />
-          </Glyph>
+          <KitGlyph>{GLYPHS.out}</KitGlyph>
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
       </section>
@@ -238,7 +222,7 @@ function Side({ address, entries }: { address: string; entries: ActivityEntry[] 
 // The side panels to the right of the feed on wide screens, staying in view while it scrolls; above it on phones.
 function Columns({ side, children }: { side: ReactNode; children: ReactNode }) {
   return (
-    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3.5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)] lg:items-start lg:gap-6">
+    <div className="mt-3.5 grid grid-cols-[minmax(0,1fr)] gap-3.5 text-[15px] leading-[1.45] lg:mt-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)] lg:items-start lg:gap-6">
       <div className="lg:sticky lg:top-[84px] lg:col-start-2 lg:row-start-1">{side}</div>
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
     </div>
@@ -321,7 +305,13 @@ function ActivityList({ address }: { address: string }) {
   const shown = state.entries.filter((entry) => matchesFilter(entry, filter));
   return (
     <Columns side={side}>
-      <Segmented label="Show" options={FILTER_OPTIONS} value={filter} onChange={setFilter} className="max-w-full" />
+      <Segmented
+        label="Show"
+        options={FILTER_OPTIONS}
+        value={filter}
+        onChange={setFilter}
+        className="no-scrollbar mt-1 mb-0.5 max-w-full overflow-x-auto [&>button]:px-[11px] [&>button]:whitespace-nowrap"
+      />
       {shown.length === 0 ? (
         <p className="mt-8 text-[15px] text-muted">
           {filter === "latches" ? "No latches" : "No unlatches"} in what is loaded so far.
@@ -371,16 +361,22 @@ export function ActivityScreen() {
   return (
     <AppMain>
       <div className="stagger">
-        <Title lead="Every latch, every unlatch.">All of it on chain.</Title>
-        {wallet.address && <ProtectedMoments />}
+        <Title lead="Every latch, every unlatch." className="mt-1.5 mb-3.5 md:mt-2 md:mb-[18px]">
+          All of it on chain.
+        </Title>
+        {wallet.address && (
+          <div className="[&>section]:mt-0">
+            <ProtectedMoments />
+          </div>
+        )}
         {address ? (
           <ActivityList key={address} address={address} />
         ) : !wallet.ready ? (
-          <div className="mt-6">
+          <div className="mt-3.5 lg:mt-5">
             <Skeleton />
           </div>
         ) : (
-          <div className="mt-6">
+          <div className="mt-3.5 lg:mt-5">
             <Panel>
               <p>Sign in to see your activity.</p>
               <button
