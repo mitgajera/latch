@@ -37,7 +37,7 @@ import {
 } from "@/lib/client/format";
 import { stepAmount } from "@/lib/client/amount-step";
 import { countdown, upcomingEvents } from "@/lib/events/calendar";
-import { unstakeAtomsFor } from "@/lib/client/staking";
+import { unstakePlanFor } from "@/lib/client/staking";
 
 const SAFETY_TEXT = { safe: "Very safe", watch: "Watch", danger: "At risk" } as const;
 const STOPS = [25, 50, 75, 100];
@@ -139,16 +139,13 @@ export function LatchCard({
   const usable =
     walletLamports === null ? null : walletLamports > FEE_BUFFER_LAMPORTS ? walletLamports - FEE_BUFFER_LAMPORTS : 0n;
   const overBalance = valid && usable !== null && lamports > usable;
-  // JitoSOL to unstake first when the wallet alone cannot cover the latch, or null when it can (or when
-  // even everything staked would not be enough).
+  // Staked SOL to unstake first when the wallet alone cannot cover the latch, or null when it can (or
+  // when no single holding would be enough).
   const fromStake =
     overBalance && staking && walletLamports !== null && lamports
-      ? unstakeAtomsFor(lamports + FEE_BUFFER_LAMPORTS - walletLamports, BigInt(staking.jitoAtoms), {
-          totalLamports: BigInt(staking.pool.totalLamports),
-          poolTokenSupply: BigInt(staking.pool.poolTokenSupply),
-        })
+      ? unstakePlanFor(lamports + FEE_BUFFER_LAMPORTS - walletLamports, staking)
       : null;
-  const unstakeFirst = fromStake !== null && fromStake > 0n;
+  const unstakeFirst = fromStake !== null && fromStake.atoms > 0n;
   const sharePercent = usable && valid && lamports ? Number(lamports >= usable ? 100n : (lamports * 100n) / usable) : 0;
   const shortOfWallet = overBalance && !unstakeFirst;
 
@@ -269,14 +266,14 @@ export function LatchCard({
     const authority = wallet.address;
     if (!authority || !lamports || !quote || !key) return;
     const shown = quote;
-    const unstakeAtoms = unstakeFirst ? fromStake : null;
+    const unstakeFrom = unstakeFirst ? fromStake : null;
     void send.run(async (setLabel) => {
       // Unstake and latch: two approvals in sequence. The unstake must land before the latch is built.
       let unstaked = false;
-      if (unstakeAtoms) {
+      if (unstakeFrom) {
         if (!wallet.canSign) return { reason: "Sign in to continue. Nothing was sent." };
         setLabel("Preparing the unstake");
-        const swap = await api.stakeTransaction(authority, "unstake", unstakeAtoms);
+        const swap = await api.stakeTransaction(authority, "unstake", unstakeFrom.token, unstakeFrom.atoms);
         setLabel("Confirm the unstake in your wallet");
         try {
           await wallet.signAndSend(swap.transaction);
@@ -414,7 +411,7 @@ export function LatchCard({
             <ReviewRow label={dailyLine(preview.fundingPerDayMicroUsd).label} value={dailyLine(preview.fundingPerDayMicroUsd).value} />
             <ReviewRow label="At risk" value={riskLine(preview.liquidationPriceMicroUsd, SAFETY_TEXT[preview.safety])} />
             {unstakeFirst && walletLamports !== null && lamports !== null && (
-              <ReviewRow label="From your staked SOL" value={`about ${sol(lamports + FEE_BUFFER_LAMPORTS - walletLamports, 3)} SOL`} />
+              <ReviewRow label={`From your ${fromStake?.symbol ?? "staked SOL"}`} value={`about ${sol(lamports + FEE_BUFFER_LAMPORTS - walletLamports, 3)} SOL`} />
             )}
           </ReviewList>
           {unstakeFirst && (

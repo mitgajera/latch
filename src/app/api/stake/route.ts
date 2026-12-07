@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return json(await stakingSummary(authority));
   } catch (error) {
     if (error instanceof UserError || error instanceof ConfigError) return handleError(error);
-    // Anything else here is a failed chain read (the wallet or Jito's pool), not Phoenix.
+    // Anything else here is a failed chain read (the wallet or a token's rate account), not Phoenix.
     console.error(error);
     return json({ error: "Could not reach the Solana network. Please try again." }, 502);
   }

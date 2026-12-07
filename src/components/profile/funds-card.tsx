@@ -56,17 +56,18 @@ export function FundsCard({
     lines.push({ key: "wallet", logo: "sol", label: "In your wallet", detail: "Yours to send or latch", lamports: wallet, microUsd: worth(wallet), shown: solText(wallet) });
   }
 
-  const staked = staking ? BigInt(staking.jitoValueLamports) : 0n;
-  if (staking && staked > 0n) {
-    const atoms = BigInt(staking.jitoAtoms);
+  for (const token of staking?.tokens ?? []) {
+    const atoms = BigInt(token.atoms);
+    if (atoms === 0n) continue;
+    const value = token.valueLamports === null ? null : BigInt(token.valueLamports);
     lines.push({
-      key: "staked",
-      logo: "jitosol",
-      label: "Staked",
-      detail: `${sol(atoms, 4)} JitoSOL, worth ${solText(staked)}`,
-      lamports: staked,
-      microUsd: worth(staked),
-      shown: solText(staked),
+      key: `staked-${token.id}`,
+      logo: token.id,
+      label: `Staked as ${token.symbol}`,
+      detail: value === null ? `${sol(atoms, 4)} ${token.symbol}, value not available right now` : `${sol(atoms, 4)} ${token.symbol}, worth ${solText(value)}`,
+      lamports: value ?? 0n,
+      microUsd: value === null ? null : worth(value),
+      shown: value === null ? `${sol(atoms, 4)} ${token.symbol}` : solText(value),
       action: <MoreLink href="/app/earn">Unstake</MoreLink>,
     });
   }

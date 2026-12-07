@@ -2,7 +2,7 @@ import { AccountRole, address, generateKeyPairSigner, getAddressEncoder, type Ad
 import { beforeAll, describe, expect, it } from "vitest";
 import type { RpcClient } from "@/lib/phoenix/settlement";
 import fixture from "./fixtures/jupiter-stake.json";
-import { JITOSOL_MINT } from "./pool";
+import { stakeToken } from "./tokens";
 import {
   JUPITER_PROGRAM,
   MAX_COMPUTE_UNITS,
@@ -25,6 +25,8 @@ import {
   type StakePlan,
 } from "./swap";
 
+const JITOSOL_MINT = stakeToken("jitosol").mint;
+
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -46,7 +48,8 @@ const fresh = async () => (await generateKeyPairSigner()).address;
 interface World {
   authority: string;
   wrappedSolAccount: string;
-  jitoAccount: string;
+  tokenAccount: string;
+  tokenMint: string;
   stranger: string;
   strangerToken: string;
   eventAuthority: string;
@@ -56,7 +59,7 @@ interface World {
 let w: World;
 beforeAll(async () => {
   const authority = await fresh();
-  const accounts = await stakeAccounts(authority);
+  const accounts = await stakeAccounts(authority, JITOSOL_MINT);
   w = {
     ...accounts,
     stranger: await fresh(),
@@ -84,8 +87,8 @@ interface RouteOptions {
 
 function routeIx(direction: StakeDirection, o: RouteOptions = {}): JupiterInstruction {
   const kind = o.kind ?? "route";
-  const source = direction === "stake" ? w.wrappedSolAccount : w.jitoAccount;
-  const destination = direction === "stake" ? w.jitoAccount : w.wrappedSolAccount;
+  const source = direction === "stake" ? w.wrappedSolAccount : w.tokenAccount;
+  const destination = direction === "stake" ? w.tokenAccount : w.wrappedSolAccount;
   const inMint = direction === "stake" ? WRAPPED_SOL_MINT : JITOSOL_MINT;
   const outMint = direction === "stake" ? JITOSOL_MINT : WRAPPED_SOL_MINT;
   const plan = [...u32(1), 0xa5, 0x01, 100, 0, 1];
@@ -148,7 +151,7 @@ function stakeResponse(over: Partial<JupiterSwapInstructions> = {}, route: Route
   return {
     tokenLedgerInstruction: null,
     computeBudgetInstructions: [limitIx(170_000), priceIx(9_000n)],
-    setupInstructions: [createAta(w.wrappedSolAccount, WRAPPED_SOL_MINT), createAta(w.jitoAccount, JITOSOL_MINT), wrap(), sync()],
+    setupInstructions: [createAta(w.wrappedSolAccount, WRAPPED_SOL_MINT), createAta(w.tokenAccount, JITOSOL_MINT), wrap(), sync()],
     swapInstruction: routeIx("stake", route),
     cleanupInstruction: unwrap(),
     otherInstructions: [],
@@ -170,7 +173,8 @@ function unstakeResponse(over: Partial<JupiterSwapInstructions> = {}, route: Rou
 const expectStake = (over: Partial<StakeExpectation> = {}): StakeExpectation => ({
   authority: w.authority,
   wrappedSolAccount: w.wrappedSolAccount,
-  jitoAccount: w.jitoAccount,
+  tokenAccount: w.tokenAccount,
+  tokenMint: w.tokenMint,
   direction: "stake",
   amountIn: STAKE_IN,
   minOut: 75_000_000n,
@@ -246,7 +250,7 @@ describe("assertStakeSwap", () => {
     expect(swap.guaranteedOut).toBe(GUARANTEED);
     expect(swap.computeUnitLimit).toBe(170_000);
     expect(swap.microLamportsPerUnit).toBe(9_000n);
-    expect(swap.createdAccounts).toEqual([w.wrappedSolAccount, w.jitoAccount]);
+    expect(swap.createdAccounts).toEqual([w.wrappedSolAccount, w.tokenAccount]);
     // Compute budget is dropped here and rebuilt by Latch: setup (4), swap, cleanup.
     expect(swap.instructions).toHaveLength(6);
   });
@@ -262,7 +266,7 @@ describe("assertStakeSwap", () => {
   });
 
   it("accepts Jupiter's real answer for its own user", async () => {
-    const accounts = await stakeAccounts(fixture.user);
+    const accounts = await stakeAccounts(fixture.user, JITOSOL_MINT);
     const expected: StakeExpectation = {
       ...accounts,
       direction: "stake",
@@ -298,16 +302,16 @@ describe("assertStakeSwap", () => {
 
   it("refuses creating a token account that is not the user's own wrapped SOL or JitoSOL account", () => {
     const cases = [
-      createAta(w.jitoAccount, JITOSOL_MINT, w.authority, w.stranger),
+      createAta(w.tokenAccount, JITOSOL_MINT, w.authority, w.stranger),
       createAta(w.strangerToken, JITOSOL_MINT),
-      createAta(w.jitoAccount, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+      createAta(w.tokenAccount, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
       createAta(w.wrappedSolAccount, JITOSOL_MINT),
-      { ...createAta(w.jitoAccount, JITOSOL_MINT), data: b64([2]) },
+      { ...createAta(w.tokenAccount, JITOSOL_MINT), data: b64([2]) },
     ];
     for (const bad of cases) {
       expect(() => assertStakeSwap(stakeResponse({ setupInstructions: [bad, wrap(), sync()] }), expectStake())).toThrow();
     }
-    const twice = [createAta(w.jitoAccount, JITOSOL_MINT), createAta(w.jitoAccount, JITOSOL_MINT, w.authority, w.authority, false), wrap(), sync()];
+    const twice = [createAta(w.tokenAccount, JITOSOL_MINT), createAta(w.tokenAccount, JITOSOL_MINT, w.authority, w.authority, false), wrap(), sync()];
     expect(() => assertStakeSwap(stakeResponse({ setupInstructions: twice }), expectStake())).toThrow(/twice/);
   });
 
@@ -323,7 +327,7 @@ describe("assertStakeSwap", () => {
   });
 
   it("refuses setup instructions for any other program or token instruction", () => {
-    const transfer = { programId: TOKEN, accounts: [meta(w.jitoAccount, false, true), meta(w.strangerToken, false, true), meta(w.authority, true)], data: b64([3, ...u64(1n)]) };
+    const transfer = { programId: TOKEN, accounts: [meta(w.tokenAccount, false, true), meta(w.strangerToken, false, true), meta(w.authority, true)], data: b64([3, ...u64(1n)]) };
     expect(() => assertStakeSwap(stakeResponse({ setupInstructions: [transfer] }), expectStake())).toThrow(/unexpected program/);
     expect(() => assertStakeSwap(stakeResponse({ setupInstructions: [sync(w.strangerToken)] }), expectStake())).toThrow(/unexpected program/);
     const memo = { programId: "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", accounts: [], data: b64([1]) };
@@ -357,7 +361,7 @@ describe("assertStakeSwap", () => {
     expect(run(swap(6, w.strangerToken))).toThrow(/platform fee account/);
     expect(run(swap(8, w.stranger))).toThrow(/program account/);
     // An explicit payout to the user's own account is the same as none.
-    expect(() => assertStakeSwap(swap(4, w.jitoAccount), expectStake())).not.toThrow();
+    expect(() => assertStakeSwap(swap(4, w.tokenAccount), expectStake())).not.toThrow();
 
     expect(run(swap(2, w.stranger, "shared"))).toThrow();
     expect(run(swap(3, w.strangerToken, "shared"))).toThrow(/source account/);
@@ -379,7 +383,7 @@ describe("assertStakeSwap", () => {
   it("refuses a cleanup that sends the wrapped SOL elsewhere or does anything else", () => {
     expect(() => assertStakeSwap(stakeResponse({ cleanupInstruction: unwrap(w.stranger) }), expectStake())).toThrow(/cleanup/);
     expect(() => assertStakeSwap(stakeResponse({ cleanupInstruction: sync() }), expectStake())).toThrow(/cleanup/);
-    const closeJito = { ...unwrap(), accounts: [meta(w.jitoAccount, false, true), meta(w.authority, false, true), meta(w.authority, true)] };
+    const closeJito = { ...unwrap(), accounts: [meta(w.tokenAccount, false, true), meta(w.authority, false, true), meta(w.authority, true)] };
     expect(() => assertStakeSwap(stakeResponse({ cleanupInstruction: closeJito }), expectStake())).toThrow(/cleanup/);
   });
 
@@ -420,7 +424,7 @@ describe("planStakeSwap", () => {
     expect(plan.lookupTables).toEqual([w.pool]);
     expect(plan.instructions.map((ix) => ix.programAddress)).toEqual([COMPUTE_BUDGET, COMPUTE_BUDGET, ATA, ATA, SYSTEM, TOKEN, JUPITER_PROGRAM, TOKEN]);
     expect(plan.writableAccounts).toEqual([w.pool]);
-    expect(plan.createdAccounts).toEqual([w.wrappedSolAccount, w.jitoAccount]);
+    expect(plan.createdAccounts).toEqual([w.wrappedSolAccount, w.tokenAccount]);
     expect(plan.priorityFeeLamports).toBe((170_000n * 9_000n + 999_999n) / 1_000_000n);
     expect(plan.instructions[6].accounts?.[1]).toEqual({ address: w.authority, role: AccountRole.READONLY_SIGNER });
   });
@@ -465,7 +469,7 @@ describe("assertStakeSimulation", () => {
     instructions: [],
     lookupTables: [],
     guaranteedOut: GUARANTEED,
-    createdAccounts: [address(w.wrappedSolAccount), address(w.jitoAccount)],
+    createdAccounts: [address(w.wrappedSolAccount), address(w.tokenAccount)],
     priorityFeeLamports: 1_000n,
     writableAccounts: [],
     ...over,
@@ -476,7 +480,7 @@ describe("assertStakeSimulation", () => {
   it("passes a stake that costs the SOL staked plus fees and the new JitoSOL account's rent", async () => {
     const { rpc, calls } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE - STAKE_IN - FEE - 1_000n - RENT), closed, token(GUARANTEED)]);
     await expect(run(rpc)).resolves.toBeUndefined();
-    expect(calls[0]).toMatchObject({ sigVerify: false, replaceRecentBlockhash: true, minContextSlot: 42n, accounts: { addresses: [w.authority, w.wrappedSolAccount, w.jitoAccount] } });
+    expect(calls[0]).toMatchObject({ sigVerify: false, replaceRecentBlockhash: true, minContextSlot: 42n, accounts: { addresses: [w.authority, w.wrappedSolAccount, w.tokenAccount] } });
   });
 
   it("refuses a stake that takes even one lamport more", async () => {
@@ -505,7 +509,7 @@ describe("assertStakeSimulation", () => {
 
   it("refuses a stake that gives back less JitoSOL than the swap guarantees", async () => {
     const { rpc } = fakeRpc([wallet(BEFORE), null, null], [wallet(BEFORE - STAKE_IN - FEE), closed, token(GUARANTEED - 1n)]);
-    await expect(run(rpc)).rejects.toThrow(/less JitoSOL/);
+    await expect(run(rpc)).rejects.toThrow(/less of the token/);
   });
 
   it("refuses a transaction that fails in simulation or reports no wallet", async () => {
@@ -545,7 +549,7 @@ describe("assertStakeSimulation", () => {
 
   it("refuses an unstake that takes more JitoSOL than asked or brings back too little SOL", async () => {
     const { rpc } = fakeRpc([wallet(BEFORE), null, token(80_000_000n)], [wallet(BEFORE + 64_000_000n), closed, token(30_000_000n - 1n)]);
-    await expect(run(rpc, unstakePlan())).rejects.toThrow(/more JitoSOL/);
+    await expect(run(rpc, unstakePlan())).rejects.toThrow(/more of the token/);
     const { rpc: short } = fakeRpc([wallet(BEFORE), null, token(80_000_000n)], [wallet(BEFORE + 64_000_000n - FEE - 1_000n - 1n), closed, token(30_000_000n)]);
     await expect(run(short, unstakePlan())).rejects.toThrow(/less SOL/);
     // An unstake never creates a JitoSOL account, so it gets no rent allowance for one.
@@ -561,10 +565,10 @@ describe("assertStakeSimulation", () => {
 
 describe("stakeAccounts", () => {
   it("derives the user's own token accounts", async () => {
-    const accounts = await stakeAccounts(fixture.user);
+    const accounts = await stakeAccounts(fixture.user, JITOSOL_MINT);
     const swap = fixture.response.swapInstruction.accounts;
     expect(swap[2].pubkey).toBe(accounts.wrappedSolAccount);
-    expect(swap[3].pubkey).toBe(accounts.jitoAccount);
+    expect(swap[3].pubkey).toBe(accounts.tokenAccount);
     expect(accounts.authority).toBe(fixture.user as Address);
   });
 });

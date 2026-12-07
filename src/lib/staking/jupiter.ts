@@ -1,4 +1,4 @@
-import { JITOSOL_MINT } from "./pool";
+import type { StakeToken } from "./tokens";
 import { WRAPPED_SOL_MINT, type JupiterSwapInstructions, type StakeDirection } from "./swap";
 
 // Jupiter's free swap API, asked with plain fetch: a quote, then the instructions for that quote. Nothing
@@ -37,12 +37,12 @@ async function ask<T>(fetcher: Fetcher, url: string, init?: RequestInit): Promis
   return (await response.json()) as T;
 }
 
-export function swapMints(direction: StakeDirection) {
-  return direction === "stake" ? { inputMint: WRAPPED_SOL_MINT, outputMint: JITOSOL_MINT } : { inputMint: JITOSOL_MINT, outputMint: WRAPPED_SOL_MINT };
+export function swapMints(direction: StakeDirection, tokenMint: string) {
+  return direction === "stake" ? { inputMint: WRAPPED_SOL_MINT, outputMint: tokenMint } : { inputMint: tokenMint, outputMint: WRAPPED_SOL_MINT };
 }
 
-export function assertQuote(quote: JupiterQuote, direction: StakeDirection, amountIn: bigint): void {
-  const { inputMint, outputMint } = swapMints(direction);
+export function assertQuote(quote: JupiterQuote, direction: StakeDirection, tokenMint: string, amountIn: bigint): void {
+  const { inputMint, outputMint } = swapMints(direction, tokenMint);
   if (quote.inputMint !== inputMint || quote.outputMint !== outputMint) throw new Error("Jupiter quoted a different pair");
   if (quote.swapMode !== "ExactIn" || quote.inAmount !== amountIn.toString()) throw new Error("Jupiter quoted a different amount");
   if (quote.platformFee) throw new Error("Jupiter quoted a platform fee");
@@ -51,24 +51,27 @@ export function assertQuote(quote: JupiterQuote, direction: StakeDirection, amou
 
 export async function fetchStakeSwap(
   direction: StakeDirection,
+  tokenMint: string,
   authority: string,
   amountIn: bigint,
   slippageBps: bigint,
   fetcher: Fetcher = fetch,
   apiUrl = JUPITER_SWAP_API,
 ): Promise<{ quote: JupiterQuote; instructions: JupiterSwapInstructions }> {
-  const { inputMint, outputMint } = swapMints(direction);
+  const { inputMint, outputMint } = swapMints(direction, tokenMint);
   const params = new URLSearchParams({
     inputMint,
     outputMint,
     amount: amountIn.toString(),
     slippageBps: slippageBps.toString(),
     swapMode: "ExactIn",
-    restrictIntermediateTokens: "true",
+    // One hop, SOL straight to the token or back. A route through another token can make the user's
+    // wallet open an account for that token, which the swap checks refuse.
+    onlyDirectRoutes: "true",
     maxAccounts: String(MAX_ACCOUNTS),
   });
   const quote = await ask<JupiterQuote>(fetcher, `${apiUrl}/quote?${params}`);
-  assertQuote(quote, direction, amountIn);
+  assertQuote(quote, direction, tokenMint, amountIn);
   const instructions = await ask<JupiterSwapInstructions>(fetcher, `${apiUrl}/swap-instructions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -83,12 +86,23 @@ export async function fetchStakeSwap(
   return { quote, instructions };
 }
 
-// Jito's own figure for the pool's yearly rate, as a fraction (0.049 is 4.9%). Null when it cannot be read.
-export async function fetchJitoYearlyRate(fetcher: Fetcher = fetch): Promise<number | null> {
+export const YIELDS_API = "https://yields.llama.fi/chart";
+// A yield older than this is stale, and none is shown.
+const MAX_YIELD_AGE_MS = 3 * 24 * 60 * 60_000;
+
+// The token's latest staking yield from DefiLlama, as a fraction (0.052 is 5.2%). Null when it cannot be
+// read, is stale, or is not a believable staking rate.
+export async function fetchYearlyRate(token: StakeToken, fetcher: Fetcher = fetch, now = Date.now()): Promise<number | null> {
   try {
-    const stats = await ask<{ apy?: { data: number }[] }>(fetcher, "https://kobe.mainnet.jito.network/api/v1/stake_pool_stats");
-    const latest = stats.apy?.at(-1)?.data;
-    return typeof latest === "number" && Number.isFinite(latest) && latest > 0 && latest < 0.5 ? latest : null;
+    const response = await fetcher(`${YIELDS_API}/${token.yieldPool}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { data?: { timestamp?: string; apyBase?: number | null; apy?: number | null }[] };
+    const latest = body.data?.at(-1);
+    const percent = latest?.apyBase || latest?.apy;
+    const at = Date.parse(String(latest?.timestamp));
+    if (typeof percent !== "number" || !Number.isFinite(percent) || percent <= 0 || percent >= 50) return null;
+    if (!(now - at < MAX_YIELD_AGE_MS)) return null;
+    return percent / 100;
   } catch {
     return null;
   }
