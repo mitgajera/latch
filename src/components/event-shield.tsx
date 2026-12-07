@@ -5,6 +5,7 @@ import { EventMoves } from "./event-moves";
 import { EventNews } from "./event-news";
 import { FearGauge } from "./fear-gauge";
 import { ShieldBacktest } from "./shield-backtest";
+import { VenueRates } from "./venue-rates";
 import { AutoShield } from "./shield-auto";
 import { AutoTrigger } from "./trigger-auto";
 import { EMPTY_BRIEFING, fetchBriefing, type BriefingJson } from "@/lib/client/briefing";
@@ -551,6 +552,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         <FearGauge now={now} />
         <EventMoves now={now} briefing={briefing} />
         <ShieldBacktest />
+        <VenueRates />
       </div>
 
       <EventNews headlines={briefing.headlines} now={now} />

@@ -2,7 +2,13 @@ import type { Authority } from "@ellipsis-labs/rise";
 import { createSolanaRpc, type Signature } from "@solana/kit";
 import {
   DROP_CHOICES,
+  EARN_CHOICES,
+  EARN_FLOOR_PERCENT,
+  EARN_MAX_HOURS,
+  EARN_WINDOW_HOURS,
   MAX_HOURS_CHOICES,
+  earnTriggered,
+  recentYearly,
   ODDS_CHOICES,
   belowPercent,
   levelBelow,
@@ -16,6 +22,8 @@ import { RateLimiter, enforce } from "@/server/rate-limit";
 import { accountSummary, marketSummary, phoenixContext } from "@/server/latch-service";
 import { solOddsAt } from "@/server/odds-service";
 import { requireOwner } from "./privy-auth";
+import { recentRates } from "./guard-service";
+import { yearlyPercent } from "@/lib/latch/guard";
 import { autoLatch, autoUnlatch, automationFor, readyToLatch } from "./automation";
 import { AutopilotOff, keeperConfigured } from "./keeper";
 import { signerConfig, type SignerConfig } from "./privy-signer";
@@ -91,6 +99,16 @@ async function levelOdds(price: bigint) {
   );
 }
 
+// The recent average yearly rate for the setup screen, or null when Phoenix's history is not available.
+async function currentYearly(): Promise<number | null> {
+  const rates = await recentRates(EARN_WINDOW_HOURS * 2).catch(() => []);
+  const value = recentYearly(
+    rates.map((r) => ({ timestamp: r.timestamp, yearlyPercent: yearlyPercent(r.percentPerHour) })),
+    Math.floor(Date.now() / 1000),
+  );
+  return value === null ? null : Math.round(value * 10) / 10;
+}
+
 export async function triggerOverview(request: Request, authority: Authority) {
   const owner = await requireOwner(request, authority);
   const { signer } = ready();
@@ -105,6 +123,9 @@ export async function triggerOverview(request: Request, authority: Authority) {
     priceMicroUsd: markPriceMicroUsd,
     levels: await levelOdds(markPriceMicroUsd),
     oddsChoices: ODDS_CHOICES,
+    earnChoices: EARN_CHOICES,
+    earnFloorPercent: EARN_FLOOR_PERCENT,
+    earningYearlyNow: await currentYearly(),
     maxHoursChoices: MAX_HOURS_CHOICES,
     triggers: (await listTriggers(authority, 5)).map(publicTrigger),
   };
@@ -118,8 +139,10 @@ export async function createTrigger(
   const owner = await requireOwner(request, authority);
   const { signer, queue } = ready();
   enforce(createByWallet, `wallet:${authority}`);
-  if (!(DROP_CHOICES as readonly number[]).includes(input.dropPercent)) throw new UserError("Pick how far SOL would fall.", 422);
-  if (!(MAX_HOURS_CHOICES as readonly number[]).includes(input.maxHours)) throw new UserError("Pick how long to stay latched at most.", 422);
+  const earn = input.kind === "earn";
+  if (earn && !(EARN_CHOICES as readonly number[]).includes(input.thresholdPercent ?? -1)) throw new UserError("Pick the yearly rate that should trigger it.", 422);
+  if (!earn && !(DROP_CHOICES as readonly number[]).includes(input.dropPercent)) throw new UserError("Pick how far SOL would fall.", 422);
+  if (!earn && !(MAX_HOURS_CHOICES as readonly number[]).includes(input.maxHours)) throw new UserError("Pick how long to stay latched at most.", 422);
   if (input.kind === "odds" && !(ODDS_CHOICES as readonly number[]).includes(input.thresholdPercent ?? -1)) {
     throw new UserError("Pick the odds that should trigger it.", 422);
   }
@@ -130,16 +153,16 @@ export async function createTrigger(
   if (!state.ok) throw new UserError(state.reason.replace(", so nothing was done", "").replace(", so it left things as they were", ""), 409);
 
   const { markPriceMicroUsd } = await marketSummary();
-  const level = levelBelow(markPriceMicroUsd, input.dropPercent);
+  const level = earn ? 0n : levelBelow(markPriceMicroUsd, input.dropPercent);
   await upsertSchedule(queue, SCHEDULE_ID, triggerCallbackUrl(), "*/5 * * * *");
   try {
     const trigger = await insertTrigger({
       authority,
       kind: input.kind,
       levelMicroUsd: level,
-      thresholdPercent: input.kind === "odds" ? input.thresholdPercent : null,
+      thresholdPercent: input.kind === "price" ? null : input.thresholdPercent,
       lamports: input.lamports,
-      maxHours: input.maxHours,
+      maxHours: earn ? EARN_MAX_HOURS : input.maxHours,
       signing,
     });
     return publicTrigger(trigger);
@@ -282,6 +305,19 @@ export async function runTriggers(now = Date.now()): Promise<Record<string, stri
     return oddsByLevel.get(key) ?? null;
   };
 
+  // Earn Autopilot: the average yearly rate of the last few settled hours, read once per run.
+  let yearly: number | null | undefined;
+  const earnRate = async () => {
+    if (yearly === undefined) {
+      const rates = await recentRates(EARN_WINDOW_HOURS * 2).catch(() => []);
+      yearly = recentYearly(
+        rates.map((r) => ({ timestamp: r.timestamp, yearlyPercent: yearlyPercent(r.percentPerHour) })),
+        Math.floor(now / 1000),
+      );
+    }
+    return yearly;
+  };
+
   const outcome: Record<string, string> = {};
   const started = Date.now();
   for (const t of triggers) {
@@ -304,13 +340,19 @@ export async function runTriggers(now = Date.now()): Promise<Record<string, stri
       const fired =
         t.kind === "price"
           ? priceTriggered(markPriceMicroUsd, t.levelMicroUsd)
-          : oddsTriggered((await below(t.levelMicroUsd)) ?? -1, t.thresholdPercent ?? 101);
+          : t.kind === "earn"
+            ? earnTriggered((await earnRate()) ?? -Infinity, t.thresholdPercent ?? Infinity)
+            : oddsTriggered((await below(t.levelMicroUsd)) ?? -1, t.thresholdPercent ?? 101);
       outcome[t.id] = fired ? await lock(signer, t) : "waiting";
     } else if (t.status === "locked" && t.lockedAt) {
-      const odds = t.kind === "odds" ? await below(t.levelMicroUsd) : null;
+      const odds = t.kind === "odds" ? await below(t.levelMicroUsd) : t.kind === "earn" ? await earnRate() : null;
       const timeUp = now - t.lockedAt.getTime() >= t.maxHours * 3_600_000;
       if (shouldRelease({ kind: t.kind, thresholdPercent: t.thresholdPercent, maxHours: t.maxHours, lockedAt: t.lockedAt.getTime() }, now, odds)) {
-        const reason = timeUp ? "Its time was up, so Latch unlatched for you." : "The market calmed down, so Latch unlatched for you.";
+        const reason = timeUp
+          ? "Its time was up, so Latch unlatched for you."
+          : t.kind === "earn"
+            ? "Holding the price stopped paying well, so Latch unlatched for you."
+            : "The market calmed down, so Latch unlatched for you.";
         outcome[t.id] = await release(signer, t, reason);
       } else outcome[t.id] = "holding";
     }

@@ -12,10 +12,10 @@ export async function POST(request: Request) {
     const body = await readBody(request);
     const authority = requireAddress(body.authority, "authority") as Authority;
     if (body.kind === undefined) return json(await triggerOverview(request, authority));
-    if (body.kind !== "odds" && body.kind !== "price") throw new UserError("kind must be odds or price");
+    if (body.kind !== "odds" && body.kind !== "price" && body.kind !== "earn") throw new UserError("kind must be odds, price or earn");
     if (typeof body.dropPercent !== "number" || typeof body.maxHours !== "number") throw new UserError("dropPercent and maxHours must be numbers");
-    const thresholdPercent = body.kind === "odds" ? body.thresholdPercent : null;
-    if (body.kind === "odds" && typeof thresholdPercent !== "number") throw new UserError("thresholdPercent must be a number");
+    const thresholdPercent = body.kind === "price" ? null : body.thresholdPercent;
+    if (body.kind !== "price" && typeof thresholdPercent !== "number") throw new UserError("thresholdPercent must be a number");
     return json(
       await createTrigger(request, authority, {
         kind: body.kind,
