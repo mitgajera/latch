@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Figure } from "./figure";
 import { PanelHead, Tag, TokenLogo, panel } from "./kit";
 import { ChartState } from "./state-panel";
 import { fetchGauge, type GaugeJson } from "@/lib/client/gauge";
@@ -153,7 +154,7 @@ function Gauge({ gauge, day }: { gauge: Available; day: string }) {
     <>
       <p className="flex flex-wrap items-baseline gap-2.5 text-[13.5px] text-ink-2">
         <span className="tabular font-display text-[36px] leading-none font-medium tracking-[-0.03em] whitespace-nowrap text-ink">
-          {bigChance(point.belowPercent)}
+          <Figure value={point.belowPercent} format={bigChance} animate="roll" />
         </span>
         <span>
           chance SOL closes below <b className="tabular font-semibold">{strike}</b> {day}

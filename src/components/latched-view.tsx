@@ -249,7 +249,12 @@ export function LatchedCard({
             </StepHeading>
             <p className="mt-1 text-sm leading-relaxed text-muted">Your SOL goes back to your wallet and moves with the market again.</p>
             <div className="mt-[18px] mb-0.5 flex items-baseline gap-2">
-              <span className="tabular font-display text-[44px] leading-none font-medium tracking-[-0.035em]">{sol(plan.withdrawNowLamports, 3)}</span>
+              <Figure
+                value={Number(plan.withdrawNowLamports)}
+                format={(lamports) => sol(BigInt(Math.round(lamports)), 3)}
+                animate="roll"
+                className="font-display text-[44px] leading-none font-medium tracking-[-0.035em]"
+              />
               <span className="text-[15px] text-muted">SOL back</span>
             </div>
             <ReviewList className="mt-3.5">

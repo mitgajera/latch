@@ -11,6 +11,7 @@ import { VenueRates } from "@/components/venue-rates";
 import { annualizedPercent } from "@/lib/latch/rate";
 
 const DAYS_PER_YEAR = 365;
+const earnedText = (dollars: number) => `${dollars < 0 ? "-" : ""}$${Math.abs(dollars).toFixed(6)}`;
 const DAY_MS = 86_400_000;
 
 // The live yearly rate as a big figure: the number large, "% a year" small beside it.
@@ -49,7 +50,7 @@ function EarnedPanel({ pending, perDay }: { pending: string; perDay: string }) {
       <div>
         <p className="text-[13px] text-muted">Earned so far</p>
         <p className={`tabular text-[26px] leading-[1.1] font-medium tracking-[-0.02em] ${value < 0 ? "text-amber-ink" : ""}`}>
-          {value < 0 ? "-" : ""}${Math.abs(value).toFixed(6)}
+          <Figure value={value} format={earnedText} animate="roll" />
         </p>
         <p className="tabular mt-1 text-xs text-muted">
           {daily < 0 ? "Costs" : "Earns"} about ${(Math.abs(daily) / 1e6).toFixed(Math.abs(daily) < 10_000 ? 4 : 2)} a day at this pace

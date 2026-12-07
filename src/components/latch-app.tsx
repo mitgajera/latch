@@ -245,7 +245,7 @@ function Saved({ summary, priceMicroUsd }: { summary: Extract<Account, { status:
   const diff = BigInt(summary.heldValueMicroUsd) - marketNow;
   return (
     <Stat label={diff >= 0n ? "Saved" : "SOL is up"} sub={diff >= 0n ? "by protection" : "since you latched"}>
-      <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" cents="small" />
+      <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="enter" cents="small" />
     </Stat>
   );
 }
@@ -332,10 +332,10 @@ export function HomeScreen() {
             <div className="order-3 animate-rise [animation-delay:180ms] lg:order-none">
               <Stats>
                 <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`} href="/app/profile#funds">
-                  <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
+                  <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="enter" cents="small" />
                 </Stat>
                 <Stat label={BigInt(latched.fundingPerDayMicroUsd) < 0n ? "Costing" : "Earning"} sub="a year, now">
-                  {rate === null ? "‒" : formatAnnualPercent(Math.abs(rate))}
+                  {rate === null ? "‒" : <Figure value={Math.abs(rate)} format={formatAnnualPercent} animate="enter" />}
                 </Stat>
                 <Saved summary={latched} priceMicroUsd={price} />
               </Stats>
@@ -377,13 +377,13 @@ export function HomeScreen() {
             <Stats>
               <Stat label="In wallet" sub={walletLamports === null ? "sign in to see" : `${sol(walletLamports, 3)} SOL`} href={walletLamports === null ? undefined : "/app/profile#funds"}>
                 {walletLamports !== null && price ? (
-                  <Figure value={Number((walletLamports * BigInt(price)) / 1_000_000_000n)} format={microUsd} animate="roll" cents="small" />
+                  <Figure value={Number((walletLamports * BigInt(price)) / 1_000_000_000n)} format={microUsd} animate="enter" cents="small" />
                 ) : (
                   "‒"
                 )}
               </Stat>
               <Stat label={rate !== null && rate < 0 ? "Latched costs" : "Latched earns"} sub="a year, now">
-                {rate === null ? "‒" : formatAnnualPercent(Math.abs(rate))}
+                {rate === null ? "‒" : <Figure value={Math.abs(rate)} format={formatAnnualPercent} animate="enter" />}
               </Stat>
               <Stat label="Next moment" sub={events[0] ? events[0].title : "calendar"}>
                 {events[0] && now !== null ? shortCountdown(events[0].at, now) : "‒"}
