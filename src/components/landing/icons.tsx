@@ -124,7 +124,7 @@ export function SolMark({ style }: { style?: React.CSSProperties }) {
   );
 }
 
-export type TokName = "phoenix" | "solflare" | "backpack" | "world" | "kalshi" | "polymarket" | "jitosol" | "helius";
+export type TokName = "phoenix" | "solflare" | "backpack" | "world" | "kalshi" | "polymarket" | "helius" | "jitosol" | "hsol" | "msol" | "jupsol" | "inf" | "bsol";
 
 export function Tok({ name, className = "", style, title }: { name: TokName; className?: string; style?: React.CSSProperties; title?: string }) {
   return <span className={`tok ${className}`} title={title} style={{ backgroundImage: `url(/logos/${name}.webp)`, ...style }} />;

@@ -287,8 +287,7 @@ html:has(.lnd) { scroll-behavior: smooth; overflow-x: clip; }
 .lnd .via { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .lnd .fan { position: relative; height: 84px; }
 .lnd .fan .tok { position: absolute; top: 14px; width: 56px; height: 56px; left: calc(var(--k) * 38px); box-shadow: 0 0 0 3px var(--paper), 0 10px 20px -10px rgba(0,0,0,.35); transition: transform .6s var(--spring); }
-.lnd .fan-l { position: absolute; left: 72px; top: 14px; height: 56px; display: flex; align-items: center; font-size: 14px; color: var(--ink-2); }
-@media (hover: hover) { .lnd .b:hover .fan .tok { transform: translateY(-4px); } }
+@media (hover: hover) { .lnd .b:hover .fan .tok { transform: translateX(calc(var(--k) * 12px)) translateY(-4px); } }
 .lnd .demo { position: relative; height: 70px; margin: 0 13px; }
 .lnd .demo .track { position: absolute; left: 0; right: 0; top: 34px; height: 5px; border-radius: 9px; background: var(--grid); }
 .lnd .demo .fill { position: absolute; left: 0; top: 34px; height: 5px; border-radius: 9px; background: var(--forest); width: var(--p, 50%); transition: width .6s var(--expo); }

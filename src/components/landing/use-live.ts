@@ -6,6 +6,7 @@ import { fetchGauge } from "@/lib/client/gauge";
 import { chanceBelow } from "../home-signals";
 import { fetchProof, type ProofEntryJson } from "@/lib/client/proof";
 import { fetchBacktest, type BacktestJson } from "@/lib/client/backtest";
+import { api } from "@/lib/client/api";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -102,4 +103,27 @@ export function useBacktest(): BacktestJson | null {
     };
   }, []);
   return data;
+}
+
+// The lowest and highest yearly rate across the staked tokens, as "4.8 to 5.7%". Null until read, or when
+// none could be.
+export function useStakeYieldRange(): string | null {
+  const [range, setRange] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .stakeYields()
+      .then(({ tokens }) => {
+        const rates = tokens.map((token) => token.yearlyRate).filter((rate): rate is number => rate !== null);
+        if (!alive || rates.length === 0) return;
+        const low = (Math.min(...rates) * 100).toFixed(1);
+        const high = (Math.max(...rates) * 100).toFixed(1);
+        setRange(low === high ? `${low}%` : `${low} to ${high}%`);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return range;
 }

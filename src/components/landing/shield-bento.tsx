@@ -4,11 +4,11 @@ import { useCallback, useId, useState, type CSSProperties } from "react";
 import { usd } from "@/lib/client/format";
 import { closeDayText } from "@/lib/events/gauge";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
-import { Ico, Roll, Tok } from "./icons";
+import { Ico, Roll, Tok, type TokName } from "./icons";
 import { exampleFloor, oddsShort, splitLeft, timeline, timelineLabels, TIMELINE_DAYS } from "./landing-data";
 import { useEvery } from "./motion";
 import { solPrice, useMarket } from "./use-market";
-import { momentName, nextMoment, useDropOdds, useMinute } from "./use-live";
+import { momentName, nextMoment, useDropOdds, useMinute, useStakeYieldRange } from "./use-live";
 
 const at = (days: number) => `calc(14px + (100% - 28px) * ${days} / ${TIMELINE_DAYS})`;
 
@@ -179,7 +179,10 @@ function EarnTile() {
   );
 }
 
+const STAKED: TokName[] = ["jitosol", "hsol", "msol", "jupsol", "inf", "bsol"];
+
 function StakeTile() {
+  const range = useStakeYieldRange();
   return (
     <article className="b b5 reveal">
       <span className="b-l">
@@ -187,11 +190,14 @@ function StakeTile() {
         While your SOL is free
       </span>
       <h3>It still earns, staked.</h3>
-      <div className="fan" aria-label="JitoSOL">
-        <Tok name="jitosol" style={{ "--k": 0 } as CSSProperties} />
-        <span className="fan-l">JitoSOL, at Jito&apos;s own staking rate</span>
+      <div className="fan" aria-label="JitoSOL, hSOL, mSOL, JupSOL, INF, bSOL">
+        {STAKED.map((name, k) => (
+          <Tok key={name} name={name} style={{ "--k": k } as CSSProperties} />
+        ))}
       </div>
-      <p>Stake the SOL you are not latching from the Earn tab, and unstake it whenever you want it back.</p>
+      <p>
+        Pick JitoSOL, hSOL, mSOL, JupSOL, INF or bSOL{range ? ` at about ${range} a year` : ""}. Latch swaps back when you latch or ask.
+      </p>
     </article>
   );
 }

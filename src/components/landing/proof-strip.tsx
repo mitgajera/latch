@@ -8,6 +8,11 @@ const PARTNERS: [TokName | "sol", string, string][] = [
   ["kalshi", "Kalshi", "odds"],
   ["polymarket", "Polymarket", "odds"],
   ["jitosol", "JitoSOL", "Jito"],
+  ["hsol", "hSOL", "Helius"],
+  ["msol", "mSOL", "Marinade"],
+  ["jupsol", "JupSOL", "Jupiter"],
+  ["inf", "INF", "Sanctum"],
+  ["bsol", "bSOL", "BlazeStake"],
   ["helius", "Helius", "priority fees"],
   ["sol", "Solana", "mainnet"],
 ];
@@ -28,7 +33,7 @@ export function ProofStrip() {
   return (
     <>
       <div className="strip wrap">
-        <p>Built on Phoenix. Odds from World, Kalshi and Polymarket. Free SOL stakes as JitoSOL.</p>
+        <p>Built on Phoenix. Odds from World, Kalshi and Polymarket. Free SOL stakes with the names you know.</p>
       </div>
       <div className="marq" aria-hidden="true">
         <div className="marq-in" style={{ animationDuration: "57s" }}>
