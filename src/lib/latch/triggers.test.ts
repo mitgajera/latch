@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_HOLD_MS, belowPercent, levelBelow, oddsCalm, oddsTriggered, priceTriggered, shouldRelease } from "./triggers";
+import { EARN_MIN_HOLD_MS, MIN_HOLD_MS, belowPercent, earnCalm, earnTriggered, levelBelow, oddsCalm, oddsTriggered, priceTriggered, recentYearly, shouldRelease } from "./triggers";
 
 describe("levelBelow", () => {
   it("takes the drop off the price and rounds down to the cent", () => {
@@ -46,5 +46,34 @@ describe("shouldRelease", () => {
   it("keeps holding when the odds cannot be read, and a price latch only on time", () => {
     expect(shouldRelease(odds, lockedAt + MIN_HOLD_MS, null)).toBe(false);
     expect(shouldRelease(price, lockedAt + 3_600_000, 0)).toBe(false);
+  });
+});
+
+describe("Earn Autopilot rules", () => {
+  const H = 3600;
+  const now = 1_800_000_000;
+  const hours = (values: number[]) => values.map((yearlyPercent, i) => ({ timestamp: now - (values.length - 1 - i) * H, yearlyPercent }));
+  it("averages the last three settled hours", () => {
+    expect(recentYearly(hours([2, 9, 12, 15]), now)).toBe(12);
+  });
+  it("needs a full, fresh, unbroken window", () => {
+    expect(recentYearly(hours([12, 15]), now)).toBeNull();
+    expect(recentYearly(hours([12, 12, 12]), now + 3 * H)).toBeNull();
+    const gappy = hours([12, 12, 12]).map((r, i) => (i === 0 ? { ...r, timestamp: r.timestamp - 2 * H } : r));
+    expect(recentYearly(gappy, now)).toBeNull();
+  });
+  it("latches at the chosen rate and lets go at 4% or less", () => {
+    expect(earnTriggered(10, 10)).toBe(true);
+    expect(earnTriggered(9.9, 10)).toBe(false);
+    expect(earnCalm(4)).toBe(true);
+    expect(earnCalm(4.1)).toBe(false);
+  });
+  it("releases an earning latch only after the minimum hold, or when time is up", () => {
+    const lockedAt = 1_800_000_000_000;
+    const earn = { kind: "earn" as const, thresholdPercent: 10, maxHours: 168, lockedAt };
+    expect(shouldRelease(earn, lockedAt + EARN_MIN_HOLD_MS - 1, 1)).toBe(false);
+    expect(shouldRelease(earn, lockedAt + EARN_MIN_HOLD_MS, 1)).toBe(true);
+    expect(shouldRelease(earn, lockedAt + EARN_MIN_HOLD_MS, 8)).toBe(false);
+    expect(shouldRelease(earn, lockedAt + 168 * 3_600_000, 20)).toBe(true);
   });
 });

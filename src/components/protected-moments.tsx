@@ -6,7 +6,7 @@ import { ShieldIcon } from "./icons";
 import { sol } from "@/lib/client/format";
 
 interface MomentJson {
-  kind: "event" | "odds" | "price";
+  kind: "event" | "odds" | "price" | "earn";
   title: string;
   startedAt: number;
   endedAt: number | null;
@@ -21,6 +21,7 @@ const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", 
 
 function headline(m: MomentJson): string {
   if (m.kind === "event") return m.endedAt ? `Shielded through ${m.title}` : `Shielding through ${m.title}`;
+  if (m.kind === "earn") return m.endedAt ? "Latched while it paid well" : "Earning now: latched while it pays well";
   const what = m.kind === "odds" ? "the odds turned" : "SOL fell to your line";
   return m.endedAt ? `Latched when ${what}` : `Latched now: ${what}`;
 }

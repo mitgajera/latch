@@ -113,6 +113,7 @@ async function db(): Promise<Sql> {
       client!`alter table shields add column if not exists pending_signature text`,
       client!`alter table shields add column if not exists pending_valid_height numeric(20, 0)`,
       client!`alter table triggers add column if not exists pending_valid_height numeric(20, 0)`,
+      client!`alter table triggers add column if not exists released_at timestamptz`,
     ]),
   );
   try {
@@ -296,7 +297,7 @@ export type TriggerStatus = "armed" | "locking" | "locked" | "unlocking" | "done
 export interface TriggerRow {
   id: string;
   authority: string;
-  kind: "odds" | "price";
+  kind: "odds" | "price" | "earn";
   levelMicroUsd: bigint;
   thresholdPercent: number | null;
   lamports: bigint;
@@ -313,6 +314,7 @@ export interface TriggerRow {
   pendingSignature: string | null;
   pendingValidHeight: bigint | null;
   signing: "privy" | "delegated";
+  releasedAt: Date | null;
   createdAt: Date;
 }
 
@@ -322,7 +324,7 @@ function toTrigger(row: Row): TriggerRow {
   return {
     id: String(row.id),
     authority: String(row.authority),
-    kind: row.kind as "odds" | "price",
+    kind: row.kind as "odds" | "price" | "earn",
     levelMicroUsd: BigInt(String(row.level_micro_usd)),
     thresholdPercent: row.threshold_percent === null ? null : Number(row.threshold_percent),
     lamports: BigInt(String(row.lamports)),
@@ -337,13 +339,14 @@ function toTrigger(row: Row): TriggerRow {
     pendingSignature: (row.pending_signature as string | null) ?? null,
     pendingValidHeight: row.pending_valid_height === null || row.pending_valid_height === undefined ? null : BigInt(String(row.pending_valid_height)),
     signing: row.signing === "delegated" ? "delegated" : "privy",
+    releasedAt: row.released_at ? new Date(row.released_at as string) : null,
     createdAt: new Date(row.created_at as string),
   };
 }
 
 export interface NewTrigger {
   authority: string;
-  kind: "odds" | "price";
+  kind: "odds" | "price" | "earn";
   levelMicroUsd: bigint;
   thresholdPercent: number | null;
   lamports: bigint;
@@ -414,5 +417,6 @@ export async function triggerLocked(id: string, signature: string | null, hedged
 export async function triggerEnded(id: string, status: TriggerStatus, note: string | null, unlockSignature: string | null = null) {
   const sql = await db();
   await sql`update triggers set status = ${status}, note = ${note}, unlock_signature = coalesce(${unlockSignature}, unlock_signature),
-    pending_signature = null where id = ${id} and status in ('locking', 'unlocking')`;
+    pending_signature = null, released_at = case when locked_at is not null then now() else released_at end
+    where id = ${id} and status in ('locking', 'unlocking')`;
 }

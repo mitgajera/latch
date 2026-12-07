@@ -5,7 +5,7 @@ import { useWallet } from "./wallet";
 import { ShieldIcon } from "./icons";
 import { sol, solToLamports, usd } from "@/lib/client/format";
 
-type Kind = "odds" | "price";
+type Kind = "odds" | "price" | "earn";
 
 interface LevelJson {
   dropPercent: number;
@@ -34,6 +34,9 @@ interface Overview {
   priceMicroUsd: string;
   levels: LevelJson[];
   oddsChoices: number[];
+  earnChoices: number[];
+  earnFloorPercent: number;
+  earningYearlyNow: number | null;
   maxHoursChoices: number[];
   triggers: TriggerJson[];
 }
@@ -81,16 +84,23 @@ function Tx({ signature, label }: { signature: string | null; label: string }) {
 
 function describe(t: TriggerJson): string {
   const level = usd(t.levelMicroUsd);
-  const when = t.kind === "odds" ? `traders' odds of SOL closing below ${level} reach ${t.thresholdPercent}%` : `SOL falls to ${level}`;
+  const when =
+    t.kind === "earn"
+      ? `holding the price pays at least ${t.thresholdPercent}% a year`
+      : t.kind === "odds"
+        ? `traders' odds of SOL closing below ${level} reach ${t.thresholdPercent}%`
+        : `SOL falls to ${level}`;
   switch (t.status) {
     case "armed":
       return `Watching. Latches ${sol(t.lamports, 3)} SOL if ${when}.`;
     case "locking":
-      return "The market turned. Latching now.";
+      return t.kind === "earn" ? "It pays well now. Latching." : "The market turned. Latching now.";
     case "locked":
-      return t.kind === "odds"
-        ? `Latched. Lets go when the odds calm down, or after ${t.maxHours} hours at most.`
-        : `Latched. Lets go after ${t.maxHours} hours.`;
+      return t.kind === "earn"
+        ? "Latched and earning. Lets go when it pays 4% a year or less."
+        : t.kind === "odds"
+          ? `Latched. Lets go when the odds calm down, or after ${t.maxHours} hours at most.`
+          : `Latched. Lets go after ${t.maxHours} hours.`;
     case "unlocking":
       return "Unlatching now.";
     default:
@@ -98,13 +108,15 @@ function describe(t: TriggerJson): string {
   }
 }
 
-// Odds Shield and Price Shield: latch on their own when the market turns, under the Event Shield card.
+// Odds Shield, Price Shield and Earn Autopilot: latch on their own when the market turns or when holding
+// the price pays well, under the Event Shield card.
 export function AutoTrigger() {
   const wallet = useWallet();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [kind, setKind] = useState<Kind>("odds");
   const [drop, setDrop] = useState(5);
   const [threshold, setThreshold] = useState(40);
+  const [earnAt, setEarnAt] = useState(10);
   const [hours, setHours] = useState(24);
   const [amount, setAmount] = useState("0.05");
   const [busy, setBusy] = useState(false);
@@ -159,16 +171,16 @@ export function AutoTrigger() {
           <ShieldIcon className="size-[18px]" />
         </span>
         <h3 id="auto-trigger-title" className="font-display text-[19px] leading-tight font-medium tracking-[-0.015em]">
-          Protect when the market turns
+          Latch on its own
         </h3>
       </div>
       <p className="mt-2 max-w-[460px] text-sm leading-relaxed text-muted">
-        Latch watches every five minutes and locks your SOL&apos;s dollar value the moment the market turns, then lets go on its own.
+        Latch checks every five minutes. It locks your SOL&apos;s dollar value when the market turns, or while holding it pays well, and lets go on its own.
       </p>
 
       {active ? (
         <div className="mt-4 rounded-[18px] bg-mint px-4 py-3.5 text-mint-ink">
-          <p className="text-[15px] font-medium">{active.kind === "odds" ? "Odds Shield" : "Price Shield"} is on</p>
+          <p className="text-[15px] font-medium">{active.kind === "odds" ? "Odds Shield" : active.kind === "earn" ? "Earn Autopilot" : "Price Shield"} is on</p>
           <p className="mt-1 text-sm">{describe(active)}</p>
           <p className="mt-1.5 text-sm">
             <Tx signature={active.lockSignature} label="Latch transaction" />
@@ -196,7 +208,7 @@ export function AutoTrigger() {
                 authority: wallet.address,
                 kind,
                 dropPercent: drop,
-                thresholdPercent: kind === "odds" ? threshold : undefined,
+                thresholdPercent: kind === "odds" ? threshold : kind === "earn" ? earnAt : undefined,
                 lamports: lamports?.toString(),
                 maxHours: hours,
               }),
@@ -204,7 +216,7 @@ export function AutoTrigger() {
           }}
         >
           <div role="group" aria-label="Trigger" className="flex rounded-full bg-card p-[3px]">
-            {(["odds", "price"] as const).map((k) => (
+            {(["odds", "price", "earn"] as const).map((k) => (
               <button
                 key={k}
                 type="button"
@@ -212,11 +224,35 @@ export function AutoTrigger() {
                 onClick={() => setKind(k)}
                 className="h-9 flex-1 rounded-full text-[14px] font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 ease-out-expo aria-pressed:bg-paper aria-pressed:text-ink aria-pressed:shadow-segment"
               >
-                {k === "odds" ? "When the odds turn" : "If SOL falls"}
+                {k === "odds" ? "When the odds turn" : k === "price" ? "If SOL falls" : "When it pays well"}
               </button>
             ))}
           </div>
 
+          {kind === "earn" ? (
+            <div>
+              <p className="tabular text-sm">
+                {overview.earningYearlyNow === null ? (
+                  "The current rate is not available right now."
+                ) : (
+                  <>
+                    Holding the price pays about <span className="font-semibold">{overview.earningYearlyNow}% a year</span> right now.
+                  </>
+                )}
+              </p>
+              <p className="mt-3 text-sm text-muted">Latch when it pays at least</p>
+              <div className="mt-2 flex gap-2">
+                {overview.earnChoices.map((c) => (
+                  <Pill key={c} on={earnAt === c} onClick={() => setEarnAt(c)}>
+                    {c}% a year
+                  </Pill>
+                ))}
+              </div>
+              <p className="mt-2 text-sm text-muted">
+                It lets go on its own when it pays {overview.earnFloorPercent}% a year or less, or after a week, and then ends. While it is on, Event Shield waits.
+              </p>
+            </div>
+          ) : (
           <div>
             <p className="text-sm text-muted">{kind === "odds" ? "Watch SOL closing below" : "Latch if SOL falls to"}</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -239,6 +275,7 @@ export function AutoTrigger() {
               </p>
             )}
           </div>
+          )}
 
           {kind === "odds" && (
             <div>
@@ -255,7 +292,7 @@ export function AutoTrigger() {
 
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1 text-sm">
-              <span className="text-muted">SOL to protect</span>
+              <span className="text-muted">{kind === "earn" ? "SOL to earn with" : "SOL to protect"}</span>
               <input
                 inputMode="decimal"
                 value={amount}
@@ -263,6 +300,7 @@ export function AutoTrigger() {
                 className="tabular h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]"
               />
             </label>
+            {kind !== "earn" && (
             <label className="grid gap-1 text-sm">
               <span className="text-muted">Stay latched at most</span>
               <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="h-11 rounded-[14px] border border-line bg-card px-3 text-ink outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-forest focus:bg-paper focus:shadow-[0_0_0_4px_rgba(15,61,48,.08)]">
@@ -273,10 +311,11 @@ export function AutoTrigger() {
                 ))}
               </select>
             </label>
+            )}
           </div>
 
           <button type="submit" disabled={busy || !lamports} className="press h-11 rounded-full bg-forest px-5 text-sm font-semibold text-mint shadow-held hover:bg-forest-hover disabled:opacity-50 disabled:shadow-none">
-            {busy ? "Setting up" : kind === "odds" ? "Turn on Odds Shield" : "Turn on Price Shield"}
+            {busy ? "Setting up" : kind === "odds" ? "Turn on Odds Shield" : kind === "earn" ? "Turn on Earn Autopilot" : "Turn on Price Shield"}
           </button>
         </form>
       )}

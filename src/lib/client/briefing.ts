@@ -31,14 +31,23 @@ export interface PolymarketJson {
   url: string;
 }
 
+export interface WorldJson {
+  eventId: string;
+  outcome: string;
+  probabilityPercent: number;
+  source: "World";
+  url: string;
+}
+
 export interface BriefingJson {
   headlines: HeadlineJson[];
   outcomes: OutcomeJson[];
   statements: StatementJson[];
   polymarket: PolymarketJson[];
+  world: WorldJson[];
 }
 
-export const EMPTY_BRIEFING: BriefingJson = { headlines: [], outcomes: [], statements: [], polymarket: [] };
+export const EMPTY_BRIEFING: BriefingJson = { headlines: [], outcomes: [], statements: [], polymarket: [], world: [] };
 
 const TOPICS = new Set<Topic>(["Fed", "Inflation", "Solana", "Markets"]);
 
@@ -76,7 +85,7 @@ function isStatement(value: unknown): value is StatementJson {
   return isRecord(value) && isText(value.eventId, 60) && isLink(value.url);
 }
 
-function isPolymarket(value: unknown): value is PolymarketJson {
+function isSourcedOdds(value: unknown, source: string): boolean {
   return (
     isRecord(value) &&
     isText(value.eventId, 60) &&
@@ -84,9 +93,17 @@ function isPolymarket(value: unknown): value is PolymarketJson {
     typeof value.probabilityPercent === "number" &&
     value.probabilityPercent >= 1 &&
     value.probabilityPercent <= 99 &&
-    value.source === "Polymarket" &&
+    value.source === source &&
     isLink(value.url)
   );
+}
+
+function isPolymarket(value: unknown): value is PolymarketJson {
+  return isSourcedOdds(value, "Polymarket");
+}
+
+function isWorld(value: unknown): value is WorldJson {
+  return isSourcedOdds(value, "World");
 }
 
 function listOf<T>(value: unknown, guard: (item: unknown) => item is T): T[] {
@@ -100,6 +117,7 @@ export function readBriefing(data: unknown): BriefingJson {
     outcomes: listOf(data.outcomes, isOutcome),
     statements: listOf(data.statements, isStatement),
     polymarket: listOf(data.polymarket, isPolymarket),
+    world: listOf(data.world, isWorld),
   };
 }
 

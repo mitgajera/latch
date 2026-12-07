@@ -6,6 +6,9 @@ import { AppMain } from "@/components/app-shell";
 import { Figure, usdFormat } from "@/components/figure";
 import { GLYPHS, Glyph, PanelHead, Tag, TokenLogo, panel } from "@/components/kit";
 import { StakeCard } from "@/components/stake-card";
+import { AutoTrigger } from "@/components/trigger-auto";
+import { VenueRates } from "@/components/venue-rates";
+import { useWallet } from "@/components/wallet";
 import { sol, usd } from "@/lib/client/format";
 import { annualizedPercent } from "@/lib/latch/rate";
 
@@ -134,6 +137,7 @@ function HowItEarns() {
 
 export function EarnScreen() {
   const { market, price, staking, refresh } = useAppData();
+  const wallet = useWallet();
   const rate = market ? annualizedPercent(market.hourlyFundingRate) : null;
   return (
     <AppMain>
@@ -141,6 +145,8 @@ export function EarnScreen() {
         <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5">
           <RateHero rate={rate} />
           <PaysPanel rate={rate} priceMicroUsd={price} />
+          {wallet.address && <AutoTrigger />}
+          <VenueRates />
           <HowItEarns />
         </div>
         <div className="stagger grid grid-cols-[minmax(0,1fr)] content-start gap-3.5 lg:pt-1">
