@@ -2,15 +2,15 @@
 
 import { Figure, usdFormat } from "./figure";
 import { FlatlineChart } from "./flatline-chart";
-import { GLYPHS, Glyph } from "./kit";
+import { GLYPHS, Glyph, Segmented } from "./kit";
 import { Sheet } from "./sheet";
 import { ChartState } from "./state-panel";
 import { reserveSol } from "./flow-copy";
 import { DoneMark, FlowStatus, FlowStep, ReviewList, ReviewRow, SolscanLink, StepHeading, primaryButton, secondaryButton, useReturnFocus } from "./flow-steps";
 import { SendNote, useSend } from "./use-send";
 import { useWallet } from "./wallet";
-import type { AccountSummary } from "@/lib/client/api";
-import { abs, hasPrice, multiple, sol, usd, usdCompact } from "@/lib/client/format";
+import { api, type AccountSummary } from "@/lib/client/api";
+import { hasPrice, multiple, sol, usd, usdCompact } from "@/lib/client/format";
 import { buildUnlatch } from "@/lib/client/unlatch";
 import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
@@ -24,37 +24,10 @@ const LATER = () => {};
 const microUsd = usdFormat();
 
 const SAFETY = {
-  safe: { label: "Very safe", marker: 0.22 },
-  watch: { label: "Watch", marker: 0.8 },
-  danger: { label: "At risk", marker: 0.95 },
+  safe: "Very safe",
+  watch: "Watch",
+  danger: "At risk",
 } as const;
-
-const DOT_ROWS = 5;
-const DOT_COLUMNS = 10;
-const DOT_STAGGER_MS = 28;
-
-// How safe the latch is, as a grid of dots filled column by column from the left: the share of the
-// way from risk back to safe (the marker's old place on the bar, read from the other end). Fills in
-// once on mount, column after column; reduced motion shows it filled.
-function SafetyDots({ level, label }: { level: keyof typeof SAFETY; label: string }) {
-  const total = DOT_ROWS * DOT_COLUMNS;
-  const filled = Math.round(total * (1 - SAFETY[level].marker));
-  const tone = level === "safe" ? "bg-mint" : "bg-amber";
-  return (
-    <div role="img" aria-label={label} className="grid w-fit flex-none grid-flow-col grid-cols-[repeat(10,0.375rem)] grid-rows-5 gap-1">
-      {Array.from({ length: total }, (_, i) => {
-        const column = Math.floor(i / DOT_ROWS);
-        return (
-          <span
-            key={i}
-            style={{ transitionDelay: `${column * DOT_STAGGER_MS}ms` }}
-            className={`size-1.5 rounded-full transition-[background-color,scale] duration-300 ease-out-expo starting:scale-50 starting:bg-white/15 motion-reduce:transition-none ${i < filled ? tone : "bg-white/15"}`}
-          />
-        );
-      })}
-    </div>
-  );
-}
 
 type LatchedProps = { summary: Latched; priceMicroUsd: string };
 
@@ -62,71 +35,110 @@ function marketValue(summary: Latched, priceMicroUsd: string): bigint {
   return (BigInt(summary.shortLamports) * BigInt(priceMicroUsd)) / 1_000_000_000n;
 }
 
-// The two-tone heading over the latched Home: what is happening, then the plain statement.
-export function LatchedTitle({ summary, priceMicroUsd }: LatchedProps) {
-  const marketNow = marketValue(summary, priceMicroUsd);
-  const diff = marketNow - BigInt(summary.heldValueMicroUsd);
-  return (
-    <div>
-      <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
-        <span className="block text-muted">Your {sol(summary.shortLamports)} SOL is latched.</span>
-        <span className="block">
-          Holding <Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />.
-        </span>
-      </h1>
-      <p className="tabular mt-2.5 max-w-[560px] text-sm text-muted">
-        {diff === 0n ? (
-          "SOL is exactly where you latched it."
-        ) : (
-          <>
-            Unlatched, it would be worth <Figure value={Number(marketNow)} format={microUsd} animate="roll" /> right now,{" "}
-            <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" /> {diff < 0n ? "less" : "more"}. Your value has not moved.
-          </>
-        )}
-      </p>
-      <ShareActions summary={summary} />
-    </div>
-  );
+type Range = "live" | "1w" | "1m";
+const RANGES = [
+  { value: "live", label: "Live" },
+  { value: "1w", label: "1W" },
+  { value: "1m", label: "1M" },
+] as const;
+const RANGE_FOOT: Record<Range, string> = { live: "Last 24 hours, live", "1w": "Last 7 days", "1m": "Last 30 days" };
+const HISTORY_REFRESH_MS = 60_000;
+const DAY_MS = 86_400_000;
+const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+const dayClock = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+// "2:02 PM" today, "Dec 3, 9:15 AM" before that.
+export function sinceText(at: number): string {
+  return new Date(at).toDateString() === new Date().toDateString() ? clock.format(at) : dayClock.format(at);
 }
 
-// Market value against the held value since the latch, with drag-to-read.
-export function LatchedChart({ summary, pricesUsd, priceMicroUsd }: LatchedProps & { pricesUsd: number[] }) {
+function useRangeHistory(range: Range): [number, number][] | null {
+  const [state, setState] = useState<{ range: Range; points: [number, number][] } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api
+        .history(range === "1m" ? "30d" : "7d")
+        .then((h) => {
+          if (!alive) return;
+          setState({ range, points: h.points.map(([t, p]): [number, number] => [t, Number(p) / 1e6]).filter(([, p]) => p > 0) });
+        })
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, HISTORY_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [range]);
+  return state?.range === range ? state.points : null;
+}
+
+// Market value against the held value over a chosen range, with drag-to-read. The live price closes
+// the line, and the latch point sits where the latch landed when that is inside the range.
+export function LatchedChartCard({ summary, priceMicroUsd, since }: LatchedProps & { since: number | null }) {
   const wide = useWide();
+  const [range, setRange] = useState<Range>("live");
+  const history = useRangeHistory(range);
   const shortSol = Number(summary.shortLamports) / 1e9;
   const held = Number(summary.heldValueMicroUsd) / 1e6;
-  // Stable between renders, so the chart only compares and morphs when the prices really change.
-  const market = useMemo(() => pricesUsd.map((p) => p * shortSol), [pricesUsd, shortSol]);
   const marketNow = marketValue(summary, priceMicroUsd);
-  if (market.length <= 1) {
-    // The page does not say whether prices are still coming or failed to load, so this stays
-    // calm and static rather than pulsing as if a load were always in progress.
-    return (
-      <ChartState kind="empty" className="h-[260px] lg:h-[330px]">
-        The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way.
-      </ChartState>
-    );
-  }
+  const points = useMemo(() => {
+    if (!history) return null;
+    const last = history[history.length - 1]?.[0] ?? 0;
+    const kept = range === "live" ? history.filter(([t]) => t >= last - DAY_MS) : history;
+    return [...kept, [last + 1, Number(priceMicroUsd) / 1e6] as [number, number]];
+  }, [history, range, priceMicroUsd]);
+  const market = useMemo(() => (points ?? []).map(([, p]) => p * shortSol), [points, shortSol]);
+  const found = since !== null && points ? points.findIndex(([t]) => t >= since) : -1;
+  const latchIndex = Math.max(0, found);
   return (
-    <div className="h-[240px] lg:h-[330px]">
-      <FlatlineChart
-        market={market}
-        heldValue={held}
-        latchIndex={0}
-        heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
-        marketLabel={`If not latched ${usd(marketNow)}`}
-        heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
-        marketPill={
-          <>
-            Market <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
-          </>
-        }
-        height={wide ? 330 : 240}
-        formatAxis={(v) => usd(BigInt(Math.round(v * 1e6)))}
-        formatValue={(v) => usd(BigInt(Math.round(v * 1e6)))}
-        heldName="Latched"
-        marketName="Market"
-      />
-    </div>
+    <section aria-label="Your value against the market" className="lift min-w-0 rounded-[24px] bg-paper pt-3.5 pb-2.5 shadow-card">
+      <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1.5 text-xs text-muted">
+        <span className="flex gap-3">
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-[3px] w-3 rounded-full bg-forest" />
+            Protected
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-0.5 w-3 rounded-full bg-chart-market" />
+            Market
+          </span>
+        </span>
+        <Segmented options={RANGES} value={range} onChange={setRange} label="Chart range" className="w-[150px]" />
+      </div>
+      {market.length <= 1 ? (
+        <ChartState kind={history === null ? "loading" : "empty"} className="mx-3.5 h-[240px] lg:h-[330px]">
+          {history === null ? "Loading SOL prices" : "The chart appears once SOL prices arrive from Phoenix. Your latched value holds either way."}
+        </ChartState>
+      ) : (
+        <div className="h-[240px] lg:h-[330px]">
+          <FlatlineChart
+            market={market}
+            heldValue={held}
+            latchIndex={latchIndex}
+            latchCaption={since !== null && found > 0 ? `Latched ${sinceText(since)}` : undefined}
+            heldLabel={`Your latched value ${usd(summary.heldValueMicroUsd)}`}
+            marketLabel={`If not latched ${usd(marketNow)}`}
+            heldPill={<Figure value={Number(summary.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />}
+            marketPill={
+              <>
+                Market <Figure value={Number(marketNow)} format={microUsd} animate="roll" />
+              </>
+            }
+            height={wide ? 330 : 240}
+            formatAxis={(v) => usd(BigInt(Math.round(v * 1e6)))}
+            formatValue={(v) => usd(BigInt(Math.round(v * 1e6)))}
+            heldName="Protected"
+            marketName="Market"
+          />
+        </div>
+      )}
+      <div className="flex justify-between px-3.5 pt-1.5 text-xs text-muted">
+        <span>{RANGE_FOOT[range]}</span>
+        <span>Drag to read</span>
+      </div>
+    </section>
   );
 }
 
@@ -137,9 +149,13 @@ export function LatchedCard({
   priceMicroUsd,
   onUnlatched,
   onHoldChange,
+  since,
+  autopilot,
 }: LatchedProps & {
   onUnlatched: () => void;
   onHoldChange?: (holding: boolean) => void;
+  since: number | null;
+  autopilot: boolean;
 }) {
   const wallet = useWallet();
   const send = useSend(LATER);
@@ -161,8 +177,6 @@ export function LatchedCard({
   };
   const plan = summary.unlatch.plan;
   const safety = SAFETY[summary.safety];
-  const pending = BigInt(summary.unsettledFundingMicroUsd);
-  const costing = BigInt(summary.fundingPerDayMicroUsd) < 0n;
   const step = send.state.status === "done" ? "done" : reviewing ? "review" : "position";
   const unlatchButton = useReturnFocus<HTMLButtonElement>(step === "review");
   // While the done step is up, the page holds its background account refresh so this screen stays.
@@ -187,6 +201,7 @@ export function LatchedCard({
   const atRisk = hasPrice(summary.liquidationPriceMicroUsd)
     ? `Only at risk if SOL passes ${usd(summary.liquidationPriceMicroUsd, { cents: false })}, ${multiple(summary.liquidationPriceMicroUsd, priceMicroUsd)} today.`
     : null;
+  const foot = autopilot ? "Autopilot is on. It can unlatch for you, never withdraw." : `${safety}. ${atRisk ?? "Unlatch any time, all of it in one tap."}`;
 
   return (
     <>
@@ -199,7 +214,7 @@ export function LatchedCard({
             <Glyph className="size-4">{GLYPHS.lock}</Glyph>
             Latched
           </span>
-          <span className="tabular text-mint/70">at {usd(summary.entryPriceMicroUsd)} a SOL</span>
+          <span className="tabular text-mint/70">{since !== null ? `since ${sinceText(since)}` : `at ${usd(summary.entryPriceMicroUsd)} a SOL`}</span>
         </div>
         <div>
           <div className="font-display text-[46px] leading-none font-medium tracking-[-0.035em] text-white">
@@ -207,38 +222,6 @@ export function LatchedCard({
           </div>
           <p className="mt-1.5 text-[13px] text-mint/75">Locked in dollars, in your own Phoenix account</p>
         </div>
-        <dl className="grid grid-cols-2 gap-3 border-t border-white/12 pt-3.5 text-[13px]">
-          <div>
-            <dt className="text-mint/70">{costing ? "Costing" : "Earning"}</dt>
-            <dd className={`tabular mt-0.5 font-display text-xl font-medium tracking-[-0.02em] ${costing ? "text-amber" : "text-white"}`}>
-              <Figure value={Number(abs(summary.fundingPerDayMicroUsd))} format={microUsd} animate="roll" />
-              <span className="text-sm text-mint/70"> a day</span>
-            </dd>
-            <p className="tabular mt-0.5 text-xs text-mint/70">
-              {usd(pending) === "$0.00" ? (
-                costing ? (
-                  "Holding the price costs a little each hour."
-                ) : (
-                  "Paid hourly while you stay latched."
-                )
-              ) : pending < 0n ? (
-                `${usd(-pending)} owed so far, settled from your account.`
-              ) : (
-                <>
-                  <Figure value={Number(pending)} format={microUsd} animate="enter" className="font-semibold text-mint" /> earned so far.
-                </>
-              )}
-            </p>
-          </div>
-          <div>
-            <dt className="text-mint/70">Safety</dt>
-            <dd className="mt-1 flex items-center gap-2.5">
-              <SafetyDots level={summary.safety} label={atRisk ? `${safety.label}. ${atRisk}` : `${safety.label}.`} />
-              <span className="font-display text-lg leading-tight font-medium text-white">{safety.label}</span>
-            </dd>
-            {atRisk && <p className="tabular mt-1 text-xs text-mint/70">{atRisk}</p>}
-          </div>
-        </dl>
         <button
           ref={unlatchButton}
           type="button"
@@ -249,10 +232,7 @@ export function LatchedCard({
           <Glyph className="size-[18px]">{GLYPHS.open}</Glyph>
           {wallet.canSign ? "Unlatch" : "Reconnect your wallet"}
         </button>
-        <p className="tabular text-[12.5px] text-mint/70">
-          {sol(plan.withdrawNowLamports, 3)} SOL back now
-          {BigInt(plan.reserveLamports) > 0n ? `, about ${sol(plan.reserveLamports, 3)} SOL shortly after` : ""}. Same dollar value, minus fees.
-        </p>
+        <p className="tabular text-[12.5px] text-mint/70">{foot}</p>
       </section>
 
       <Sheet open={step !== "position"} onClose={step === "review" && !send.busy ? closeReview : undefined} label={step === "done" ? "Unlatched" : "Review your unlatch"}>
@@ -337,7 +317,7 @@ function shareCardOf(summary: Latched): ShareCard | null {
   return parseShareCard(new URL(shareImagePath(card), "http://local").searchParams) ? card : null;
 }
 
-function ShareActions({ summary }: { summary: Latched }) {
+export function ShareActions({ summary }: { summary: Latched }) {
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -366,7 +346,7 @@ function ShareActions({ summary }: { summary: Latched }) {
   const pill =
     "press h-9 rounded-full px-3.5 text-[13px] font-semibold";
   return (
-    <div className="mt-3.5 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <button type="button" onClick={postToX} className={`${pill} bg-ink text-paper hover:bg-ink-hover`}>
         Share on X
       </button>

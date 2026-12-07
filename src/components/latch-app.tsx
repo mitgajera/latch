@@ -9,7 +9,8 @@ import { useNow } from "./event-shield";
 import { Figure, usdFormat } from "./figure";
 import { GLYPHS, Glyph, PanelHead, Tag, TokenLogo, panel } from "./kit";
 import { LatchCard } from "./latch-card";
-import { LatchedCard, LatchedChart, LatchedTitle } from "./latched-view";
+import { useAutopilotActive, useDropChance, useLatchedSince } from "./home-signals";
+import { LatchedCard, LatchedChartCard, ShareActions } from "./latched-view";
 import { Simulator } from "./simulator";
 import { ChartState } from "./state-panel";
 import { useSend } from "./use-send";
@@ -17,13 +18,11 @@ import { Welcome } from "./welcome";
 import { useWallet } from "./wallet";
 import type { LatchPreview } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
-import { fetchOdds, type SolOddsJson } from "@/lib/client/odds";
 import { buildUnlatch } from "@/lib/client/unlatch";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
 const CENT_MICRO_USD = 10_000n;
-const ODDS_REFRESH_MS = 60_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -121,21 +120,6 @@ function useSignInPrompt(wallet: ReturnType<typeof useWallet>) {
   }, [configured, ready, address, login]);
 }
 
-function useSolOdds(): SolOddsJson | null {
-  const [odds, setOdds] = useState<SolOddsJson | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = () => fetchOdds(controller.signal).then((o) => !controller.signal.aborted && setOdds(o.available ? o.sol : null));
-    load();
-    const timer = setInterval(load, ODDS_REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, []);
-  return odds;
-}
-
 // "2d 4h", "5h 12m", "18m": short enough for a status line and a tag.
 function shortCountdown(at: number, now: number): string {
   const left = Math.max(0, at - now);
@@ -148,11 +132,38 @@ function shortName(event: MarketEvent): string {
   return event.kind === "rates" ? "Fed" : "CPI";
 }
 
-const rowDay = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short" });
-const rowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+function eventName(event: MarketEvent): string {
+  return event.kind === "rates" ? "Fed decision" : "CPI report";
+}
+
+// Days are counted on the US Eastern calendar, the one the announcements and the rows use.
+const ET = "America/New_York";
+const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: ET });
+const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: ET });
+const etDate = new Intl.DateTimeFormat("en-CA", { timeZone: ET });
+
+// "Fed decision today.", "CPI report tomorrow.", "Fed decision on Wednesday.", "CPI report on Jan 13."
+function nextHeadline(event: MarketEvent | undefined, now: number | null): string {
+  if (!event || now === null) return "No big moments this week.";
+  const days = Math.round((Date.parse(etDate.format(event.at)) - Date.parse(etDate.format(now))) / DAY);
+  const when = days <= 0 ? "today" : days === 1 ? "tomorrow" : days < 7 ? `on ${weekday.format(event.at)}` : `on ${monthDay.format(event.at)}`;
+  return `${eventName(event)} ${when}.`;
+}
+
+function HomeTitle({ lead, children }: { lead: string; children: ReactNode }) {
+  return (
+    <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
+      <span className="block text-muted">{lead}</span>
+      <span className="block">{children}</span>
+    </h1>
+  );
+}
+
+const rowDay = new Intl.DateTimeFormat("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: ET });
+const rowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: ET });
 
 // The status ribbon under the heading: the SOL's mode and how long until the next big moment.
-function StatusRow({ latched, next, now }: { latched: boolean; next: MarketEvent | null; now: number | null }) {
+function StatusRow({ latched, autopilot, next, now }: { latched: boolean; autopilot: boolean; next: MarketEvent | null; now: number | null }) {
   return (
     <div role="status" className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-2">
       <span
@@ -163,9 +174,9 @@ function StatusRow({ latched, next, now }: { latched: boolean; next: MarketEvent
         <span className={`relative size-[7px] rounded-full ${latched ? "bg-current" : "bg-decor"}`}>
           {latched && <span className="absolute inset-0 rounded-full bg-current motion-safe:animate-ping-soft" />}
         </span>
-        {latched ? "Latched" : "Free"}
+        {latched ? "Protected" : "Free"}
       </span>
-      <span>{latched ? "Dollar value held" : "Moves with SOL"}</span>
+      <span>{autopilot ? "Autopilot on" : latched ? "Dollar value held" : "Moves with SOL"}</span>
       {next && now !== null && (
         <>
           <span aria-hidden="true" className="size-[3px] rounded-full bg-decor" />
@@ -178,7 +189,7 @@ function StatusRow({ latched, next, now }: { latched: boolean; next: MarketEvent
   );
 }
 
-function ComingUp({ events, now, odds, latched }: { events: MarketEvent[]; now: number | null; odds: SolOddsJson | null; latched: boolean }) {
+function ComingUp({ events, now, drop, latched }: { events: MarketEvent[]; now: number | null; drop: { percent: number; url: string } | null; latched: boolean }) {
   return (
     <section className={`${panel} lift`}>
       <PanelHead title="Coming up">
@@ -197,37 +208,35 @@ function ComingUp({ events, now, odds, latched }: { events: MarketEvent[]; now: 
                 <Glyph>{GLYPHS.calendar}</Glyph>
               </span>
               <span className="min-w-0">
-                <b className="block truncate text-[14.5px] font-semibold">{event.title}</b>
+                <b className="block truncate text-[14.5px] font-semibold">{eventName(event)}</b>
                 <small className="tabular block text-[12.5px] text-muted">
-                  {rowDay.format(event.at)} · {rowTime.format(event.at)}
+                  {rowDay.format(event.at)} · {rowTime.format(event.at)} ET
                 </small>
               </span>
               <Tag on={latched} className="tabular">
-                {latched ? "Latched" : `in ${shortCountdown(event.at, now)}`}
+                {latched ? "Shielded" : `in ${shortCountdown(event.at, now)}`}
               </Tag>
             </li>
           ))}
-          {odds && (
+          {drop && (
             <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px]">
               <span className="grid size-9 place-items-center rounded-xl bg-card text-ink-2">
                 <Glyph>{GLYPHS.odds}</Glyph>
               </span>
               <span className="min-w-0">
-                <b className="tabular block truncate text-[14.5px] font-semibold">
-                  SOL at {usd(odds.strikeMicroUsd, { cents: false })} or more today
-                </b>
+                <b className="block truncate text-[14.5px] font-semibold">Big drop today</b>
                 <a
-                  href={odds.url}
+                  href={drop.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink"
                 >
                   <TokenLogo name="kalshi" size={16} />
-                  Kalshi odds, not advice
+                  A 10% fall, odds from Kalshi
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </span>
-              <Tag className="tabular">{odds.probabilityPercent}%</Tag>
+              <Tag className="tabular">{drop.percent < 1 ? "<1" : Math.round(drop.percent)}%</Tag>
             </li>
           )}
         </ul>
@@ -246,6 +255,18 @@ function Stat({ label, children, sub }: { label: string; children: ReactNode; su
   );
 }
 
+// What holding the dollar value has kept compared with plain SOL right now. When SOL is up instead,
+// says so rather than showing a loss as a saving.
+function Saved({ summary, priceMicroUsd }: { summary: Extract<Account, { status: "latched" }>; priceMicroUsd: string }) {
+  const marketNow = (BigInt(summary.shortLamports) * BigInt(priceMicroUsd)) / 1_000_000_000n;
+  const diff = BigInt(summary.heldValueMicroUsd) - marketNow;
+  return (
+    <Stat label={diff >= 0n ? "Saved" : "SOL is up"} sub={diff >= 0n ? "by protection" : "since you latched"}>
+      <Figure value={Number(diff < 0n ? -diff : diff)} format={microUsd} animate="roll" cents="small" />
+    </Stat>
+  );
+}
+
 function Stats({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-3 py-1 lg:rounded-[20px] lg:bg-paper lg:px-1.5 lg:py-[18px] lg:shadow-panel">{children}</div>;
 }
@@ -255,7 +276,7 @@ export function HomeScreen() {
   useSignInPrompt(wallet);
   const { market, price, prices, marketDown, account, accountError, accountLoading, staking, refresh, afterSend, holding, setHolding } = useAppData();
   const now = useNow();
-  const odds = useSolOdds();
+  const autopilot = useAutopilotActive() === true;
   const events = now === null ? [] : upcomingEvents(now, 2);
   const [locked, setLocked] = useState<{ value: number; sol: number } | null>(null);
 
@@ -268,6 +289,8 @@ export function HomeScreen() {
   }, []);
 
   const latched = account?.status === "latched" ? account : null;
+  const since = useLatchedSince(wallet.address, Boolean(latched));
+  const drop = useDropChance(price);
   const assets = useAssets();
   const [picked, setPicked] = useState("SOL");
   // Another asset is only previewed: SOL is the one Latch can latch today. Never while a done step is on
@@ -305,27 +328,13 @@ export function HomeScreen() {
         <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-5">
           <div className="contents lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
             <div className="order-0 animate-rise">
-              <LatchedTitle summary={latched} priceMicroUsd={price} />
-              <StatusRow latched next={events[0] ?? null} now={now} />
+              <HomeTitle lead={nextHeadline(events[0], now)}>You are latched.</HomeTitle>
+              <StatusRow latched autopilot={autopilot} next={events[0] ?? null} now={now} />
             </div>
-            <section aria-label="Your value against the market" className="lift order-2 min-w-0 animate-rise rounded-[24px] bg-paper pt-3.5 pb-2.5 shadow-card [animation-delay:90ms]">
-              <div className="flex items-center justify-between gap-2.5 px-3.5 pb-1.5 text-xs text-muted">
-                <span className="flex gap-3">
-                  <span className="inline-flex items-center gap-1.5">
-                    <i className="h-[3px] w-3 rounded-full bg-forest" />
-                    Latched
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <i className="h-0.5 w-3 rounded-full bg-chart-market" />
-                    Market
-                  </span>
-                </span>
-                <span>Drag to read</span>
-              </div>
-              <LatchedChart summary={latched} pricesUsd={prices} priceMicroUsd={price} />
-              <p className="px-3.5 pt-1.5 text-xs text-muted">Last {Math.max(1, Math.round(prices.length / 24))} days, hourly</p>
-            </section>
-            <div className="order-3 animate-rise [animation-delay:135ms]">
+            <div className="order-2 animate-rise [animation-delay:90ms]">
+              <LatchedChartCard summary={latched} priceMicroUsd={price} since={since} />
+            </div>
+            <div className="order-3 grid gap-3.5 animate-rise [animation-delay:135ms]">
               <Stats>
                 <Stat label="Value held" sub={`${sol(latched.shortLamports, 3)} SOL`}>
                   <Figure value={Number(latched.heldValueMicroUsd)} format={microUsd} animate="roll" cents="small" />
@@ -333,18 +342,17 @@ export function HomeScreen() {
                 <Stat label={BigInt(latched.fundingPerDayMicroUsd) < 0n ? "Costing" : "Earning"} sub="a year, now">
                   {rate === null ? "‒" : formatAnnualPercent(Math.abs(rate))}
                 </Stat>
-                <Stat label="Earned" sub="waiting to settle">
-                  <Figure value={Number(latched.unsettledFundingMicroUsd)} format={microUsd} animate="enter" />
-                </Stat>
+                <Saved summary={latched} priceMicroUsd={price} />
               </Stats>
+              <ShareActions summary={latched} />
             </div>
           </div>
           <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
             <div className="order-1 animate-rise [animation-delay:45ms]">
-              <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} />
+              <LatchedCard summary={latched} priceMicroUsd={price} onUnlatched={afterSend} onHoldChange={setHolding} since={since} autopilot={autopilot} />
             </div>
             <div className="order-4 animate-rise [animation-delay:180ms]">
-              <ComingUp events={events} now={now} odds={odds} latched />
+              <ComingUp events={events} now={now} drop={drop} latched />
             </div>
           </div>
         </div>
@@ -358,11 +366,12 @@ export function HomeScreen() {
       <div className="flex flex-col gap-3.5 lg:grid lg:grid-cols-[minmax(0,1.55fr)_minmax(330px,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-5">
         <div className="contents lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
           <div className="order-0 animate-rise">
-            <h1 className="font-display text-[28px] leading-[1.06] font-medium tracking-[-0.032em] text-balance md:text-[38px] lg:text-[46px]">
-              <span className="block text-muted">Lock the dollar value of your SOL.</span>
-              <span className="block">Keep the SOL.</span>
-            </h1>
-            <StatusRow latched={false} next={events[0] ?? null} now={now} />
+            {wallet.address ? (
+              <HomeTitle lead={nextHeadline(events[0], now)}>Your SOL is free.</HomeTitle>
+            ) : (
+              <HomeTitle lead="Lock the dollar value of your SOL.">Keep the SOL.</HomeTitle>
+            )}
+            <StatusRow latched={false} autopilot={autopilot} next={events[0] ?? null} now={now} />
             <Welcome active={account?.status === "new" || account?.status === "empty"} className="mt-5" />
           </div>
           <div className="order-2 min-w-0 animate-rise [animation-delay:90ms]">
@@ -415,7 +424,7 @@ export function HomeScreen() {
             </div>
           </div>
           <div className="order-4 animate-rise [animation-delay:180ms]">
-            <ComingUp events={events} now={now} odds={odds} latched={false} />
+            <ComingUp events={events} now={now} drop={drop} latched={false} />
           </div>
         </div>
       </div>
