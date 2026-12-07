@@ -3,12 +3,17 @@ import {
   resolvePhoenixBuilderAddresses,
   type Authority,
 } from "@ellipsis-labs/rise";
-import { createSolanaRpc, type Signature } from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { address, createSolanaRpc, type Signature } from "@solana/kit";
 import { classifyTransaction, type ActivityEntry, type RawTransaction } from "@/lib/phoenix/activity";
+import { classifyStakeTransaction, type RawStakeTransaction, type StakeActivityEntry } from "@/lib/staking/activity";
+import { STAKE_TOKENS } from "@/lib/staking/tokens";
 import { serverConfig } from "@/server/env";
 import { RateLimiter } from "@/server/rate-limit";
 
 export const PAGE_SIZE = 25;
+// Recent stakes and unstakes per token, shown with the newest page.
+const STAKE_ACTIVITY_PER_TOKEN = 5;
 const CACHE_TTL_MS = 30_000;
 // The newest page is what a user checks right after a latch, so it goes stale sooner.
 const NEWEST_PAGE_TTL_MS = 10_000;
@@ -23,7 +28,7 @@ const RETRY_BASE_MS = 400;
 export const activityByIp = new RateLimiter(20, 60_000);
 
 export interface ActivityPage {
-  entries: ActivityEntry[];
+  entries: (ActivityEntry | StakeActivityEntry)[];
   // Pass as `before` to read older entries, or null when there are none.
   nextBefore: string | null;
 }
@@ -93,7 +98,7 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
       // One unreadable transaction should not hide the rest of the page.
       console.error(error);
     }
-    if (raw) return classifyTransaction(raw as unknown as RawTransaction, phoenixProgramAddress, trader);
+    if (raw) return classifyTransaction(raw as unknown as RawTransaction, phoenixProgramAddress, trader, authority);
     // Listed but not readable right now: show it plainly rather than drop it.
     return {
       signature: info.signature,
@@ -101,13 +106,44 @@ async function loadPage(authority: Authority, before: Signature | null): Promise
       time: info.blockTime === null ? null : Number(info.blockTime),
       lamports: 0n,
       ok: info.err === null,
+      byAutopilot: false,
     };
   });
 
+  // Staking happens in the wallet, not the Phoenix account, so it is read from the user's staked SOL token
+  // accounts and shown with the newest page only.
+  const staking = before ? [] : await stakeActivity(rpc, authority);
+  const all: (ActivityEntry | StakeActivityEntry)[] = [...entries, ...staking];
+  // Newest first; an entry with no block time yet is the newest there is.
+  all.sort((a, b) => (b.time ?? Number.MAX_SAFE_INTEGER) - (a.time ?? Number.MAX_SAFE_INTEGER));
+
   return {
-    entries,
+    entries: all,
     nextBefore: signatures.length === PAGE_SIZE ? signatures[signatures.length - 1].signature : null,
   };
+}
+
+async function stakeActivity(rpc: ReturnType<typeof createSolanaRpc>, authority: Authority): Promise<StakeActivityEntry[]> {
+  const perToken = await mapLimited(STAKE_TOKENS, FETCH_CONCURRENCY, async (token) => {
+    try {
+      const [account] = await findAssociatedTokenPda({ owner: address(authority), mint: address(token.mint), tokenProgram: TOKEN_PROGRAM_ADDRESS });
+      const signatures = await withRetry(() =>
+        rpc.getSignaturesForAddress(account, { limit: STAKE_ACTIVITY_PER_TOKEN, commitment: "confirmed" }).send(),
+      );
+      const rows = await mapLimited(signatures, FETCH_CONCURRENCY, async (info) => {
+        const raw = await withRetry(() =>
+          rpc.getTransaction(info.signature, { encoding: "json", maxSupportedTransactionVersion: 0, commitment: "confirmed" }).send(),
+        );
+        return raw ? classifyStakeTransaction(raw as unknown as RawStakeTransaction, authority, token.mint, token.symbol) : null;
+      });
+      return rows.filter((row): row is StakeActivityEntry => row !== null);
+    } catch (error) {
+      // Staking rows are extra: a failed read leaves the Phoenix activity as it is.
+      console.error(error);
+      return [];
+    }
+  });
+  return perToken.flat();
 }
 
 // Read only: it lists and reads transactions, and never signs or sends one.

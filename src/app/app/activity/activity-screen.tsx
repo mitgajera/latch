@@ -67,6 +67,10 @@ const KIND_ICON: Record<ActivityKind, ReactNode> = {
       <path d="M5 20c1-3.5 3.7-5.5 7-5.5s6 2 7 5.5" />
     </Glyph>
   ),
+  "autopilot-on": <KitGlyph>{GLYPHS.bolt}</KitGlyph>,
+  "autopilot-off": <KitGlyph>{GLYPHS.bolt}</KitGlyph>,
+  staked: <KitGlyph>{GLYPHS.stack}</KitGlyph>,
+  unstaked: <KitGlyph>{GLYPHS.stack}</KitGlyph>,
   other: (
     <Glyph>
       <circle cx="6" cy="12" r="1" />
@@ -81,10 +85,23 @@ const KIND_TONE: Record<ActivityKind, string> = {
   unlatch: "bg-card text-ink-2",
   returned: "bg-card text-ink-2",
   setup: "bg-card text-ink-2",
+  "autopilot-on": "bg-mint text-mint-ink",
+  "autopilot-off": "bg-card text-ink-2",
+  staked: "bg-mint text-mint-ink",
+  unstaked: "bg-card text-ink-2",
   other: "bg-card text-ink-2",
 };
 
+function tokenText(entry: ActivityEntry): string | null {
+  if (!entry.tokenAmount || entry.decimals === undefined || !entry.symbol) return null;
+  const amount = Number(entry.tokenAmount) / 10 ** entry.decimals;
+  const text = amount.toLocaleString(undefined, { maximumFractionDigits: amount >= 1 ? 3 : 6 });
+  return `${entry.kind === "unstaked" ? "" : "+"}${text} ${entry.symbol}`;
+}
+
 function amountText(entry: ActivityEntry): string | null {
+  if (entry.tokenAmount !== undefined) return tokenText(entry);
+  if (entry.lamports === undefined) return null;
   const lamports = abs(entry.lamports);
   if (!entry.ok || entry.kind === "setup" || lamports === 0n) return null;
   // Small moves get more decimals rather than rounding down to 0.000.
@@ -103,7 +120,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
         {KIND_ICON[entry.kind]}
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[14.5px] font-semibold">{labelOf(entry.kind)}</p>
+        <p className="truncate text-[14.5px] font-semibold">{labelOf(entry)}</p>
         <p className="tabular text-[12.5px] text-muted">
           {timeLabel(entry.time)}
           {!entry.ok && <span className="text-amber-ink">{entry.time === null ? "" : " · "}Did not go through</span>}
@@ -116,7 +133,7 @@ function Row({ entry }: { entry: ActivityEntry }) {
         href={`https://solscan.io/tx/${entry.signature}`}
         target="_blank"
         rel="noreferrer"
-        aria-label={`${labelOf(entry.kind)}${entry.time === null ? "" : ` at ${timeLabel(entry.time)}`}${amount ? `, ${amount}` : ""}: view on Solscan`}
+        aria-label={`${labelOf(entry)}${entry.time === null ? "" : ` at ${timeLabel(entry.time)}`}${amount ? `, ${amount}` : ""}: view on Solscan`}
         className="flex size-7 flex-none items-center justify-center rounded-[9px] text-muted transition-[opacity,background-color,color] duration-200 hover:bg-mint hover:text-mint-ink focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 [@media(hover:none)]:opacity-70"
       >
         <KitGlyph className="size-[15px]">{GLYPHS.out}</KitGlyph>

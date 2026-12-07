@@ -7,11 +7,12 @@ export const ACTIVITY_INSTRUCTIONS = {
   sync_native: [155, 219, 36, 36, 239, 128, 21, 65],
   withdraw_native_sol: [201, 104, 187, 105, 80, 204, 84, 138],
   deposit_funds: [202, 39, 52, 211, 53, 20, 250, 88],
+  delegate_trader: [3, 164, 192, 106, 119, 91, 122, 224],
 } as const satisfies Record<string, readonly number[]>;
 
 type InstructionName = keyof typeof ACTIVITY_INSTRUCTIONS;
 
-export type ActivityKind = "setup" | "latch" | "unlatch" | "returned" | "other";
+export type ActivityKind = "setup" | "latch" | "unlatch" | "returned" | "autopilot-on" | "autopilot-off" | "other";
 
 export interface ActivityEntry {
   signature: string;
@@ -22,6 +23,8 @@ export interface ActivityEntry {
   // part of it, since the trader account never pays them.
   lamports: bigint;
   ok: boolean;
+  // Signed and paid by another key than the wallet: Latch's automation key acting under delegation.
+  byAutopilot: boolean;
 }
 
 // The subset of a `getTransaction` reply with `encoding: "json"` that classification needs.
@@ -101,11 +104,18 @@ function toBigInt(value: bigint | number | undefined): bigint {
   return typeof value === "bigint" ? value : BigInt(value);
 }
 
+// delegate_trader accounts: program, two Phoenix accounts, the authority, the trader, then the new
+// delegate. Handing the delegation back to the authority itself turns autopilot off.
+const DELEGATE_AUTHORITY = 3;
+const DELEGATE_NEW = 5;
+
 // Reads a transaction that touched the user's trader account and says, in Latch terms, what it did.
+// `authority` is the user's wallet, when known; without it nothing is marked as autopilot.
 export function classifyTransaction(
   raw: RawTransaction,
   phoenixProgram: string,
   traderAccount: string,
+  authority?: string,
 ): ActivityEntry {
   const { message } = raw.transaction;
   const keys = [
@@ -117,6 +127,7 @@ export function classifyTransaction(
 
   const names = new Set<InstructionName>();
   const orders: MarketOrder[] = [];
+  let delegatedTo: "self" | "other" | null = null;
   for (const ix of all) {
     if (keys[ix.programIdIndex] !== phoenixProgram) continue;
     const data = decodeData(ix.data);
@@ -124,6 +135,11 @@ export function classifyTransaction(
     const name = instructionName(data);
     if (!name) continue;
     names.add(name);
+    if (name === "delegate_trader") {
+      const owner = keys[ix.accounts[DELEGATE_AUTHORITY]];
+      const delegate = keys[ix.accounts[DELEGATE_NEW]];
+      if (owner !== undefined && delegate !== undefined) delegatedTo = owner === delegate ? "self" : "other";
+    }
     if (name === "place_market_order") {
       const order = decodeMarketOrder(data);
       if (order) orders.push(order);
@@ -135,8 +151,11 @@ export function classifyTransaction(
   const buysBack = orders.some((order) => order.side === SIDE_BID && order.reduceOnly);
 
   let kind: ActivityKind = "other";
-  if (deposits && sells) kind = "latch";
+  // A sell with no deposit is a latch of SOL already in the account, as autopilot does.
+  if (sells) kind = "latch";
   else if (buysBack) kind = "unlatch";
+  else if (delegatedTo === "other") kind = "autopilot-on";
+  else if (delegatedTo === "self") kind = "autopilot-off";
   else if (names.has("register_trader")) kind = "setup";
   else if (names.has("withdraw_native_sol") && orders.length === 0 && !deposits) kind = "returned";
 
@@ -152,5 +171,6 @@ export function classifyTransaction(
     time: raw.blockTime === null ? null : Number(raw.blockTime),
     lamports,
     ok: raw.meta !== null && (raw.meta.err === null || raw.meta.err === undefined),
+    byAutopilot: authority !== undefined && message.accountKeys[0] !== undefined && message.accountKeys[0] !== authority,
   };
 }

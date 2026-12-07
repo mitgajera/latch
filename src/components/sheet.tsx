@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 const DISMISS_PX = 110;
 
+const noop = () => () => {};
+// True once running in the browser, where the sheet can be portaled to the body.
+const useInBrowser = () => useSyncExternalStore(noop, () => true, () => false);
+
 // A bottom sheet on phones and a centered dialog from 720px up. It springs in, follows the finger
 // when dragged by its handle (the backdrop fades with it) and closes past a short pull. While it
-// slides out it keeps showing what it showed last, so it never leaves empty.
+// slides out it keeps showing what it showed last, so it never leaves empty. It renders into the body:
+// inside an animated card, `fixed` would be relative to that card and the sheet would be clipped.
 export function Sheet({
   open,
   onClose,
@@ -51,7 +57,9 @@ export function Sheet({
   };
 
   const dy = drag?.dy ?? 0;
-  return (
+  const inBrowser = useInBrowser();
+  if (!inBrowser) return null;
+  return createPortal(
     <>
       <div
         aria-hidden="true"
@@ -83,6 +91,7 @@ export function Sheet({
         {/* Keyed apart so opening mounts the content fresh and its heading takes focus. */}
         {open ? <div key="open">{children}</div> : <div key="closed">{shown}</div>}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

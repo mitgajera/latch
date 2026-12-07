@@ -355,9 +355,6 @@ html:has(.lnd) { scroll-behavior: smooth; overflow-x: clip; }
 .lnd .f-live b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .lnd .f-live .dot { width: 8px; height: 8px; border-radius: 9px; background: var(--live); box-shadow: 0 0 0 3px rgba(35,163,109,.25); animation: lnd-ring 2.8s ease-in-out infinite; }
 .lnd .f-live .tok { width: 20px; height: 20px; }
-.lnd .f-notes { display: grid; gap: 12px 40px; padding: 28px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 12.5px; line-height: 1.55; color: #8a897f; }
-.lnd .f-notes li { display: grid; grid-template-columns: 22px 1fr; align-items: start; }
-.lnd .f-notes li > span:first-child { width: 17px; height: 17px; margin-top: 1px; border-radius: 99px; display: grid; place-items: center; background: rgba(255,255,255,.07); color: #c9c8c0; font-size: 10px; font-weight: 600; }
 .lnd .f-bot { display: flex; flex-wrap: wrap; gap: 12px 20px; justify-content: space-between; align-items: center; padding: 20px 0 6px; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; color: #8a897f; }
 .lnd .f-bot .built { display: inline-flex; align-items: center; gap: 8px; }
 .lnd .f-bot .built .tok { width: 20px; height: 20px; }
@@ -365,7 +362,8 @@ html:has(.lnd) { scroll-behavior: smooth; overflow-x: clip; }
 .lnd .f-bot nav { display: flex; gap: 20px; }
 .lnd .f-bot a { transition: color .2s; }
 .lnd .f-bot a:hover { color: #fff; }
-.lnd .f-big { position: relative; margin-top: 8px; pointer-events: none; user-select: none; }
+/* Cropped at the page bottom, so the wordmark reads as running off the edge. */
+.lnd .f-big { position: relative; margin-top: 28px; aspect-ratio: 1000 / 180; overflow: hidden; pointer-events: none; user-select: none; }
 .lnd .f-big svg { display: block; width: 100%; height: auto; }
 
 @media (min-width: 720px) {
@@ -381,8 +379,7 @@ html:has(.lnd) { scroll-behavior: smooth; overflow-x: clip; }
   .lnd .b1 { grid-column: span 4; } .lnd .b2 { grid-column: span 2; } .lnd .b3 { grid-column: span 2; } .lnd .b4 { grid-column: span 4; } .lnd .b5 { grid-column: span 3; } .lnd .b6 { grid-column: span 3; }
   .lnd .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lnd .f-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .lnd .f-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lnd .trust-sec { margin: 0 20px; }
+    .lnd .trust-sec { margin: 0 20px; }
 }
 @media (min-width: 1024px) {
   .lnd .nav-links { display: flex; }

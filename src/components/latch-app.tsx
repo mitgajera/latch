@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAppData, type Account } from "./app-data";
 import { AppMain } from "./app-shell";
-import { AssetPicker, AssetPreview, useAssets } from "./asset-picker";
 import { BringBack } from "./bring-back";
 import { useNow } from "./event-shield";
 import { Figure, usdFormat } from "./figure";
@@ -21,7 +20,6 @@ import { sol, usd } from "@/lib/client/format";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
-const CENT_MICRO_USD = 10_000n;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -35,11 +33,9 @@ function LeftoverNotice({ account, onChanged }: { account: Account; onChanged: (
     text = account.autopilot
       ? `${sol(account.reserveLamports, 3)} SOL is ready in your Phoenix account for autopilot. Turn autopilot off first if you want it back in your wallet.`
       : `${sol(account.reserveLamports, 3)} SOL from your last unlatch is still in your Phoenix account, ready to come back to your wallet.`;
-  } else if (account.status === "cash") {
-    // Dust under a cent left after settling is not worth a banner that would read "$0.00".
-    if (BigInt(account.usdcMicroUsd) < CENT_MICRO_USD) return null;
-    text = `${usd(account.usdcMicroUsd)} from your last unlatch is still in your Phoenix account as dollars.`;
   } else {
+    // Dollars left after an unlatch need no banner: they stay in the Phoenix account and back the next
+    // latch, and Your funds in Profile lists them.
     return null;
   }
 
@@ -257,7 +253,7 @@ function Stats({ children }: { children: ReactNode }) {
 export function HomeScreen() {
   const wallet = useWallet();
   useSignInPrompt(wallet);
-  const { market, price, prices, marketDown, account, accountError, accountLoading, staking, refresh, afterSend, holding, setHolding } = useAppData();
+  const { market, price, prices, marketDown, account, accountError, accountLoading, staking, refresh, afterSend, setHolding } = useAppData();
   const now = useNow();
   const autopilot = useAutopilotActive() === true;
   const shielded = useShieldedMoments();
@@ -275,11 +271,6 @@ export function HomeScreen() {
   const latched = account?.status === "latched" ? account : null;
   const since = useLatchedSince(wallet.address, Boolean(latched));
   const drop = useDropChance(price);
-  const assets = useAssets();
-  const [picked, setPicked] = useState("SOL");
-  // Another asset is only previewed: SOL is the one Latch can latch today. Never while a done step is on
-  // screen, so a latch confirmed after switching assets still shows its result.
-  const previewing = holding ? null : (assets.find((asset) => asset.symbol === picked && asset.status !== "live") ?? null);
   const rate = market ? annualizedPercent(market.hourlyFundingRate) : null;
   const walletLamports = account ? BigInt(account.walletLamports) : null;
 
@@ -393,21 +384,16 @@ export function HomeScreen() {
         </div>
         <div className="contents lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid lg:gap-3.5">
           <div className="order-1 animate-rise [animation-delay:45ms]">
-            {!holding && <AssetPicker assets={assets} selected={previewing?.symbol ?? "SOL"} onSelect={setPicked} />}
-            {previewing && <AssetPreview asset={previewing} onBack={() => setPicked("SOL")} />}
-            {/* Kept mounted while another asset is previewed, so a typed amount is not lost. */}
-            <div hidden={Boolean(previewing)}>
-              <LatchCard
-                walletLamports={walletLamports}
-                priceMicroUsd={price}
-                slippageBps={market?.slippageBps ?? null}
-                onPreview={onPreview}
-                onLatched={afterSend}
-                onHoldChange={setHolding}
-                staking={staking.summary}
-                onStakeChanged={refresh}
-              />
-            </div>
+            <LatchCard
+              walletLamports={walletLamports}
+              priceMicroUsd={price}
+              slippageBps={market?.slippageBps ?? null}
+              onPreview={onPreview}
+              onLatched={afterSend}
+              onHoldChange={setHolding}
+              staking={staking.summary}
+              onStakeChanged={refresh}
+            />
           </div>
           <div className="order-4 animate-rise [animation-delay:180ms]">
             <ComingUp events={events} now={now} drop={drop} latched={false} shielded={shielded} />

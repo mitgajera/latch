@@ -19,7 +19,7 @@ export function summarizeHistory(entries: readonly ActivityEntry[]): HistorySumm
     if (!entry.ok) continue;
     if (entry.kind === "latch") {
       latches += 1;
-      const moved = BigInt(entry.lamports);
+      const moved = BigInt(entry.lamports ?? 0);
       if (moved > 0n) latchedLamports += moved;
       if (entry.time !== null && (firstLatchAt === null || entry.time < firstLatchAt)) firstLatchAt = entry.time;
     } else if (entry.kind === "unlatch") {
@@ -33,4 +33,26 @@ export function summarizeHistory(entries: readonly ActivityEntry[]): HistorySumm
 // whose latch is older than what was read.
 export function hasCounts(summary: HistorySummary): boolean {
   return summary.latches > 0 || summary.unlatches > 0;
+}
+
+export interface AutopilotCounts {
+  latches: number;
+  unlatches: number;
+  // Seconds since the epoch of autopilot's newest move, or null when it has none dated.
+  lastAt: number | null;
+}
+
+// Only moves that went through and that autopilot's own key signed.
+export function countAutopilot(entries: readonly ActivityEntry[]): AutopilotCounts {
+  let latches = 0;
+  let unlatches = 0;
+  let lastAt: number | null = null;
+  for (const entry of entries) {
+    if (!entry.ok || !entry.byAutopilot) continue;
+    if (entry.kind === "latch") latches += 1;
+    else if (entry.kind === "unlatch") unlatches += 1;
+    else continue;
+    if (entry.time !== null && (lastAt === null || entry.time > lastAt)) lastAt = entry.time;
+  }
+  return { latches, unlatches, lastAt };
 }

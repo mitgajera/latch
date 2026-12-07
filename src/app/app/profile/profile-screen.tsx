@@ -6,6 +6,7 @@ import { AppMain } from "@/components/app-shell";
 import { Title, btnInk, btnLine } from "@/components/kit";
 import { ExportSection, SignInSection } from "@/components/profile/account-sections";
 import { FundsCard } from "@/components/profile/funds-card";
+import { AutopilotStats } from "@/components/profile/autopilot-stats";
 import { HistorySection } from "@/components/profile/history-section";
 import { PermissionsCard } from "@/components/profile/permissions-card";
 import { PhoenixSection } from "@/components/profile/phoenix-section";
@@ -47,13 +48,19 @@ function Profile({ address, signedIn, price }: { address: string; signedIn: bool
   const [history, retryHistory] = useHistory(address);
   const [unit, setUnit] = usePreferredUnit();
 
-  // As in the design: wallet and security first, then what autopilot may do and Send; the rest below.
+  // As in the design: wallet and security first, then what autopilot may do, Send and what autopilot did; the rest below.
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 text-[15px] leading-[1.45] md:grid-cols-2">
       <WalletSection address={address} account={account} price={price} unit={unit} onRetry={retryAccount} />
       <SecuritySection />
       <PermissionsCard />
       {signedIn && <SendSection account={account} onSent={retryAccount} />}
+      {/* Beside what autopilot may do; full width below it when Send takes that place. */}
+      {signedIn && (
+        <div className={`grid min-w-0 ${wallet.embedded ? "md:col-span-2" : ""}`}>
+          <AutopilotStats history={history} />
+        </div>
+      )}
       {account.status === "ready" && (
         <FundsCard
           account={account.value}

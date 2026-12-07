@@ -1,13 +1,27 @@
 import { ApiError } from "@/lib/client/api";
 
-export type ActivityKind = "setup" | "latch" | "unlatch" | "returned" | "other";
+export type ActivityKind =
+  | "setup"
+  | "latch"
+  | "unlatch"
+  | "returned"
+  | "autopilot-on"
+  | "autopilot-off"
+  | "staked"
+  | "unstaked"
+  | "other";
 
 export interface ActivityEntry {
   signature: string;
   kind: ActivityKind;
   time: number | null;
-  lamports: string;
+  // Absent on stake rows, which carry the token amount instead.
+  lamports?: string;
   ok: boolean;
+  byAutopilot?: boolean;
+  symbol?: string;
+  tokenAmount?: string;
+  decimals?: number;
 }
 
 export interface ActivityPage {
@@ -40,11 +54,17 @@ const LABELS: Record<ActivityKind, string> = {
   latch: "Latched",
   unlatch: "Unlatched",
   returned: "SOL returned",
-  other: "Other account activity",
+  "autopilot-on": "Autopilot on",
+  "autopilot-off": "Autopilot off",
+  staked: "Staked",
+  unstaked: "Unstaked",
+  other: "Account update",
 };
 
-export function labelOf(kind: ActivityKind): string {
-  return LABELS[kind];
+export function labelOf(entry: Pick<ActivityEntry, "kind" | "byAutopilot">): string {
+  if (entry.byAutopilot && entry.kind === "latch") return "Latched by autopilot";
+  if (entry.byAutopilot && entry.kind === "unlatch") return "Unlatched by autopilot";
+  return LABELS[entry.kind];
 }
 
 // Groups entries by local calendar day, newest first, keeping each day's order.
