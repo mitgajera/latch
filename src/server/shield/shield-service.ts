@@ -16,7 +16,7 @@ import {
   walletByAddress,
   type SignerConfig,
 } from "./privy-signer";
-import { cancelMessage, publishAt, qstashConfig, type QStashConfig } from "./qstash";
+import { callbackOrigin, cancelMessage, publishAt, qstashConfig, type QStashConfig } from "./qstash";
 import {
   activeShields,
   activeTriggers,
@@ -84,8 +84,7 @@ export function shieldWindow(event: MarketEvent, unlockAfterHours: number, demo 
 }
 
 export function shieldCallbackUrl() {
-  const origin = process.env.LATCH_PUBLIC_URL ?? "https://latch-two-tau.vercel.app";
-  return `${origin.replace(/\/$/, "")}/api/shield/run`;
+  return `${callbackOrigin()}/api/shield/run`;
 }
 
 export function shieldableEvents(now: number): MarketEvent[] {

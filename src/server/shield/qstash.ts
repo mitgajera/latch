@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { staticOrigin } from "@/lib/page-metadata";
 
 // Upstash QStash delivers an HTTP call to Latch at an exact future time, so Event Shield needs no
 // server of its own. Plain REST; the callback is checked against QStash's signing keys.
@@ -83,6 +84,15 @@ export function verifyQStash(config: QStashConfig, token: string | null, rawBody
     checkWithKey(token, config.currentSigningKey, rawBody, url, nowSeconds) ||
     checkWithKey(token, config.nextSigningKey, rawBody, url, nowSeconds)
   );
+}
+
+// Where QStash calls back: LATCH_PUBLIC_URL when set, then the project's production domain from Vercel,
+// so a domain change moves the callbacks with it. Each callback checks its signature against this.
+export function callbackOrigin(env: Record<string, string | undefined> = process.env): string {
+  return staticOrigin({
+    NEXT_PUBLIC_APP_URL: env.LATCH_PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`) || env.NEXT_PUBLIC_APP_URL,
+    PORT: env.PORT,
+  }).origin;
 }
 
 // Creates or replaces a recurring call; the same id always names the same schedule.

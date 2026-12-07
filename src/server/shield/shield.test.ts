@@ -1,7 +1,7 @@
 import { createHash, createHmac, generateKeyPairSync, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { authorizationSignature, canonicalJson, latchSignerPolicy, shieldPolicy, type SignerConfig } from "./privy-signer";
-import { verifyQStash, type QStashConfig } from "./qstash";
+import { callbackOrigin, verifyQStash, type QStashConfig } from "./qstash";
 import { LOCK_LEAD_MS, MAX_AHEAD_MS, shieldWindow } from "./shield-service";
 
 describe("canonicalJson", () => {
@@ -90,5 +90,16 @@ describe("shieldWindow", () => {
   });
   it("keeps the longest window inside what the scheduler can reach", () => {
     expect(LOCK_LEAD_MS + 24 * 3_600_000).toBeLessThan(MAX_AHEAD_MS);
+  });
+});
+
+describe("callbackOrigin", () => {
+  it("prefers LATCH_PUBLIC_URL, then the Vercel production domain, then the app URL", () => {
+    expect(callbackOrigin({ LATCH_PUBLIC_URL: "https://a.example/", VERCEL_PROJECT_PRODUCTION_URL: "b.example" })).toBe("https://a.example");
+    expect(callbackOrigin({ VERCEL_PROJECT_PRODUCTION_URL: "latch-finance.vercel.app", NEXT_PUBLIC_APP_URL: "https://old.example" })).toBe(
+      "https://latch-finance.vercel.app",
+    );
+    expect(callbackOrigin({ NEXT_PUBLIC_APP_URL: "https://c.example/app" })).toBe("https://c.example");
+    expect(callbackOrigin({ PORT: "3001" })).toBe("http://localhost:3001");
   });
 });

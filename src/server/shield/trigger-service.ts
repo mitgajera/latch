@@ -27,7 +27,7 @@ import { yearlyPercent } from "@/lib/latch/guard";
 import { autoLatch, autoUnlatch, automationFor, readyToLatch } from "./automation";
 import { AutopilotOff, keeperConfigured } from "./keeper";
 import { signerConfig, type SignerConfig } from "./privy-signer";
-import { qstashConfig, upsertSchedule } from "./qstash";
+import { callbackOrigin, qstashConfig, upsertSchedule } from "./qstash";
 import { isPermanent } from "./shield-service";
 import {
   activeShields,
@@ -54,8 +54,7 @@ const RUN_BUDGET_MS = 40_000;
 const createByWallet = new RateLimiter(10, 3_600_000);
 
 export function triggerCallbackUrl() {
-  const origin = process.env.LATCH_PUBLIC_URL ?? "https://latch-two-tau.vercel.app";
-  return `${origin.replace(/\/$/, "")}/api/trigger/run`;
+  return `${callbackOrigin()}/api/trigger/run`;
 }
 
 function ready() {
