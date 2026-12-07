@@ -1,31 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import { GLYPHS, Glyph } from "@/components/kit";
-import { upcomingEvents } from "@/lib/events/calendar";
 import { container, primaryButton } from "./styles";
+import { momentName, nextMoment, useMinute } from "./use-live";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-function subscribeMinute(onTick: () => void) {
-  const timer = setInterval(onTick, MINUTE);
-  return () => clearInterval(timer);
-}
-const readMinute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
-const serverMinute = () => null;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 // The page's closing call: a live countdown to the next Fed decision, or the next CPI report when no
 // Fed date is on the calendar. The clock only exists in the browser, so the figures fill in after hydration.
 export function NextMoment() {
-  const now = useSyncExternalStore(subscribeMinute, readMinute, serverMinute);
-  const upcoming = now === null ? [] : upcomingEvents(now, 6);
-  const next = upcoming.find((event) => event.kind === "rates") ?? upcoming[0] ?? null;
-  const name = next?.kind === "inflation" ? "CPI report" : "Fed decision";
+  const now = useMinute();
+  const next = now === null ? null : nextMoment(now);
+  const name = next ? momentName(next) : "Fed decision";
   const left = next && now !== null ? Math.max(0, next.at - now) : null;
   const parts = [
     { value: left === null ? "--" : pad(Math.floor(left / DAY)), unit: "days" },

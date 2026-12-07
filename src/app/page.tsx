@@ -10,7 +10,8 @@ import { LandingFooter } from "@/components/landing/landing-footer";
 import { LandingHeader } from "@/components/landing/landing-header";
 import { LiveNumbers } from "@/components/landing/live-numbers";
 import { ProofStrip } from "@/components/landing/proof-strip";
-import { HowItWorks, WhySafe } from "@/components/landing/sections";
+import { WhySafe } from "@/components/landing/sections";
+import { Story } from "@/components/landing/story";
 import { ShieldSection } from "@/components/landing/shield-section";
 import { container, sectionTitle } from "@/components/landing/styles";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -54,7 +55,7 @@ export default function Landing() {
       </section>
 
       <main id="main" className="flex-1">
-        <HowItWorks />
+        <Story />
 
         <section aria-labelledby="live-title" className="bg-forest text-paper">
           <div className={`${container} flex flex-col gap-12 py-24 lg:py-32`}>

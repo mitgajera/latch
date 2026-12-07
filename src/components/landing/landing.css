@@ -83,22 +83,9 @@
   }
 }
 
-/* The three beats redraw their part of the line as each comes into view. */
+/* The closing line draws itself as it comes into view. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .lnd-beat {
-      view-timeline: --beat block;
-    }
-    .lnd-beat-draw {
-      animation: beat-draw linear both;
-      animation-timeline: --beat;
-      animation-range: entry 20% cover 45%;
-    }
-    .lnd-beat-tick {
-      animation: beat-tick linear both;
-      animation-timeline: --beat;
-      animation-range: entry calc(30% + var(--i) * 4%) cover calc(40% + var(--i) * 2%);
-    }
     .lnd-close-line {
       animation: beat-draw linear both;
       animation-timeline: view();
@@ -113,17 +100,6 @@
   }
   to {
     clip-path: inset(-20% 0 -20% 0);
-  }
-}
-
-@keyframes beat-tick {
-  from {
-    opacity: 0;
-    translate: 0 8px;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
   }
 }
 
