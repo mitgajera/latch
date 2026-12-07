@@ -476,7 +476,8 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
         ) : (
           <RulesPreview />
         )}
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5">
+        {/* Shorter than the rules beside it, so it stays in view while they scroll. */}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3.5 lg:sticky lg:top-[84px]">
           <FearGauge now={now} />
         </div>
       </div>
@@ -525,7 +526,7 @@ export function EventShield({ latched = false }: { latched?: boolean }) {
             </>
           )}
         </div>
-        <div className="grid content-start gap-3.5 lg:pt-[72px]">
+        <div className="grid content-start gap-3.5 lg:sticky lg:top-[84px] lg:pt-[72px]">
           <EventMoves now={now} briefing={briefing} />
         </div>
       </div>
