@@ -16,6 +16,9 @@ import { useWide } from "@/lib/client/use-wide";
 import { appOrigin, parseShareCard, shareImagePath, sharePagePath, shareText, xIntentUrl, type ShareCard } from "@/lib/share";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
+// Phoenix trades SOL in steps of 0.01 SOL, so even the smallest share, a quarter, needs four of them.
+const SMALLEST_SPLIT_LAMPORTS = 40_000_000n;
+
 type Latched = Extract<AccountSummary, { status: "latched" }>;
 // What was sent, for the done step: the SOL back now, any held back, and what stays latched after a partial.
 type Sent = { backLamports: string; reserveLamports: string; stays: string | null };
@@ -289,6 +292,13 @@ export function LatchedCard({
               />
               <span className="text-[15px] text-muted">SOL back</span>
             </div>
+            {partials.length === 0 && (
+              <p className="mt-2 text-xs leading-relaxed text-muted">
+                {BigInt(summary.shortLamports) < SMALLEST_SPLIT_LAMPORTS
+                  ? `Unlatching part of it needs at least ${sol(SMALLEST_SPLIT_LAMPORTS, 2)} SOL latched, so this one comes back whole.`
+                  : "Part of it cannot be split off safely right now, so it comes back whole."}
+              </p>
+            )}
             {partials.length > 0 && (
               <div className="mt-3">
                 <input

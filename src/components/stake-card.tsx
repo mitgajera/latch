@@ -64,6 +64,8 @@ export function StakeCard({
   const atomsHeld = held ? BigInt(held.atoms) : 0n;
   const heldValue = held?.valueLamports != null ? BigInt(held.valueLamports) : 0n;
   const totalStaked = summary ? BigInt(summary.stakedLamports) : 0n;
+  // Every token the wallet holds, for the list under the form; tapping one opens its unstake.
+  const heldTokens = (summary?.tokens ?? []).filter((entry) => BigInt(entry.atoms) > 0n);
   const price = hasPrice(priceMicroUsd) ? BigInt(priceMicroUsd) : null;
   const stakeable = summary ? BigInt(summary.stakeableLamports) : 0n;
   const available = direction === "stake" ? stakeable : heldValue;
@@ -258,6 +260,42 @@ export function StakeCard({
         </button>
         <span className="text-[12.5px] text-muted">Unstake any time</span>
       </div>
+      {heldTokens.length > 0 && (
+        <div className="mt-4 border-t border-line pt-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-[13px] font-semibold text-ink-2">Your staked SOL</h3>
+            <span className="tabular text-[13px] text-muted">{sol(totalStaked, 3)} SOL in all</span>
+          </div>
+          <ul className="mt-1">
+            {heldTokens.map((entry) => (
+              <li key={entry.id} className="border-t border-line first:border-t-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    pick(entry.id);
+                    choose("unstake");
+                  }}
+                  disabled={send.busy}
+                  aria-label={`Unstake from ${entry.symbol}`}
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-left disabled:cursor-not-allowed"
+                >
+                  <TokenLogo name={entry.id} size={28} />
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold">{entry.symbol}</span>
+                    <span className="tabular block text-[12.5px] text-muted">
+                      {amountText(BigInt(entry.atoms))} {entry.symbol}
+                      {percent(yearlyOf(entry.id)) ? ` · earning ${percent(yearlyOf(entry.id))} a year` : ""}
+                    </span>
+                  </span>
+                  <span className="tabular text-right text-[14px] font-semibold whitespace-nowrap">
+                    {entry.valueLamports != null ? `${amountText(BigInt(entry.valueLamports))} SOL` : "‒"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {unavailable && summary && <p className="mt-2 text-center text-[13px] text-amber-ink">These figures may be out of date.</p>}
 
       <Sheet open={reviewing} onClose={send.busy ? undefined : closeReview} label={done ? (direction === "stake" ? "Staked" : "Unstaked") : "Review your stake"}>
