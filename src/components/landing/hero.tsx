@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { closeDayText } from "@/lib/events/gauge";
-import { HeroPhone, useLoopingScene } from "./hero-phone";
+import { EXAMPLE_PRICE, exampleLatchedText, HeroPhone, useLoopingScene } from "./hero-phone";
 import { Ico, Roll, Tok } from "./icons";
 import { eventDay, eventTime, oddsShort } from "./landing-data";
+import { solPrice, useMarket } from "./use-market";
 import { momentName, nextMoment, shortLeft, useDropOdds, useMinute } from "./use-live";
 
 export function Hero() {
@@ -12,6 +13,7 @@ export function Hero() {
   const next = now === null ? null : nextMoment(now);
   const odds = useDropOdds();
   const scene = useLoopingScene();
+  const { market } = useMarket();
 
   return (
     <div className="hero">
@@ -113,7 +115,7 @@ export function Hero() {
           <span className="ok">
             <Ico name="check" />
           </span>
-          <span style={{ fontWeight: 500 }}>Latched $1,165.40</span>
+          <span style={{ fontWeight: 500 }}>Latched {exampleLatchedText(solPrice(market) ?? EXAMPLE_PRICE)}</span>
           <span className="ex">Example</span>
         </div>
         <HeroPhone scene={scene} />

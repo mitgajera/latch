@@ -3,18 +3,42 @@
 import { useCallback, useId, useState } from "react";
 import { Ico, LogoMark, Roll, SolMark, type IconName } from "./icons";
 import { useEvery } from "./motion";
+import { solPrice, useMarket } from "./use-market";
 
 export type Scene = "watch" | "latch" | "hold" | "free";
 export const SCENES: readonly Scene[] = ["watch", "latch", "hold", "free"];
 const SCENE_MS = 4200;
 
-// One example around a Fed decision, told in four beats. Illustrative numbers, not a record.
-const COPY: Record<Scene, { t1: string; t2: string; st: string; since: string; big: string; cap: string; btn: string; held: string; earn: string; saved: string }> = {
-  watch: { t1: "Fed decision in 2 hours.", t2: "Your SOL is free.", st: "Not latched", since: "plain SOL", big: "$1,184.20", cap: "Moves with the SOL price", btn: "Latch $1,184", held: "$0", earn: "0%", saved: "$0" },
-  latch: { t1: "Fed decision in 30 min.", t2: "Latched for it.", st: "Latched", since: "just now", big: "$1,165.40", cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$0" },
-  hold: { t1: "Fed decision today.", t2: "You are latched.", st: "Latched", since: "since 13:30", big: "$1,165.40", cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: "$1,165", earn: "9.8%", saved: "$83" },
-  free: { t1: "Decision is out.", t2: "Let go 2 hours after.", st: "Not latched", since: "unlatched 16:00", big: "$1,082.60", cap: "10.76 SOL, more than you started with", btn: "Latch", held: "$0", earn: "0%", saved: "$83" },
-};
+// One example around a Fed decision, told in four beats: 10 SOL, priced at today's SOL price so the
+// example never shows a stale one. Illustrative numbers, not a record.
+export const EXAMPLE_PRICE = 116.54;
+const EXAMPLE_SOL = 10;
+
+type Copy = { t1: string; t2: string; st: string; since: string; big: string; cap: string; btn: string; held: string; earn: string; saved: string };
+
+const usdCents = (value: number) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usdWhole = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
+
+// The example's dollar figures at `price`: before the move SOL sits 1.6% above the latch price, and it
+// ends 7.1% below it, so the 10 SOL latched keep that 7.1% as "saved".
+export function exampleFigures(price: number) {
+  const latched = EXAMPLE_SOL * price;
+  return { latched, before: latched * 1.0161, after: latched * 0.9289, saved: latched * 0.0711 };
+}
+
+function copyAt(price: number): Record<Scene, Copy> {
+  const f = exampleFigures(price);
+  return {
+    watch: { t1: "Fed decision in 2 hours.", t2: "Your SOL is free.", st: "Not latched", since: "plain SOL", big: usdCents(f.before), cap: "Moves with the SOL price", btn: `Latch ${usdWhole(f.before)}`, held: "$0", earn: "0%", saved: "$0" },
+    latch: { t1: "Fed decision in 30 min.", t2: "Latched for it.", st: "Latched", since: "just now", big: usdCents(f.latched), cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: usdWhole(f.latched), earn: "9.8%", saved: "$0" },
+    hold: { t1: "Fed decision today.", t2: "You are latched.", st: "Latched", since: "since 13:30", big: usdCents(f.latched), cap: "Locked in dollars, in your own Phoenix account", btn: "Unlatch", held: usdWhole(f.latched), earn: "9.8%", saved: usdWhole(f.saved) },
+    free: { t1: "Decision is out.", t2: "Let go 2 hours after.", st: "Not latched", since: "unlatched 16:00", big: usdCents(f.after), cap: "10.76 SOL, more than you started with", btn: "Latch", held: "$0", earn: "0%", saved: usdWhole(f.saved) },
+  };
+}
+
+export function exampleLatchedText(price: number): string {
+  return usdCents(exampleFigures(price).latched);
+}
 
 function seeded(seed: number) {
   return () => {
@@ -40,7 +64,7 @@ const CHART = (() => {
     v *= 1 + step;
     raw.push(v);
   }
-  const scale = 116.54 / raw[LATCH];
+  const scale = EXAMPLE_PRICE / raw[LATCH];
   const values = raw.map((y) => y * scale);
   const lo = Math.min(...values) - 2;
   const hi = Math.max(...values) + 3;
@@ -60,7 +84,8 @@ const CHART = (() => {
     endX: x(N - 1),
     heldY,
     endY: y(values[N - 1]),
-    endPrice: Math.round(values[N - 1] * 10),
+    // Where the chart ends, as a share of the latch price.
+    endRatio: values[N - 1] / EXAMPLE_PRICE,
   };
 })();
 
@@ -84,7 +109,9 @@ export function useLoopingScene(): Scene {
 
 // The Latch app on a phone, showing one beat of a latch around a Fed decision.
 export function HeroPhone({ scene, still = false }: { scene: Scene; still?: boolean }) {
-  const s = COPY[scene];
+  const { market } = useMarket();
+  const price = Math.round((solPrice(market) ?? EXAMPLE_PRICE) * 100) / 100;
+  const s = copyAt(price)[scene];
   const fade = `lnd-fade-${useId()}`;
   const [whole, cents] = s.big.split(".");
   return (
@@ -122,7 +149,7 @@ export function HeroPhone({ scene, still = false }: { scene: Scene; still?: bool
           </span>
           <span className="s-chip">
             <SolMark />
-            $116.54
+            {usdCents(price)}
           </span>
         </div>
         <div className="s-title">
@@ -176,10 +203,10 @@ export function HeroPhone({ scene, still = false }: { scene: Scene; still?: bool
           </span>
           <span className="s-click" style={{ left: pct(CHART.latchX, W), top: pct(CHART.heldY, H) }} />
           <span className="s-pill h" style={{ top: `calc(${pct(CHART.heldY, H)} - 14px)` }}>
-            $1,165
+            {usdWhole(EXAMPLE_SOL * price)}
           </span>
           <span className="s-pill m" style={{ top: pct(CHART.endY, H) }}>
-            SOL ${CHART.endPrice.toLocaleString("en-US")}
+            SOL {usdWhole(EXAMPLE_SOL * price * CHART.endRatio)}
           </span>
         </div>
         <div className="s-stats">
