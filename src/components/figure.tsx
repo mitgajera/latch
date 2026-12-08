@@ -145,7 +145,9 @@ function digitWidthEm(slot: HTMLElement): number | null {
 
 // One digit slot: a column of 0 to 9 that slides to the current digit. The invisible copy of the
 // digit gives the slot its height and baseline; clip-path (unlike overflow) clips without moving
-// that baseline, so the slot lines up with the text around it. The display face has proportional
+// that baseline, so the slot lines up with the text around it. The column sits in an absolute box
+// that clips it vertically, since clip-path alone still lets the hidden digits stretch a scrolling
+// parent such as a sheet. The display face has proportional
 // digits only, so the slot's width also glides to the new digit's width instead of snapping.
 function RollingDigit({ digit }: { digit: number }) {
   const slot = useRef<HTMLSpanElement>(null);
@@ -167,13 +169,15 @@ function RollingDigit({ digit }: { digit: number }) {
       className="relative inline-block whitespace-nowrap transition-[width] duration-[260ms] ease-out-expo [clip-path:inset(0_-0.08em)] motion-reduce:transition-none"
     >
       <span className="invisible">{digit}</span>
-      <span
-        className="absolute inset-x-0 top-0 flex flex-col items-center transition-transform duration-[260ms] ease-out-expo motion-reduce:transition-none"
-        style={{ transform: `translateY(${-digit * 10}%)` }}
-      >
-        {DIGITS.map((d) => (
-          <span key={d}>{d}</span>
-        ))}
+      <span aria-hidden="true" className="absolute inset-0 overflow-y-clip">
+        <span
+          className="absolute inset-x-0 top-0 flex flex-col items-center transition-transform duration-[260ms] ease-out-expo motion-reduce:transition-none"
+          style={{ transform: `translateY(${-digit * 10}%)` }}
+        >
+          {DIGITS.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </span>
       </span>
     </span>
   );
