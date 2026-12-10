@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usd } from "@/lib/client/format";
+import { dropPercentText } from "@/lib/client/gauge";
 import { Ico, LogoMark, SolMark, Tok } from "./icons";
-import { eventDay, oddsShort } from "./landing-data";
+import { eventDay } from "./landing-data";
 import { useMarket } from "./use-market";
 import { nextMoment, useDropOdds, useMinute } from "./use-live";
 
@@ -101,8 +102,8 @@ export function LandingFooter() {
             <li>
               <span>Odds today</span>
               <b>
-                <Tok name="kalshi" title="Kalshi" />
-                <span>{odds ? oddsShort(odds.percent) : "‒"}</span>
+                <Tok name={odds?.source === "Polymarket" ? "polymarket" : "kalshi"} title={odds?.source ?? "Kalshi"} />
+                <span>{odds ? dropPercentText(odds) : "‒"}</span>
               </b>
             </li>
           </ul>

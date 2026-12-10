@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usd } from "@/lib/client/format";
+import { dropPercentText } from "@/lib/client/gauge";
 import { chanceText } from "@/lib/events/gauge";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 import { HeroPhone, SCENES } from "./hero-phone";
@@ -39,10 +40,10 @@ export function Story() {
     {
       label: "Watching",
       title: "Latch watches the calendar and the odds.",
-      body: "Your SOL is free. Latch sees the next Fed decision or CPI report coming, and reads what Kalshi prices for a big fall.",
+      body: "Your SOL is free. Latch sees the next Fed decision or CPI report coming, and reads what Kalshi and Polymarket price for a big fall.",
       tags: [
         moment && now !== null ? { text: `${moment.kind === "rates" ? "Fed" : "CPI"} in ${shortLeft(moment.at, now)}`, tone: "sky" } : null,
-        odds ? { text: `${chanceText(odds.percent)} chance of a big drop` } : null,
+        odds ? { text: `${odds.atMost ? `under ${dropPercentText(odds).slice(1)}` : chanceText(odds.percent)} chance of a big drop` } : null,
       ],
     },
     {

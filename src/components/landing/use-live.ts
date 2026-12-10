@@ -2,8 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
-import { fetchGauge } from "@/lib/client/gauge";
-import { chanceBelow } from "../home-signals";
+import { dropChance, fetchGauge, type GaugeSource } from "@/lib/client/gauge";
 import { fetchProof, type ProofEntryJson } from "@/lib/client/proof";
 import { fetchBacktest, type BacktestJson } from "@/lib/client/backtest";
 import { api } from "@/lib/client/api";
@@ -42,15 +41,18 @@ export function shortLeft(at: number, now: number): string {
 }
 
 export interface DropOdds {
-  // Kalshi's chance SOL closes below `strikeMicroUsd`, 10% under today's price, at the market's close.
+  // The market's chance SOL closes below `strikeMicroUsd`, 10% under today's price, at the market's close.
   percent: number;
+  // True when 10% under sits below every quoted strike, so the chance is at most `percent`.
+  atMost: boolean;
   strikeMicroUsd: bigint;
   closesAt: number;
+  source: GaugeSource;
   url: string;
 }
 
-// The chance of a 10% fall by Kalshi's next SOL close, read the same way as on Home. Null while
-// loading, when Kalshi cannot be read, or when 90% of the price sits outside the quoted strikes.
+// The chance of a 10% fall by the next SOL close, read the same way as on Home, from Kalshi or
+// Polymarket. Null while loading or when no market can be read.
 export function useDropOdds(): DropOdds | null {
   const [odds, setOdds] = useState<DropOdds | null>(null);
   useEffect(() => {
@@ -58,10 +60,17 @@ export function useDropOdds(): DropOdds | null {
     const load = () =>
       fetchGauge(controller.signal).then((gauge) => {
         if (controller.signal.aborted) return;
-        if (!gauge.available || !gauge.price || !(Date.parse(gauge.closesAt) > Date.now())) return setOdds(null);
-        const line = (BigInt(gauge.price) * 9n) / 10n;
-        const percent = chanceBelow(gauge.points, Number(line) / 1e6);
-        setOdds(percent === null ? null : { percent, strikeMicroUsd: line, closesAt: Date.parse(gauge.closesAt), url: gauge.url });
+        const chance = gauge.available && gauge.price ? dropChance(gauge, BigInt(gauge.price), 0.1, Date.now()) : null;
+        setOdds(
+          chance && {
+            percent: chance.percent,
+            atMost: chance.atMost,
+            strikeMicroUsd: chance.lineMicroUsd,
+            closesAt: Date.parse(chance.closesAt),
+            source: chance.source,
+            url: chance.url,
+          },
+        );
       });
     load();
     const timer = setInterval(load, GAUGE_REFRESH_MS);

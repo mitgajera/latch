@@ -106,7 +106,7 @@ function Chevron({ d }: { d: string }) {
   );
 }
 
-// Drag or use the arrow keys to read the chance at each strike Kalshi lists.
+// Drag or use the arrow keys to read the chance at each strike the market lists.
 function Gauge({ gauge, day }: { gauge: Available; day: string }) {
   const fadeId = useId();
   const points = useMemo(() => windowed(gauge), [gauge]);
@@ -229,8 +229,8 @@ function closeWords(day: string): string {
   return `the ${day.replace(/^on /, "")} close`;
 }
 
-// The SOL Fear Gauge: where traders on Kalshi think SOL closes, as one curve of the chance it closes
-// below each price. Hidden whenever Kalshi cannot be read, like the odds above it.
+// The SOL Fear Gauge: where traders think SOL closes, as one curve of the chance it closes below each
+// price, from Kalshi or, when Kalshi cannot be read, Polymarket. Hidden only when neither answers.
 export function FearGauge({ now }: { now: number | null }) {
   const gauge = useGauge();
   if (gauge === null) {
@@ -255,11 +255,11 @@ export function FearGauge({ now }: { now: number | null }) {
       <p className="sr-only">{headline}</p>
       <Gauge gauge={gauge} day={day} />
       <p className="mt-[26px] flex items-center gap-1.5 text-xs text-muted">
-        <TokenLogo name="kalshi" size={20} label />
+        <TokenLogo name={gauge.source === "Polymarket" ? "polymarket" : "kalshi"} size={20} label />
         <span>
           From{" "}
           <a href={gauge.url} target="_blank" rel="noopener noreferrer" className="underline decoration-line underline-offset-2 hover:decoration-ink">
-            Kalshi
+            {gauge.source}
             <span className="sr-only"> (opens in a new tab)</span>
           </a>{" "}
           odds for {closeWords(day)}, <time dateTime={gauge.closesAt}>{clockFormat.format(closesAt)}</time>. Market odds, not advice.

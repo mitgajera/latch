@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { dropPercentText } from "@/lib/client/gauge";
 import { closeDayText } from "@/lib/events/gauge";
 import { EXAMPLE_PRICE, exampleLatchedText, HeroPhone, useLoopingScene } from "./hero-phone";
 import { Ico, Roll, Tok } from "./icons";
-import { eventDay, eventTime, oddsShort } from "./landing-data";
+import { eventDay, eventTime } from "./landing-data";
 import { solPrice, useMarket } from "./use-market";
 import { momentName, nextMoment, shortLeft, useDropOdds, useMinute } from "./use-live";
 
@@ -93,10 +94,10 @@ export function Hero() {
           </span>
           <span>
             <small>Chance of a 10% drop {odds && now !== null ? closeDayText(new Date(odds.closesAt).toISOString(), now) : "today"}</small>
-            <span className="big tab">{odds ? <Roll text={oddsShort(odds.percent)} /> : "‒"}</span>
+            <span className="big tab">{odds ? <Roll text={dropPercentText(odds)} /> : "‒"}</span>
           </span>
           <span style={{ display: "flex", gap: 3, marginLeft: 4 }}>
-            <Tok name="kalshi" className="xs" title="Kalshi" />
+            <Tok name={odds?.source === "Polymarket" ? "polymarket" : "kalshi"} className="xs" title={odds?.source ?? "Kalshi"} />
           </span>
         </div>
         <div className="float f2">

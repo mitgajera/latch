@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarketEvent } from "@/lib/events/calendar";
-import { DAY, HOUR, MINUTE, countWord, eventDay, eventTime, exampleFloor, oddsShort, splitLeft, timeline, timelineLabels } from "./landing-data";
+import { DAY, HOUR, MINUTE, countWord, eventDay, eventTime, exampleFloor, splitLeft, timeline, timelineLabels } from "./landing-data";
 
 describe("landing data", () => {
   it("writes small counts as words", () => {
@@ -17,12 +17,6 @@ describe("landing data", () => {
   it("splits the time left and never goes below zero", () => {
     expect(splitLeft(2 * DAY + 4 * HOUR + 12 * MINUTE + 30_000, 0)).toEqual({ days: 2, hours: 4, minutes: 12 });
     expect(splitLeft(0, 5 * MINUTE)).toEqual({ days: 0, hours: 0, minutes: 0 });
-  });
-
-  it("keeps the odds short at the ends", () => {
-    expect(oddsShort(0.4)).toBe("<1%");
-    expect(oddsShort(12.4)).toBe("12%");
-    expect(oddsShort(99.6)).toBe(">99%");
   });
 
   it("puts the example floor 10% under the price, in whole dollars", () => {

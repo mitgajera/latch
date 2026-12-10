@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useWallet } from "./wallet";
-import { fetchGauge, type GaugeJson } from "@/lib/client/gauge";
+import { dropChance, fetchGauge, type DropChance, type GaugeJson } from "@/lib/client/gauge";
 
 const REFRESH_MS = 60_000;
 
@@ -58,16 +58,16 @@ export function useLatchedSince(address: string | null, latched: boolean): numbe
   return key && state?.key === key ? state.at : null;
 }
 
-type Gauge = Extract<GaugeJson, { available: true }>;
-
-// The chance SOL closes more than `dropShare` below today's price, read off the Kalshi gauge curve.
-export function useDropChance(priceMicroUsd: string | null, dropShare = 0.1): { percent: number; url: string } | null {
-  const [gauge, setGauge] = useState<Gauge | null>(null);
+// The chance SOL closes more than `dropShare` below today's price, from the first live market ladder
+// (Kalshi, then Polymarket) that quotes that low.
+export function useDropChance(priceMicroUsd: string | null, dropShare = 0.1): DropChance | null {
+  // The gauge and when it was read, so a ladder that has closed since drops out.
+  const [read, setRead] = useState<{ gauge: GaugeJson; at: number } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const load = () =>
-      fetchGauge(controller.signal).then((next) => {
-        if (!controller.signal.aborted) setGauge(next.available && Date.parse(next.closesAt) > Date.now() ? next : null);
+      fetchGauge(controller.signal).then((gauge) => {
+        if (!controller.signal.aborted) setRead({ gauge, at: Date.now() });
       });
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -76,20 +76,8 @@ export function useDropChance(priceMicroUsd: string | null, dropShare = 0.1): { 
       clearInterval(timer);
     };
   }, []);
-  if (!gauge || !priceMicroUsd) return null;
-  const percent = chanceBelow(gauge.points, (Number(priceMicroUsd) / 1e6) * (1 - dropShare));
-  return percent === null ? null : { percent, url: gauge.url };
-}
-
-// The chance SOL closes below `targetUsd`, read off the gauge curve between the two nearest strikes.
-// Null when the target sits outside the strikes Kalshi quotes.
-export function chanceBelow(gaugePoints: readonly { strikeMicroUsd: string; belowPercent: number }[], targetUsd: number): number | null {
-  const points = gaugePoints.map((p) => ({ x: Number(p.strikeMicroUsd) / 1e6, y: p.belowPercent })).sort((a, b) => a.x - b.x);
-  if (points.length < 2 || targetUsd < points[0].x || targetUsd > points[points.length - 1].x) return null;
-  const upper = points.findIndex((p) => p.x >= targetUsd);
-  const a = points[Math.max(0, upper - 1)];
-  const b = points[upper];
-  return b.x === a.x ? b.y : a.y + ((targetUsd - a.x) / (b.x - a.x)) * (b.y - a.y);
+  if (!read || !priceMicroUsd || !/^[1-9]\d{0,15}$/.test(priceMicroUsd)) return null;
+  return dropChance(read.gauge, BigInt(priceMicroUsd), dropShare, read.at);
 }
 
 const SHIELD_ACTIVE = new Set(["scheduled", "locking", "locked", "unlocking"]);

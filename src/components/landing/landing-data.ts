@@ -33,13 +33,6 @@ export function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-// The odds as a short figure for big type: "12%", "<1%", ">99%".
-export function oddsShort(percent: number): string {
-  if (percent < 1) return "<1%";
-  if (percent > 99) return ">99%";
-  return `${Math.round(percent)}%`;
-}
-
 // A whole-dollar floor 10% under the price, for the Price Shield example.
 export function exampleFloor(priceUsd: number): number {
   return Math.floor(priceUsd * 0.9);

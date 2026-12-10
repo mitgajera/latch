@@ -2,10 +2,11 @@
 
 import { useCallback, useId, useState, type CSSProperties } from "react";
 import { usd } from "@/lib/client/format";
+import { dropPercentText } from "@/lib/client/gauge";
 import { closeDayText } from "@/lib/events/gauge";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 import { Ico, Roll, Tok, type TokName } from "./icons";
-import { exampleFloor, oddsShort, splitLeft, timeline, timelineLabels, TIMELINE_DAYS } from "./landing-data";
+import { exampleFloor, splitLeft, timeline, timelineLabels, TIMELINE_DAYS } from "./landing-data";
 import { useEvery } from "./motion";
 import { solPrice, useMarket } from "./use-market";
 import { momentName, nextMoment, useDropOdds, useMinute, useStakeYieldRange } from "./use-live";
@@ -75,7 +76,7 @@ function OddsTile() {
         Odds Shield
       </span>
       <div className="odds-big">
-        <span className="huge tab">{odds ? <Roll text={oddsShort(odds.percent)} /> : "‒"}</span>
+        <span className="huge tab">{odds ? <Roll text={dropPercentText(odds)} /> : "‒"}</span>
       </div>
       <p>Chance of a 10% drop {day}. Latch steps in when it passes your line.</p>
       <div style={{ paddingTop: 16 }}>
@@ -84,9 +85,9 @@ function OddsTile() {
           <em />
         </div>
       </div>
-      <a className="src" href={odds?.url ?? "https://kalshi.com"} target="_blank" rel="noreferrer">
-        <Tok name="kalshi" className="xs" title="Kalshi" />
-        From Kalshi, every minute
+      <a className="src" href={odds?.url ?? "https://kalshi.com/markets/kxsold"} target="_blank" rel="noreferrer">
+        <Tok name={odds?.source === "Polymarket" ? "polymarket" : "kalshi"} className="xs" title={odds?.source ?? "Kalshi"} />
+        From {odds?.source ?? "Kalshi"}, every minute
       </a>
     </article>
   );

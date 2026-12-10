@@ -17,7 +17,9 @@ import { Welcome } from "./welcome";
 import { useWallet } from "./wallet";
 import type { LatchPreview } from "@/lib/client/api";
 import { sol, usd } from "@/lib/client/format";
+import { dropPercentText, type DropChance } from "@/lib/client/gauge";
 import { upcomingEvents, type MarketEvent } from "@/lib/events/calendar";
+import { closeDayText } from "@/lib/events/gauge";
 import { annualizedPercent, formatAnnualPercent } from "@/lib/latch/rate";
 
 const MINUTE = 60_000;
@@ -156,7 +158,7 @@ function StatusRow({ latched, autopilot, next, now }: { latched: boolean; autopi
   );
 }
 
-function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEvent[]; now: number | null; drop: { percent: number; url: string } | null; latched: boolean; shielded: Set<number> | null }) {
+function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEvent[]; now: number | null; drop: DropChance | null; latched: boolean; shielded: Set<number> | null }) {
   return (
     <section className={`${panel} lift`}>
       <PanelHead title="Coming up">
@@ -191,19 +193,19 @@ function ComingUp({ events, now, drop, latched, shielded }: { events: MarketEven
                 <Glyph>{GLYPHS.odds}</Glyph>
               </span>
               <span className="min-w-0">
-                <b className="block truncate text-[14.5px] font-semibold">Big drop today</b>
+                <b className="block truncate text-[14.5px] font-semibold">Big drop {now === null ? "today" : closeDayText(drop.closesAt, now)}</b>
                 <a
                   href={drop.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink"
                 >
-                  <TokenLogo name="kalshi" size={20} />
-                  A 10% fall, odds from Kalshi
+                  <TokenLogo name={drop.source === "Polymarket" ? "polymarket" : "kalshi"} size={20} />
+                  A 10% fall, odds from {drop.source}
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </span>
-              <Tag className="tabular">{drop.percent < 1 ? "<1" : Math.round(drop.percent)}%</Tag>
+              <Tag className="tabular">{dropPercentText(drop)}</Tag>
             </li>
           )}
         </ul>
