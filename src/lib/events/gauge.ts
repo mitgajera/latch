@@ -12,6 +12,9 @@ const MIN_POINTS = 2;
 // Kalshi closes its daily SOL markets at 5pm New York time, so "today" means New York's today.
 const MARKET_TIME_ZONE = "America/New_York";
 
+// The venues whose SOL ladders make up the gauge.
+export type GaugeSource = "Kalshi" | "Polymarket";
+
 export interface GaugePoint {
   // The price in question, in micro-USD.
   strikeMicroUsd: bigint;

@@ -2,6 +2,7 @@
 // untrusted JSON: shapes are checked and anything unexpected reads as "no odds".
 
 import type { MarketEvent } from "./calendar";
+import { nonIncreasing, type Ladder } from "./gauge";
 
 export const POLYMARKET_API = "https://gamma-api.polymarket.com";
 
@@ -90,4 +91,93 @@ export function readPolymarketFed(eventsJson: unknown, event: MarketEvent): Poly
     source: "Polymarket",
     url: `https://polymarket.com/event/${match.slug}`,
   };
+}
+
+// Polymarket's daily SOL ladder: one "Solana above ___ on <date>?" event per day, closing at noon New
+// York time, with one "above $K" market per strike. Its slug names the New York date.
+const SOL_LADDER_PREFIX = "solana-above-on-";
+const LADDER_TIME_ZONE = "America/New_York";
+// Wider than this and a quote says little about where traders actually stand.
+const MAX_SPREAD = 0.15;
+const MIN_POINTS = 2;
+
+// The slugs of the daily SOL ladders for New York's today and the `days` - 1 days after it.
+export function solLadderSlugs(now: number, days = 3): string[] {
+  const today = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: LADDER_TIME_ZONE, year: "numeric", month: "numeric", day: "numeric" })
+      .formatToParts(now)
+      .map((p) => [p.type, Number(p.value)]),
+  );
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" });
+  // Whole calendar days from New York's date, so a 23 or 25 hour day never skips or repeats one.
+  return Array.from({ length: days }, (_, i) => {
+    const day = new Date(Date.UTC(today.year, today.month - 1, today.day + i));
+    return `${SOL_LADDER_PREFIX}${month.format(day).toLowerCase()}-${day.getUTCDate()}-${day.getUTCFullYear()}`;
+  });
+}
+
+function price(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
+}
+
+// Mid of the best bid and ask for "yes", when both sides are quoted and the spread is tight.
+function yesMid(market: Raw): number | null {
+  const bid = price(market.bestBid);
+  const ask = price(market.bestAsk);
+  if (bid === null || ask === null || bid <= 0 || ask >= 1 || ask < bid || ask - bid > MAX_SPREAD) return null;
+  return (bid + ask) / 2;
+}
+
+// "Will the price of Solana be above $62.50 on December 11?" gives 62500000 micro-USD.
+function strikeOf(market: Raw): bigint | null {
+  const match = typeof market.question === "string" ? market.question.match(/\babove \$(\d{1,6}(?:,\d{3})*(?:\.\d{1,2})?)\b/i) : null;
+  if (!match) return null;
+  const [whole, cents = ""] = match[1].replace(/,/g, "").split(".");
+  const micro = BigInt(whole) * 1_000_000n + BigInt(cents.padEnd(2, "0")) * 10_000n;
+  return micro > 0n ? micro : null;
+}
+
+// The soonest daily SOL ladder that closes at least `leadMs` after now, as the chance SOL closes below
+// each quoted strike. Null when no open ladder has two strikes with a two-sided quote.
+export function readPolymarketSolLadder(eventsJson: unknown, now: number, leadMs: number): Ladder | null {
+  const candidates = events(eventsJson)
+    .map((event) => ({ event, at: typeof event.endDate === "string" ? Date.parse(event.endDate) : NaN }))
+    .filter(
+      ({ event, at }) =>
+        typeof event.slug === "string" &&
+        event.slug.startsWith(SOL_LADDER_PREFIX) &&
+        /^[a-z0-9-]+$/.test(event.slug) &&
+        event.closed !== true &&
+        Number.isFinite(at) &&
+        at - now >= leadMs &&
+        Array.isArray(event.markets),
+    )
+    .sort((a, b) => a.at - b.at);
+  for (const { event, at } of candidates) {
+    const byStrike = new Map<bigint, { sum: number; count: number }>();
+    for (const market of (event.markets as unknown[]).filter(isRecord)) {
+      if (market.closed === true || market.active === false || market.acceptingOrders === false) continue;
+      const strike = strikeOf(market);
+      const mid = yesMid(market);
+      if (strike === null || mid === null) continue;
+      const entry = byStrike.get(strike) ?? { sum: 0, count: 0 };
+      entry.sum += mid;
+      entry.count += 1;
+      byStrike.set(strike, entry);
+    }
+    if (byStrike.size < MIN_POINTS) continue;
+    const strikes = [...byStrike.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const above = nonIncreasing(strikes.map((k) => byStrike.get(k)!.sum / byStrike.get(k)!.count));
+    return {
+      ticker: event.slug as string,
+      closesAt: new Date(at).toISOString(),
+      url: `https://polymarket.com/event/${event.slug}`,
+      points: strikes.map((strikeMicroUsd, i) => ({
+        strikeMicroUsd,
+        belowPercent: Math.min(100, Math.max(0, Math.round((1 - above[i]) * 1000) / 10)),
+      })),
+    };
+  }
+  return null;
 }

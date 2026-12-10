@@ -26,6 +26,8 @@ describe("GET /api/gauge", () => {
       url: "https://kalshi.com/markets/kxsold/kxsold-26dec0617",
       points: [{ strikeMicroUsd: 61_000_000n, belowPercent: 24 }],
       headline: "x",
+      source: "Kalshi",
+      ladders: [],
     });
     const body = await (await GET(request("2.2.2.2"))).json();
     expect(body.price).toBe("62100000");
